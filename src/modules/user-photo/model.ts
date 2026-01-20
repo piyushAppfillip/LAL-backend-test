@@ -6,13 +6,10 @@ export class UserPhoto {
   @PrimaryGeneratedColumn('uuid', { name: 'id' })
   id!: string;
 
-  @ManyToOne(() => User, { onDelete: 'CASCADE' })
+  @ManyToOne(() => User, { nullable: false, onDelete: 'CASCADE' })
   @JoinColumn({ name: 'user_id' })
   user!: User;
 
-  @Column({ name: 's3_url' })
+  @Column({ name: 's3_url', nullable: false, type: 'text' })
   s3Url!: string;
-
-  @Column({ name: 'order_index' })
-  orderIndex!: number;
 }

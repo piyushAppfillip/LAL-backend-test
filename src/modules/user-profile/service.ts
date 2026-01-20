@@ -1,37 +1,76 @@
-import { save, updatePersonalDetailsById } from './repo';
-import { PersonalDetailsDTO, UserProfileDTO } from './dto';
+import { UserProfile } from './model';
+import { GenderEnum } from '@/constants';
+import { PersonalDetailsDTO } from './dto';
+import { DeepPartial, EntityManager } from 'typeorm';
+import { AppDataSource } from '@/config/data-source';
+import { save, updatePersonalDetailsByUserId } from './repo';
+import * as LanguageService from '@/modules/language/service';
+import * as GoogleTranslateUtil from '@/utils/google-translate.util';
 
-export const saveUserProfile = async (data: UserProfileDTO) => {
-  // Translate bio for each language
-  //   const translationPromises = TARGET_LANGUAGES.map(async (lang) => {
-  //     const result = await translate(dto.bio, { to: lang });
-  //     const translation: Partial<UserProfileTranslation> = {
-  //       languageCode: lang,
-  //       bio: result.text,
-  //       heightCm: 0, // default, you can map from DTO
-  //     };
-  //     return translation;
-  //   });
+export const saveUserProfile = async (
+  data: {
+    userId: string;
+    bio: string;
+    dateOfBirth: Date;
+    occupation: string;
+    gender: GenderEnum;
+  },
+  manager: EntityManager,
+): Promise<UserProfile> => {
+  const bioEn = await GoogleTranslateUtil.translateText(data.bio, 'en');
+  const bioFr = await GoogleTranslateUtil.translateText(data.bio, 'fr');
+  const bioSp = await GoogleTranslateUtil.translateText(data.bio, 'es');
+  const bioAr = await GoogleTranslateUtil.translateText(data.bio, 'ar');
 
-  //   const translations = await Promise.all(translationPromises);
-
-  const translations = [{ languageCode: 'en', bio: data.bio, heightCm: 0, userId: data.userId }];
-
-  const savedProfile = await save({
-    ...data,
-    translations,
-  });
-
-  return savedProfile;
+  return save(
+    {
+      user: { id: data.userId } as DeepPartial<any>,
+      bioEn,
+      bioFr,
+      bioSp,
+      bioAr,
+      dateOfBirth: data.dateOfBirth,
+      occupation: data.occupation,
+      gender: data.gender,
+    },
+    manager,
+  );
 };
 
-export const updatePersonalDetailsByUserId = async (userId: string, data: PersonalDetailsDTO) => {
-  const translations = [{ userId, languageCode: 'en', heightCm: data.heightCm, bio: '' }];
+export const updatePersonalDetails = async (
+  userId: string,
+  data: PersonalDetailsDTO,
+): Promise<UserProfile> => {
+  const heightEn = await GoogleTranslateUtil.translateText(data.height, 'en');
+  const heightFr = await GoogleTranslateUtil.translateText(data.height, 'fr');
+  const heightSp = await GoogleTranslateUtil.translateText(data.height, 'es');
+  const heightAr = await GoogleTranslateUtil.translateText(data.height, 'ar');
 
-  return updatePersonalDetailsById(userId, {
-    bodyType: data.bodyType,
-    relationshipStatus: data.relationshipStatus,
-    childrenPreference: data.childrenPreference,
-    translations,
-  });
+  const queryRunner = AppDataSource.createQueryRunner();
+  await queryRunner.connect();
+  await queryRunner.startTransaction();
+
+  try {
+    await LanguageService.saveLanguages({ userId, languages: data.languages }, queryRunner.manager);
+
+    const updatedProfile = await updatePersonalDetailsByUserId(userId, {
+      bodyType: data.bodyType,
+      relationshipStatus: data.relationshipStatus,
+      childrenPreference: data.childrenPreference,
+      heightEn,
+      heightFr,
+      heightSp,
+      heightAr,
+    });
+
+    await queryRunner.commitTransaction();
+
+    return updatedProfile;
+  } catch (error) {
+    await queryRunner.rollbackTransaction();
+
+    throw error;
+  } finally {
+    await queryRunner.release();
+  }
 };

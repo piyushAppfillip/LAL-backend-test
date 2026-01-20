@@ -1,10 +1,11 @@
-import { UserDTO } from './dto';
 import { Router } from 'express';
 import { validateDTO } from '@/middleware';
-import { updateUserLocationById } from './controller';
+import { OnboardingDTO } from './dto';
+import { onboarding, getUsers } from './controller';
 
 const router = Router();
 
-router.patch('/location', validateDTO(UserDTO), updateUserLocationById);
+router.get('/all', getUsers);
+router.post('/onboarding', validateDTO(OnboardingDTO), onboarding);
 
 export default router;

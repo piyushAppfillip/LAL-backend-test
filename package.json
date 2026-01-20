@@ -1,13 +1,13 @@
 {
   "name": "look-a-like-match",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "description": "Enterprise-grade dating platform API built with Node.js, Express, TypeScript, and TypeORM",
   "main": "src/server.ts",
   "license": "UNLICENSED",
   "author": {
     "name": "Launchbox Global Team",
-    "email": "tech@loveconnect.com"
+    "email": "afshal.hassan@launchboxglobal.co"
   },
   "scripts": {
     "dev": "nodemon",
@@ -17,12 +17,19 @@
     "lint:fix": "eslint . --ext .ts --fix",
     "format": "prettier --write \"src/**/*.ts\"",
     "typeorm": "typeorm-ts-node-commonjs",
-    "prepare": "husky install"
+    "migrate:create": "npx ts-node -r tsconfig-paths/register ./node_modules/typeorm/cli.js migration:create",
+    "migrate:generate": "npx ts-node -r tsconfig-paths/register ./node_modules/typeorm/cli.js migration:generate -d src/config/data-source.ts",
+    "migrate:run": "npx ts-node -r tsconfig-paths/register ./node_modules/typeorm/cli.js migration:run -d src/config/data-source.ts",
+    "migrate:revert": "npx ts-node -r tsconfig-paths/register ./node_modules/typeorm/cli.js migration:revert -d src/config/data-source.ts",
+    "prepare": "node -e \"if (process.env.NODE_ENV !== 'production' && !process.env.CI) { require('husky').install() }\""
   },
   "_moduleAliases": {
     "@": "dist"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "^3.971.0",
+    "@aws-sdk/s3-request-presigner": "^3.971.0",
+    "@vitalets/google-translate-api": "^9.2.1",
     "axios": "^1.13.2",
     "bcrypt": "^6.0.0",
     "class-transformer": "^0.5.1",
@@ -33,6 +40,8 @@
     "express-rate-limit": "^8.2.1",
     "jsonwebtoken": "^9.0.3",
     "module-alias": "^2.2.3",
+    "multer": "^2.0.2",
+    "multer-s3": "^3.0.1",
     "nodemailer": "^7.0.12",
     "pg": "^8.16.3",
     "redis": "^5.10.0",
@@ -60,7 +69,7 @@
   },
   "repository": {
     "type": "git",
-    "url": "https://github.com/yourcompany/loveconnect-api.git"
+    "url": "https://github.com/LaunchBoxGlobal/LAL-backend.git"
   },
   "keywords": [
     "dating-app",
@@ -75,5 +84,8 @@
     "postgresql",
     "redis",
     "socket.io"
-  ]
+  ],
+  "bugs": {
+    "url": "https://github.com/LaunchBoxGlobal/LAL-Backend/issues"
+  }
 }

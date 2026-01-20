@@ -1,22 +1,45 @@
 import { GenderEnum } from '@/constants';
 import { User } from '@/modules/user/model';
-import { UserProfileTranslation } from './model.translation';
 import { BodyTypeEnum, ChildrenEnum, RelationshipStatusEnum } from './enums';
-import { Column, Entity, JoinColumn, OneToMany, OneToOne, PrimaryColumn } from 'typeorm';
+import { Column, Entity, JoinColumn, OneToOne, PrimaryGeneratedColumn } from 'typeorm';
 
 @Entity('user_profiles')
 export class UserProfile {
-  @PrimaryColumn('uuid', { name: 'user_id' })
-  userId!: string;
+  @PrimaryGeneratedColumn('uuid', { name: 'id' })
+  id!: string;
 
-  @OneToOne(() => User, { onDelete: 'CASCADE' })
+  @OneToOne(() => User, { nullable: false, onDelete: 'CASCADE' })
   @JoinColumn({ name: 'user_id', referencedColumnName: 'id' })
   user!: User;
+
+  @Column({ name: 'bio_en', type: 'text' })
+  bioEn!: string;
+
+  @Column({ name: 'bio_fr', type: 'text' })
+  bioFr!: string;
+
+  @Column({ name: 'bio_sp', type: 'text' })
+  bioSp!: string;
+
+  @Column({ name: 'bio_ar', type: 'text' })
+  bioAr!: string;
+
+  @Column({ name: 'height_en', type: 'varchar', length: 32, nullable: true })
+  heightEn!: string;
+
+  @Column({ name: 'height_fr', type: 'varchar', length: 32, nullable: true })
+  heightFr!: string;
+
+  @Column({ name: 'height_sp', type: 'varchar', length: 32, nullable: true })
+  heightSp!: string;
+
+  @Column({ name: 'height_ar', type: 'varchar', length: 32, nullable: true })
+  heightAr!: string;
 
   @Column({ name: 'date_of_birth', type: 'date' })
   dateOfBirth!: Date;
 
-  @Column({ name: 'occupation' })
+  @Column({ name: 'occupation', type: 'varchar', length: 32 })
   occupation!: string;
 
   @Column({ name: 'gender', type: 'varchar', length: 32 })
@@ -35,9 +58,4 @@ export class UserProfile {
 
   @Column({ name: 'children_preference', type: 'varchar', length: 32, nullable: true })
   childrenPreference!: ChildrenEnum;
-
-  @OneToMany(() => UserProfileTranslation, (translation) => translation.userProfile, {
-    cascade: true,
-  })
-  translations!: UserProfileTranslation[];
 }

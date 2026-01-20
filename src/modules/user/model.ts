@@ -1,10 +1,14 @@
+import { Role } from '@/modules/role/model';
 import { Interest } from '@/modules/interest/model';
+import { Language } from '@/modules/language/model';
 import {
   Column,
   CreateDateColumn,
   Entity,
+  JoinColumn,
   JoinTable,
   ManyToMany,
+  ManyToOne,
   PrimaryGeneratedColumn,
 } from 'typeorm';
 
@@ -13,25 +17,25 @@ export class User {
   @PrimaryGeneratedColumn('uuid', { name: 'id' })
   id!: string;
 
-  @Column({ name: 'full_name' })
+  @Column({ name: 'full_name', type: 'varchar', length: 32 })
   fullName!: string;
 
-  @Column({ unique: true, name: 'email' })
+  @Column({ unique: true, name: 'email', type: 'text' })
   email!: string;
 
-  @Column({ name: 'password_hash', nullable: true })
+  @Column({ name: 'password_hash', nullable: true, type: 'text' })
   passwordHash!: string;
 
-  @Column({ name: 'auth_type' })
+  @Column({ name: 'auth_type', type: 'varchar', length: 32 })
   authType!: string;
 
-  @Column({ name: 'country', nullable: true })
+  @Column({ name: 'country', nullable: true, type: 'varchar', length: 32 })
   country!: string;
 
-  @Column({ name: 'city', nullable: true })
+  @Column({ name: 'city', nullable: true, type: 'varchar', length: 32 })
   city!: string;
 
-  @Column({ name: 'state', nullable: true })
+  @Column({ name: 'state', nullable: true, type: 'varchar', length: 32 })
   state!: string;
 
   @Column({ default: false, name: 'is_verified' })
@@ -43,6 +47,10 @@ export class User {
   @CreateDateColumn({ name: 'created_at' })
   createdAt!: Date;
 
+  @ManyToOne(() => Role, { nullable: false })
+  @JoinColumn({ name: 'role_id', referencedColumnName: 'id' })
+  role!: Role;
+
   @ManyToMany(() => Interest, (interest) => interest.users, { cascade: true })
   @JoinTable({
     name: 'user_interests',
@@ -50,4 +58,12 @@ export class User {
     inverseJoinColumn: { name: 'interest_id', referencedColumnName: 'id' },
   })
   interests!: Interest[];
+
+  @ManyToMany(() => Language, (language) => language.users, { cascade: true })
+  @JoinTable({
+    name: 'user_languages',
+    joinColumn: { name: 'user_id', referencedColumnName: 'id' },
+    inverseJoinColumn: { name: 'language_id', referencedColumnName: 'id' },
+  })
+  languages!: Language[];
 }

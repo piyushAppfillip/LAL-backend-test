@@ -1,19 +1,30 @@
+import { DeepPartial } from 'typeorm';
 import { OtpAction } from '@/constants';
 import * as JwtUtil from '@/utils/jwt.util';
 import * as OtpUtil from '@/utils/otp.util';
 import * as EmailUtil from '@/utils/email.util';
 import * as GoogleClient from '@/clients/google';
-import { AuthType, SocialProvider } from './enums';
+import * as MessageUtil from '@/utils/message.util';
 import * as PasswordUtil from '@/utils/password.util';
 import * as UserService from '@/modules/user/service';
+import { AuthType, Role, SocialProvider } from './enums';
 import { SignupDto, ForgotPasswordDto, ResetPasswordDto, LoginDto, CompleteSignupDto } from './dto';
+import {
+  FORGOT_PASSWORD_ERROR_MESSAGES,
+  LOGIN_ERROR_MESSAGES,
+  RESET_PASSWORD_ERROR_MESSAGES,
+  SIGNUP_ERROR_MESSAGES,
+} from './message';
 
-export const signup = async (data: SignupDto) => {
+export const signup = async (data: SignupDto, languageCode: string) => {
   const { email } = data;
 
   const existingUser = await UserService.getUserByEmail(email);
 
-  if (existingUser) throw new Error('Email already registered');
+  if (existingUser)
+    throw new Error(
+      MessageUtil.getLocalizedMessage(SIGNUP_ERROR_MESSAGES.EMAIL_ALREADY_REGISTERED, languageCode),
+    );
 
   const otp = OtpUtil.generateOtp();
 
@@ -22,63 +33,87 @@ export const signup = async (data: SignupDto) => {
     action: OtpAction.Signup,
     otp,
   });
-  await EmailUtil.sendOtpEmail(email, otp);
+  await EmailUtil.sendOtpEmail(email, OtpAction.Signup, otp);
 
   return { email };
 };
 
-export const completeSignUp = async (data: CompleteSignupDto) => {
+export const completeSignUp = async (data: CompleteSignupDto, languageCode: string) => {
   const { fullName, email, password, otp } = data;
 
   const existingUser = await UserService.getUserByEmail(email);
 
-  if (existingUser) throw new Error('Email already registered');
+  if (existingUser)
+    throw new Error(
+      MessageUtil.getLocalizedMessage(SIGNUP_ERROR_MESSAGES.EMAIL_ALREADY_REGISTERED, languageCode),
+    );
 
-  await OtpUtil.verifyOtp({ email, action: OtpAction.Signup, otp });
+  await OtpUtil.verifyOtp({ email, action: OtpAction.Signup, otp, languageCode });
 
   const passwordHash = await PasswordUtil.hashPassword(password);
   const user = await UserService.saveUser({
-    fullName,
     email,
-    authType: AuthType.Email,
+    fullName,
     passwordHash,
+    role: { id: 2 } as DeepPartial<any>,
+    authType: AuthType.Email,
   });
 
-  const token = JwtUtil.generateToken(user);
+  const token = JwtUtil.generateToken(user, Role.User);
 
   return { ...user, token, passwordHash: undefined };
 };
 
-export const login = async (data: LoginDto) => {
+export const login = async (data: LoginDto, languageCode: string) => {
   if (data.provider) {
-    return loginWithSocial(data.provider, data.socialToken);
+    return loginWithSocial(
+      { provider: data.provider, socialToken: data.socialToken },
+      languageCode,
+    );
   } else {
-    return loginWithEmail(data.email, data.password);
+    return loginWithEmail(
+      {
+        email: data.email,
+        password: data.password,
+        role: data.role,
+      },
+      languageCode,
+    );
   }
 };
 
-const loginWithEmail = async (email: string, password: string) => {
-  const user = await UserService.getActiveUserByEmail(email);
+const loginWithEmail = async (
+  { email, password, role }: { email: string; password: string; role: string },
+  languageCode: string,
+) => {
+  const userDetails = await UserService.getActiveUserByEmailAndRole(email, role);
 
-  if (!user) {
-    throw new Error('Invalid email');
+  if (!userDetails) {
+    throw new Error(
+      MessageUtil.getLocalizedMessage(LOGIN_ERROR_MESSAGES.INVALID_EMAIL, languageCode),
+    );
   }
 
-  const isPasswordValid = await PasswordUtil.comparePassword(password, user.passwordHash);
+  const isPasswordValid = await PasswordUtil.comparePassword(password, userDetails.passwordHash);
 
   if (!isPasswordValid) {
-    throw new Error('Invalid credentials');
+    throw new Error(
+      MessageUtil.getLocalizedMessage(LOGIN_ERROR_MESSAGES.INVALID_CREDENTIALS, languageCode),
+    );
   }
 
-  const token = JwtUtil.generateToken(user);
+  const token = JwtUtil.generateToken({ id: userDetails.id, email: userDetails.email }, role);
 
-  return { ...user, token };
+  return { ...userDetails, passwordHash: undefined, token };
 };
 
-const loginWithSocial = async (provider: SocialProvider, socialToken: string) => {
+const loginWithSocial = async (
+  { provider, socialToken }: { provider: SocialProvider; socialToken: string },
+  languageCode: string,
+) => {
   switch (provider) {
     case SocialProvider.Google:
-      return continueWithGoogle(socialToken);
+      return continueWithGoogle({ accessToken: socialToken }, languageCode);
     case SocialProvider.Apple:
       throw new Error('Apple login not implemented');
     default:
@@ -86,39 +121,50 @@ const loginWithSocial = async (provider: SocialProvider, socialToken: string) =>
   }
 };
 
-const continueWithGoogle = async (accessToken: string) => {
+const continueWithGoogle = async (
+  { accessToken }: { accessToken: string },
+  languageCode: string,
+) => {
   console.log('accessToken:', accessToken);
   const response = await GoogleClient.verifyToken(accessToken);
 
   if (response.status === 400) {
-    throw new Error('Invalid token or credentials');
+    throw new Error(
+      MessageUtil.getLocalizedMessage(LOGIN_ERROR_MESSAGES.INVALID_CREDENTIALS, languageCode),
+    );
   }
 
-  const existingUser = await UserService.getUserByEmail(response.data.email);
+  const userDetails = await UserService.getActiveUserByEmailAndRole(response.data.email, Role.User);
 
-  if (existingUser && existingUser.isSuspended) {
-    throw new Error('Account is suspended');
+  if (userDetails && userDetails.isSuspended) {
+    throw new Error(
+      MessageUtil.getLocalizedMessage(LOGIN_ERROR_MESSAGES.ACCOUNT_SUSPENDED, languageCode),
+    );
   }
 
   const user =
-    existingUser ||
+    userDetails ||
     (await UserService.saveUser({
       email: response.data.email,
       fullName: response.data.name,
       authType: AuthType.Social,
+      role: { id: 2 } as DeepPartial<any>,
     }));
 
-  const token = JwtUtil.generateToken(user);
+  const token = JwtUtil.generateToken({ id: user.id, email: user.email }, Role.User);
 
-  return { ...user, token };
+  return { ...user, passwordHash: undefined, token };
 };
 
-export const forgotPassword = async (data: ForgotPasswordDto) => {
+export const forgotPassword = async (data: ForgotPasswordDto, languageCode: string) => {
   const { email } = data;
 
   const user = await UserService.getActiveUserByEmail(email);
 
-  if (!user) throw new Error('User not found');
+  if (!user)
+    throw new Error(
+      MessageUtil.getLocalizedMessage(FORGOT_PASSWORD_ERROR_MESSAGES.USER_NOT_FOUND, languageCode),
+    );
 
   const otp = OtpUtil.generateOtp();
 
@@ -127,23 +173,35 @@ export const forgotPassword = async (data: ForgotPasswordDto) => {
     action: OtpAction.ForgotPassword,
     otp,
   });
-  await EmailUtil.sendOtpEmail(email, otp);
+  await EmailUtil.sendOtpEmail(email, OtpAction.ForgotPassword, otp);
 
   return { email };
 };
 
-export const resetPassword = async (data: ResetPasswordDto): Promise<void> => {
+export const resetPassword = async (
+  data: ResetPasswordDto,
+  languageCode: string,
+): Promise<void> => {
   const { email, newPassword, otp } = data;
 
   const user = await UserService.getActiveUserByEmail(email);
 
-  if (!user) throw new Error('User not found');
+  if (!user)
+    throw new Error(
+      MessageUtil.getLocalizedMessage(RESET_PASSWORD_ERROR_MESSAGES.USER_NOT_FOUND, languageCode),
+    );
 
   const isSameAsOld = await PasswordUtil.comparePassword(newPassword, user.passwordHash);
 
-  if (isSameAsOld) throw new Error('New password cannot be the same as the old password');
+  if (isSameAsOld)
+    throw new Error(
+      MessageUtil.getLocalizedMessage(
+        RESET_PASSWORD_ERROR_MESSAGES.NEW_PASSWORD_SAME_AS_OLD,
+        languageCode,
+      ),
+    );
 
-  await OtpUtil.verifyOtp({ email, action: OtpAction.ForgotPassword, otp });
+  await OtpUtil.verifyOtp({ email, action: OtpAction.ForgotPassword, otp, languageCode });
 
   const passwordHash = await PasswordUtil.hashPassword(newPassword);
 

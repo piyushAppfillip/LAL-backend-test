@@ -1,3 +1,4 @@
+import { Transform } from 'class-transformer';
 import {
   IsEmail,
   IsEnum,
@@ -12,19 +13,22 @@ import {
   MinLength,
   ValidateIf,
 } from 'class-validator';
-import { SocialProvider } from './enums';
+import { Role, SocialProvider } from './enums';
 
 export class SignupDto {
+  @Transform(({ value }) => value?.trim().toLowerCase())
   @IsEmail({}, { message: 'Please provide a valid email address' })
   @IsNotEmpty({ message: 'Email is required' })
   email!: string;
 }
 
 export class CompleteSignupDto {
+  @Transform(({ value }) => value?.trim())
   @IsString({ message: 'Full name must be a string' })
   @IsNotEmpty({ message: 'Full name is required' })
   fullName!: string;
 
+  @Transform(({ value }) => value?.trim().toLowerCase())
   @IsEmail({}, { message: 'Please provide a valid email address' })
   @IsNotEmpty({ message: 'Email is required' })
   email!: string;
@@ -47,10 +51,21 @@ export class CompleteSignupDto {
 }
 
 export class LoginDto {
+  /**
+   * User's email address.
+   * Required when logging in via email/password (i.e., when `provider` is not provided).
+   */
+  @Transform(({ value }) => value?.trim().toLowerCase())
   @ValidateIf((o) => !o.provider)
   @IsEmail()
   email!: string;
 
+  /**
+   * User's password.
+   * Required when logging in via email/password (i.e., when `provider` is not provided).
+   * Must be 8–100 characters long and include at least one uppercase letter,
+   * one lowercase letter, one number, and one special character.
+   */
   @ValidateIf((o) => !o.provider)
   @IsString({ message: 'Password must be a string' })
   @IsNotEmpty({ message: 'Password is required' })
@@ -62,10 +77,28 @@ export class LoginDto {
   })
   password!: string;
 
+  /**
+   * User's role.
+   * Required when logging in via email/password (i.e., when `provider` is not provided).
+   * Must match one of the predefined enum values (e.g., 'admin', 'user').
+   */
+  @ValidateIf((o) => !o.provider)
+  @IsEnum(Role, { message: 'Role must be one of admin, user' })
+  @IsNotEmpty({ message: 'Role is required' })
+  role!: Role;
+
+  /**
+   * Optional social login provider.
+   * If provided, login will be performed using the specified provider instead of email/password.
+   */
   @IsOptional()
   @IsEnum(SocialProvider)
   provider!: SocialProvider;
 
+  /**
+   * Social login token.
+   * Required if a social `provider` is specified.
+   */
   @ValidateIf((o) => o.provider)
   @IsString()
   @IsNotEmpty()
@@ -79,6 +112,7 @@ export class ForgotPasswordDto {
 }
 
 export class ResetPasswordDto {
+  @Transform(({ value }) => value?.trim().toLowerCase())
   @IsEmail()
   @IsNotEmpty()
   email!: string;

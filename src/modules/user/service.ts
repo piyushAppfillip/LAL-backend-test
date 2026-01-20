@@ -1,15 +1,45 @@
 import { User } from './model';
-import { UserDTO } from './dto';
+import { OnboardingDTO } from './dto';
+import { EntityManager } from 'typeorm';
+import { USER_ERROR_MESSAGES } from './message';
+import * as MessageUtil from '@/utils/message.util';
+import { AppDataSource } from '@/config/data-source';
+import * as InterestService from '@/modules/interest/service';
+import * as UserProfileService from '@/modules/user-profile/service';
 import {
-  findActiveUserByEmail,
-  findUserByEmail,
   save,
+  findUserByEmail,
+  findActiveUserByEmail,
   updateLocationById,
   updatePasswordByEmail,
+  findActiveUserByEmailAndRole,
+  findUserAndProfileById,
+  findUsers,
 } from './repo';
+
+export const getUserAndProfileByUserId = async (userId: string) => {
+  return findUserAndProfileById(userId);
+};
 
 export const getUserByEmail = async (email: string): Promise<User | null> => {
   return findUserByEmail(email);
+};
+
+export const getActiveUserByEmail = async (email: string): Promise<User | null> => {
+  return findActiveUserByEmail(email);
+};
+
+export const getActiveUserByEmailAndRole = async (email: string, role: string) => {
+  return findActiveUserByEmailAndRole(email, role);
+};
+
+export const getUsers = async (
+  page: number,
+  isVerified: boolean,
+  isSuspended: boolean,
+): Promise<User[]> => {
+  const { data } = await findUsers(page, isVerified, isSuspended);
+  return data;
 };
 
 export const saveUser = async (userData: Partial<User>): Promise<User> => {
@@ -20,48 +50,49 @@ export const updateUserPassword = async (email: string, hashedPassword: string) 
   return updatePasswordByEmail(email, hashedPassword);
 };
 
-export const getActiveUserByEmail = async (email: string): Promise<User | null> => {
-  return findActiveUserByEmail(email);
+export const completeOnboarding = async (data: OnboardingDTO, languageCode: string) => {
+  const queryRunner = AppDataSource.createQueryRunner();
+  await queryRunner.connect();
+  await queryRunner.startTransaction();
+
+  const { userId, location, profile, interests } = data;
+
+  try {
+    const user = await getUserAndProfileByUserId(userId);
+
+    if (user?.hasProfile)
+      throw new Error(
+        MessageUtil.getLocalizedMessage(USER_ERROR_MESSAGES.PROFILE_ALREADY_SAVED, languageCode),
+      );
+    const updatedUser = await updateUserLocation(userId, location, queryRunner.manager);
+
+    const savedProfile = await UserProfileService.saveUserProfile(
+      { userId, ...profile },
+      queryRunner.manager,
+    );
+
+    await InterestService.saveInterests({ userId, interests }, queryRunner.manager);
+
+    await queryRunner.commitTransaction();
+
+    return {
+      user: {
+        ...updatedUser,
+        passwordHash: undefined,
+      },
+      profile: savedProfile,
+    };
+  } catch (error) {
+    await queryRunner.rollbackTransaction();
+
+    throw error;
+  } finally {
+    await queryRunner.release();
+  }
 };
 
-// export const updateUserAndProfile = async (data: UserDTO) => {
-//   const { userId, country, city, state, interests, ...userProfileData } = data;
+const updateUserLocation = async (userId: string, user: Partial<User>, manager: EntityManager) => {
+  const { country, city, state } = user;
 
-//   const user = await updateLocationByUserId(userId, country, city, state);
-
-//   const { bio, dateOfBirth, gender, occupation } = userProfileData;
-
-//   const translations = [
-//     {
-//       userId,
-//       heightCm: 0,
-//       languageCode: 'en',
-//       bio,
-//     },
-//   ];
-
-//   const updatedProfile = await UserProfileService.saveUserProfile({
-//     userId,
-//     dateOfBirth,
-//     gender,
-//     occupation,
-//     translations,
-//   });
-
-//   const savedInterests = await InterestService.saveInterests(userId, interests);
-
-//   return {
-//     ...user,
-//     passwordHash: undefined,
-//     bio: updatedProfile.translations?.find((t) => t.languageCode === 'en')?.bio,
-//     dateOfBirth: updatedProfile.dateOfBirth,
-//     gender: updatedProfile.gender,
-//     occupation: updatedProfile.occupation,
-//   };
-// };
-
-export const updateUserLocationById = async (data: UserDTO) => {
-  const { userId, country, city, state } = data;
-
-  return updateLocationById(userId, country, city, state);
+  return updateLocationById(userId, { country, city, state }, manager);
 };
