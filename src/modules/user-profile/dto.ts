@@ -1,12 +1,16 @@
 import { Transform } from 'class-transformer';
 import { BodyTypeEnum, ChildrenEnum, RelationshipStatusEnum } from './enums';
-import { IsArray, IsEnum, IsNotEmpty, IsString, IsUUID, MaxLength } from 'class-validator';
+import {
+  ArrayNotEmpty,
+  IsArray,
+  IsEnum,
+  IsNotEmpty,
+  IsString,
+  IsUUID,
+  MaxLength,
+} from 'class-validator';
 
 export class PersonalDetailsDTO {
-  @IsUUID('4', { message: 'User ID must be a valid UUID' })
-  @IsNotEmpty({ message: 'User ID is required' })
-  userId!: string;
-
   @IsEnum(BodyTypeEnum, {
     message: `Body type must be one of: ${Object.values(BodyTypeEnum).join(', ')}`,
   })
@@ -32,6 +36,7 @@ export class PersonalDetailsDTO {
   height!: string;
 
   @IsArray({ message: 'Languages must be an array' })
+  @ArrayNotEmpty({ message: 'At least one interest is required' })
   @IsString({ each: true, message: 'Each language must be a string' })
   @IsNotEmpty({ each: true, message: 'Each language is required' })
   @Transform(({ value }) => value?.map((v: any) => v?.trim()?.toLowerCase()))

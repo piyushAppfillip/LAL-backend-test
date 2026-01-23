@@ -6,10 +6,11 @@ import { LIFESTYLE_PREFERENCE_SUCCESS_MESSAGES } from './message';
 
 export const saveLifestylePreference = async (req: Request, res: Response) => {
   try {
+    const userId = (req as any).user?.userId;
     const languageCode = HeaderUtil.getLanguageCode(req);
-    const result = await LifestylePreferenceService.saveLifestylePreference(req.body, languageCode);
+    const result = await LifestylePreferenceService.saveLifestylePreference(userId, req.body);
 
-    res.status(201).json({
+    res.status(200).json({
       message: MessageUtil.getLocalizedMessage(
         LIFESTYLE_PREFERENCE_SUCCESS_MESSAGES.SAVED,
         languageCode,
@@ -17,6 +18,6 @@ export const saveLifestylePreference = async (req: Request, res: Response) => {
       ...result,
     });
   } catch (err: any) {
-    res.status(400).json({ error: err.message });
+    throw err;
   }
 };

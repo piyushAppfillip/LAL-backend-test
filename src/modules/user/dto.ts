@@ -10,6 +10,8 @@ import {
   IsEnum,
   IsArray,
   IsDefined,
+  ArrayNotEmpty,
+  MinLength,
 } from 'class-validator';
 
 class LocationDTO {
@@ -19,13 +21,9 @@ class LocationDTO {
   country!: string;
 
   @Transform(({ value }) => value?.trim())
-  @IsString({ message: 'City must be a string' })
-  @IsNotEmpty({ message: 'City is required' })
   city!: string;
 
   @Transform(({ value }) => value?.trim())
-  @IsString({ message: 'State must be a string' })
-  @IsNotEmpty({ message: 'State is required' })
   state!: string;
 }
 
@@ -33,7 +31,8 @@ class ProfileDTO {
   @Transform(({ value }) => value?.trim())
   @IsString({ message: 'Bio must be a string' })
   @IsNotEmpty({ message: 'Bio is required' })
-  @MaxLength(200, { message: 'Bio must be at most 200 characters' })
+  @MinLength(20, { message: 'Bio must be atleast 20 characters' })
+  @MaxLength(500, { message: 'Bio must be at most 500 characters' })
   bio!: string;
 
   @IsDateString({}, { message: 'Date of Birth must be a valid date string' })
@@ -51,10 +50,6 @@ class ProfileDTO {
 }
 
 export class OnboardingDTO {
-  @IsUUID('4', { message: 'User ID must be a valid UUID' })
-  @IsNotEmpty({ message: 'User ID is required' })
-  userId!: string;
-
   @IsDefined({ message: 'Location is required' })
   @ValidateNested()
   @Type(() => LocationDTO)
@@ -66,6 +61,7 @@ export class OnboardingDTO {
   profile!: ProfileDTO;
 
   @IsArray({ message: 'Interests must be an array' })
+  @ArrayNotEmpty({ message: 'At least one interest is required' })
   @IsString({ each: true, message: 'Each interest must be a string' })
   @IsNotEmpty({ each: true, message: 'Each interest is required' })
   @Transform(({ value }) => value?.map((v: any) => v?.trim()?.toLowerCase()))

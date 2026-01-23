@@ -1,18 +1,23 @@
-import { User } from '@/modules/user/model';
-import { Column, Entity, JoinColumn, ManyToOne, PrimaryGeneratedColumn } from 'typeorm';
+import { UserPrompt } from '@/modules/user-prompt/model';
+import { Entity, Column, PrimaryGeneratedColumn, OneToMany } from 'typeorm';
 
 @Entity('prompts')
 export class Prompt {
-  @PrimaryGeneratedColumn('uuid', { name: 'id' })
+  @PrimaryGeneratedColumn('uuid')
   id!: string;
 
-  @ManyToOne(() => User, { nullable: false, onDelete: 'CASCADE' })
-  @JoinColumn({ name: 'user_id' })
-  user!: User;
+  @Column({ name: 'question_en', type: 'text' })
+  questionEn!: string;
 
-  @Column({ name: 'question' })
-  question!: string;
+  @Column({ name: 'question_fr', type: 'text' })
+  questionFr!: string;
 
-  @Column({ name: 'answer' })
-  answer!: string;
+  @Column({ name: 'question_es', type: 'text' })
+  questionEs!: string;
+
+  @Column({ name: 'question_ar', type: 'text' })
+  questionAr!: string;
+
+  @OneToMany(() => UserPrompt, (up) => up.prompt)
+  userPrompts!: UserPrompt[];
 }

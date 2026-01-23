@@ -4,6 +4,20 @@ import { AppDataSource } from '@/config/data-source';
 
 export const UserRepository = AppDataSource.getRepository(User);
 
+export const findUserAndProfilePictureById = async (userId: string) => {
+  const result = await AppDataSource.getRepository(User)
+    .createQueryBuilder('user')
+    .select(['user.id'])
+    .leftJoin('user_photos', 'photo', 'photo.user_id = user.id AND photo.is_primary = :isPrimary', {
+      isPrimary: true,
+    })
+    .addSelect(['photo.id', 'photo.user_id', 'photo.s3_key', 'photo.is_primary'])
+    .where('user.id = :userId', { userId })
+    .getRawOne();
+
+  return result;
+};
+
 export const findUserAndProfileById = async (userId: string) => {
   const result = await AppDataSource.getRepository(User)
     .createQueryBuilder('user')
@@ -13,12 +27,7 @@ export const findUserAndProfileById = async (userId: string) => {
     .where('user.id = :userId', { userId })
     .getRawOne();
 
-  if (!result) return null;
-
-  return {
-    id: result.user_id,
-    hasProfile: !!result.profile_id,
-  };
+  return result;
 };
 
 export const findUserByEmail = async (email: string): Promise<User | null> => {
@@ -55,12 +64,15 @@ export const findActiveUserByEmailAndRole = async (email: string, role: string) 
     .leftJoin('dating_preferences', 'dp', 'dp.user_id = u.id')
 
     // Prompts
-    .leftJoin('prompts', 'p', 'p."user_id" = u.id')
+    .leftJoin('user_prompts', 'upm', 'upm.user_id = u.id')
+    .leftJoin('prompts', 'p', 'p.id = upm.prompt_id')
+
+    // Photos
+    .leftJoin('user_photos', 'uph', 'uph.user_id = u.id')
 
     /* ===================== FILTERS ===================== */
 
     .where('u.email = :email', { email })
-    .andWhere('u.is_suspended = false')
     .andWhere('r.name = :role', { role: role.toUpperCase() })
 
     /* ===================== SELECT ===================== */
@@ -68,19 +80,24 @@ export const findActiveUserByEmailAndRole = async (email: string, role: string) 
     .select([
       /* ---------- USER ---------- */
       'u.id AS "userId"',
+      'u.full_name AS "fullName"',
       'u.email AS "email"',
       'u.password_hash AS "passwordHash"',
+      'u.country AS "country"',
+      'u.state AS "state"',
+      'u.city AS "city"',
+      'u.auth_type AS "authType"',
       'u.is_verified AS "isVerified"',
       'u.is_suspended AS "isSuspended"',
 
       /* ---------- PROFILE ---------- */
       'up.bio_en AS "bioEn"',
       'up.bio_fr AS "bioFr"',
-      'up.bio_sp AS "bioSp"',
+      'up.bio_es AS "bioEs"',
       'up.bio_ar AS "bioAr"',
       'up.height_en AS "heightEn"',
       'up.height_fr AS "heightFr"',
-      'up.height_sp AS "heightSp"',
+      'up.height_es AS "heightEs"',
       'up.height_ar AS "heightAr"',
       'up.date_of_birth AS "dateOfBirth"',
       'up.occupation AS "occupation"',
@@ -111,22 +128,41 @@ export const findActiveUserByEmailAndRole = async (email: string, role: string) 
       /* ---------- DATING ---------- */
       'dp.min_age AS "minAge"',
       'dp.max_age AS "maxAge"',
-      'dp.max_distance_km AS "maxDistanceKm"',
       'dp.interested_in AS "interestedIn"',
       'dp.looking_for AS "lookingFor"',
 
       /* ---------- PROMPTS ---------- */
       `
       COALESCE(
+  json_agg(
+    DISTINCT jsonb_build_object(
+      'id', p.id,
+      'questionEn', p.question_en,
+      'questionFr', p.question_fr,
+      'questionEs', p.question_es,
+      'questionAr', p.question_ar,
+      'answerEn', upm.answer_en,
+      'answerFr', upm.answer_fr,
+      'answerEs', upm.answer_es,
+      'answerAr', upm.answer_ar
+    )
+  ) FILTER (WHERE p.id IS NOT NULL),
+  '[]'
+) AS "prompts"
+      `,
+
+      /* ---------- PHOTOS ---------- */
+      `
+      COALESCE(
         json_agg(
           DISTINCT jsonb_build_object(
-            'id', p.id,
-            'question', p.question,
-            'answer', p.answer
+            'id', uph.id,
+             'image', :cdn || '/' || uph.s3_key,
+            'isPrimary', uph.is_primary
           )
-        ) FILTER (WHERE p.id IS NOT NULL),
+        ) FILTER (WHERE uph.id IS NOT NULL),
         '[]'
-      ) AS "prompts"
+      ) AS "photos"
       `,
     ])
 
@@ -142,58 +178,17 @@ export const findActiveUserByEmailAndRole = async (email: string, role: string) 
     `,
     )
 
+    /* ===================== PARAMS ===================== */
+
+    .setParameter('cdn', process.env.AWS_CLOUDFRONT_URL)
+
     /* ===================== LIMIT ===================== */
 
     .limit(1);
 
   const result = await qb.getRawOne();
-  if (!result) return null;
 
-  /* ===================== MAPPING ===================== */
-
-  return {
-    id: result.userId,
-    email: result.email,
-    passwordHash: result.passwordHash,
-    isVerified: result.isVerified,
-    isSuspended: result.isSuspended,
-
-    profile: {
-      bioEn: result.bioEn,
-      bioFr: result.bioFr,
-      bioSp: result.bioSp,
-      bioAr: result.bioAr,
-      heightEn: result.heightEn,
-      heightFr: result.heightFr,
-      heightSp: result.heightSp,
-      heightAr: result.heightAr,
-      dateOfBirth: result.dateOfBirth,
-      occupation: result.occupation,
-      gender: result.gender,
-      bodyType: result.bodyType,
-      relationshipStatus: result.relationshipStatus,
-      childrenPreference: result.childrenPreference,
-    },
-
-    interests: result.interests,
-
-    lifestylePreference: {
-      smoking: result.smoking,
-      politicalViews: result.politicalViews,
-      diet: result.diet,
-      workoutRoutine: result.workoutRoutine,
-    },
-
-    datingPreference: {
-      minAge: result.minAge,
-      maxAge: result.maxAge,
-      maxDistanceKm: result.maxDistanceKm,
-      interestedIn: result.interestedIn,
-      lookingFor: result.lookingFor,
-    },
-
-    prompts: result.prompts.slice(0, 10),
-  };
+  return result;
 };
 
 export const save = async (userData: Partial<User>): Promise<User> => {
@@ -201,29 +196,26 @@ export const save = async (userData: Partial<User>): Promise<User> => {
   return UserRepository.save(user);
 };
 
-export const findUsers = async (
-  page = 1,
-  isVerified?: boolean,
-  isSuspended?: boolean,
-): Promise<{ data: any[]; total: number }> => {
+export const findUsers = async (page = 1, isVerified?: boolean, isSuspended?: boolean) => {
   const queryBuilder = AppDataSource.createQueryBuilder()
     .select([
       'u.id AS "userId"',
       'u.email AS "email"',
       'up.gender AS "gender"',
       'up.occupation AS "occupation"',
-      `DATE_PART('year', AGE(up."dateOfBirth")) AS "age"`,
+      `DATE_PART('year', AGE(up."date_of_birth")) AS "age"`,
       `COUNT(*) OVER() AS "total_count"` /* total count over the filtered rows */,
     ])
     .from('users', 'u')
-    .innerJoin('user_profiles', 'up', 'up."userId" = u.id');
+    .leftJoin('user_profiles', 'up', 'up."user_id" = u.id')
+    .where('u.role_id = 2');
 
   // Conditional queries
   if (isVerified !== undefined) {
-    queryBuilder.andWhere('u."isVerified" = :isVerified', { isVerified });
+    queryBuilder.andWhere('u."is_verified" = :isVerified', { isVerified });
   }
   if (isSuspended !== undefined) {
-    queryBuilder.andWhere('u."isSuspended" = :isSuspended', { isSuspended });
+    queryBuilder.andWhere('u."is_suspended" = :isSuspended', { isSuspended });
   }
 
   /* Pagination */
@@ -231,17 +223,7 @@ export const findUsers = async (
 
   const rawData = await queryBuilder.getRawMany();
 
-  const total = rawData.length > 0 ? Number(rawData[0].total_count) : 0;
-
-  const data = rawData.map((row) => ({
-    userId: row.userId,
-    email: row.email,
-    gender: row.gender,
-    occupation: row.occupation,
-    age: Number(row.age),
-  }));
-
-  return { data, total };
+  return rawData;
 };
 
 export const updatePasswordByEmail = async (

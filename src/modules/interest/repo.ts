@@ -1,4 +1,3 @@
-import { AppDataSource } from '@/config/data-source';
 import { EntityManager } from 'typeorm';
 
 export const save = async (
@@ -20,6 +19,16 @@ export const save = async (
       ON CONFLICT (name) DO NOTHING
       `,
       interestNames,
+    );
+
+    await manager.query(
+      `
+      DELETE FROM user_interests 
+      WHERE user_id = $1 AND interest_id NOT IN (
+        SELECT id FROM interests WHERE name = ANY($2)
+      )
+      `,
+      [userId, interestNames],
     );
 
     await manager.query(

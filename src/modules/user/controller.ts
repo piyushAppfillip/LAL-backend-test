@@ -16,16 +16,35 @@ export const getUsers = async (req: Request, res: Response) => {
 
     res.status(200).json(users);
   } catch (err: any) {
-    res.status(400).json({ error: err.message });
+    throw err;
+  }
+};
+
+export const getUserDetailsByEmail = async (req: Request, res: Response) => {
+  try {
+    const email = (req as any).user.email as string;
+    const languageCode = HeaderUtil.getLanguageCode(req);
+    const result = await UserService.getUserDetailsByEmail(email, languageCode);
+
+    res.status(200).json({
+      message: MessageUtil.getLocalizedMessage(
+        USER_SUCCESS_MESSAGES.USER_DETAILS_RETRIEVED,
+        languageCode,
+      ),
+      result,
+    });
+  } catch (err: any) {
+    throw err;
   }
 };
 
 export const onboarding = async (req: Request, res: Response) => {
   try {
+    const userId = (req as any).user?.userId;
     const languageCode = HeaderUtil.getLanguageCode(req);
-    const result = await UserService.completeOnboarding(req.body, languageCode);
+    const result = await UserService.completeOnboarding(userId, req.body);
 
-    res.status(201).json({
+    res.status(200).json({
       message: MessageUtil.getLocalizedMessage(
         USER_SUCCESS_MESSAGES.ONBOARDING_COMPLETE,
         languageCode,
@@ -33,6 +52,28 @@ export const onboarding = async (req: Request, res: Response) => {
       result,
     });
   } catch (err: any) {
-    res.status(400).json({ error: err.message });
+    throw err;
+  }
+};
+
+export const uploadProfilePictures = async (req: Request, res: Response) => {
+  try {
+    const userId = (req as any).user?.userId;
+    const languageCode = HeaderUtil.getLanguageCode(req);
+    const files = req.files as
+      | {
+          profilePicture?: Express.MulterS3.File[];
+          images?: Express.MulterS3.File[];
+        }
+      | undefined;
+
+    const result = await UserService.uploadProfilePictures(userId as string, files, languageCode);
+
+    res.status(200).json({
+      message: MessageUtil.getLocalizedMessage(USER_SUCCESS_MESSAGES.IMAGES_UPLOADED, languageCode),
+      result,
+    });
+  } catch (err: any) {
+    throw err;
   }
 };
