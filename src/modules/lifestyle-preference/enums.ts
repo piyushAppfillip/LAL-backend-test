@@ -14,11 +14,13 @@ export enum PoliticalEnum {
 }
 
 export enum DietEnum {
+  VEGAN = 'vegan',
   OMNIVORE = 'omnivore',
   VEGETARIAN = 'vegetarian',
   PESCATARIAN = 'pescatarian',
   KETO = 'keto',
   OTHER = 'other',
+  PREFER_NOT_TO_SAY = 'prefer_not_to_say',
 }
 
 export enum WorkoutEnum {
@@ -27,4 +29,5 @@ export enum WorkoutEnum {
   ONE_TWO_WEEK = 'one_two_week',
   RARELY = 'rarely',
   NEVER = 'never',
+  PREFER_NOT_TO_SAY = 'prefer_not_to_say',
 }

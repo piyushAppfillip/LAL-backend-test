@@ -1,9 +1,11 @@
 import { User } from './model';
 import { OnboardingDTO } from './dto';
-import { DeepPartial, EntityManager } from 'typeorm';
 import { USER_ERROR_MESSAGES } from './message';
+import { BadRequestException } from '@/exceptions';
 import * as MessageUtil from '@/utils/message.util';
+import { DeepPartial, EntityManager } from 'typeorm';
 import { AppDataSource } from '@/config/data-source';
+import * as RekognitionUtil from '@/utils/rekognition.util';
 import * as InterestService from '@/modules/interest/service';
 import * as UserPhotoService from '@/modules/user-photo/service';
 import * as UserProfileService from '@/modules/user-profile/service';
@@ -14,15 +16,36 @@ import {
   updateLocationById,
   updatePasswordByEmail,
   findActiveUserByEmailAndRole,
-  findUserAndProfileById,
   findUsers,
   findUserAndProfilePictureById,
+  findActiveUserById,
+  findActiveUsersById,
+  findUserAndVerifiedPictureById,
+  updateIsVerifiedById,
+  updateIsOnboardedById,
 } from './repo';
-import { BadRequestException } from '@/exceptions';
-import { Role } from '@/modules/auth/enums';
+import { CompareFacesCommand } from '@aws-sdk/client-rekognition';
+import { rekognitionClient } from '@/config/aws-rekognition.config';
+import { S3Util } from '@/utils/s3.util';
 
-export const getUserDetailsByEmail = async (email: string, languageCode: string) => {
-  const result = await findActiveUserByEmailAndRole(email, Role.User);
+export const getUsers = async (page: number, isVerified: boolean, isSuspended: boolean) => {
+  const result = await findUsers(page, isVerified, isSuspended);
+
+  const total = result.length > 0 ? Number(result[0].total_count) : 0;
+
+  const data = result.map((r) => ({
+    userId: r.userId,
+    email: r.email,
+    gender: r.gender,
+    occupation: r.occupation,
+    age: Number(r.age),
+  }));
+
+  return { data, total };
+};
+
+export const getUserDetailsById = async (userId: string, languageCode: string) => {
+  const result = await findActiveUserById(userId);
 
   if (!result)
     throw new BadRequestException(
@@ -44,6 +67,7 @@ export const getUserDetailsByEmail = async (email: string, languageCode: string)
     city: result.city,
     authType: result.authType,
     isVerified: result.isVerified,
+    isOnboarded: result.isOnboarded,
     isSuspended: result.isSuspended,
 
     profile:
@@ -100,137 +124,103 @@ export const getUserDetailsByEmail = async (email: string, languageCode: string)
   };
 };
 
-export const getUserAndProfilePictureById = async (userId: string) => {
-  const result = await findUserAndProfilePictureById(userId);
+export const getUsersWithSimilarFaces = async (
+  userId: string,
+  languageCode: string,
+  page: number,
+) => {
+  const user = await getUserAndVerifiedPictureById(userId);
 
-  if (!result) return null;
+  if (!user || !user.hasVerifiedPicture)
+    throw new BadRequestException(
+      MessageUtil.getLocalizedMessage(USER_ERROR_MESSAGES.USER_NOT_FOUND, languageCode),
+    );
 
-  return {
-    id: result.user_id,
-    hasProfilePicture: !!result.photo_id,
-    photo: result.photo_id
-      ? {
-          id: result.photo_id,
-          userId: result.photo_user_id,
-          s3Key: result.photo_s3_key,
-          isPrimary: result.photo_is_primary,
-        }
-      : null,
-  };
-};
+  const similarUsers = await RekognitionUtil.searchUsersWithSimilarFaces(
+    userId,
+    user.verifiedPicture?.s3Key,
+  );
 
-export const getUserAndProfileByUserId = async (userId: string) => {
-  const result = await findUserAndProfileById(userId);
+  const similarUserIds = similarUsers.map((u) => u.userId!);
 
-  if (!result) return null;
+  const otherUsers = await RekognitionUtil.getAllOtherRemainingUsersInCollection(
+    userId,
+    similarUserIds,
+  );
 
-  return {
-    id: result.user_id,
-    hasProfile: !!result.profile_id,
-  };
-};
+  const allUserIds = [...similarUserIds, ...otherUsers.map((u) => u.userId!)];
 
-export const getUserByEmail = async (email: string): Promise<User | null> => {
-  return findUserByEmail(email);
-};
+  const users = await findActiveUsersById(allUserIds, page);
 
-export const getActiveUserByEmail = async (email: string): Promise<User | null> => {
-  return findActiveUserByEmail(email);
-};
+  return users.map((user) => {
+    const similarUser = similarUsers.find((u) => u.userId === user.userId);
 
-export const getActiveUserByEmailAndRole = async (email: string, role: string) => {
-  const result = await findActiveUserByEmailAndRole(email, role);
+    return {
+      id: user.userId,
+      email: user.email,
+      fullName: user.fullName,
+      country: user.country,
+      state: user.state,
+      city: user.city,
+      authType: user.authType,
+      isVerified: user.isVerified,
+      isOnboarded: user.isOnboarded,
+      isSuspended: user.isSuspended,
+      matchScore: similarUser?.similarity || 0,
 
-  if (!result) return null;
+      profile:
+        user.bioEn === null
+          ? null
+          : {
+              bioEn: user.bioEn,
+              bioFr: user.bioFr,
+              bioEs: user.bioEs,
+              bioAr: user.bioAr,
+              dateOfBirth: user.dateOfBirth,
+              occupation: user.occupation,
+              gender: user.gender,
+            },
 
-  return {
-    id: result.userId,
-    email: result.email,
-    fullName: result.fullName,
-    passwordHash: result.passwordHash,
-    country: result.country,
-    state: result.state,
-    city: result.city,
-    authType: result.authType,
-    isVerified: result.isVerified,
-    isSuspended: result.isSuspended,
+      personalDetail:
+        user.heightEn === null
+          ? null
+          : {
+              heightEn: user.heightEn,
+              heightFr: user.heightFr,
+              heightEs: user.heightEs,
+              heightAr: user.heightAr,
+              bodyType: user.bodyType,
+              relationshipStatus: user.relationshipStatus,
+              childrenPreference: user.childrenPreference,
+            },
 
-    profile:
-      result.bioEn === null
-        ? null
-        : {
-            bioEn: result.bioEn,
-            bioFr: result.bioFr,
-            bioEs: result.bioEs,
-            bioAr: result.bioAr,
-            dateOfBirth: result.dateOfBirth,
-            occupation: result.occupation,
-            gender: result.gender,
-          },
+      interests: user.interests?.length ? user.interests : null,
 
-    personalDetail:
-      result.heightEn === null
-        ? null
-        : {
-            heightEn: result.heightEn,
-            heightFr: result.heightFr,
-            heightEs: result.heightEs,
-            heightAr: result.heightAr,
-            bodyType: result.bodyType,
-            relationshipStatus: result.relationshipStatus,
-            childrenPreference: result.childrenPreference,
-          },
+      lifestylePreference:
+        user.smoking === null
+          ? null
+          : {
+              smoking: user.smoking,
+              politicalViews: user.politicalViews,
+              diet: user.diet,
+              workoutRoutine: user.workoutRoutine,
+            },
 
-    interests: result.interests.length === 0 ? null : result.interests,
+      datingPreference:
+        user.minAge === null
+          ? null
+          : {
+              minAge: user.minAge,
+              maxAge: user.maxAge,
+              interestedIn: user.interestedIn,
+              lookingFor: user.lookingFor,
+            },
 
-    lifestylePreference:
-      result.smoking === null
-        ? null
-        : {
-            smoking: result.smoking,
-            politicalViews: result.politicalViews,
-            diet: result.diet,
-            workoutRoutine: result.workoutRoutine,
-          },
+      prompts: user.prompts?.length ? user.prompts : null,
 
-    datingPreference:
-      result.minAge === null
-        ? null
-        : {
-            minAge: result.minAge,
-            maxAge: result.maxAge,
-            interestedIn: result.interestedIn,
-            lookingFor: result.lookingFor,
-          },
-
-    prompts: result.prompts.length === 0 ? null : result.prompts,
-
-    photos: result.photos.length === 0 ? null : result.photos,
-  };
-};
-
-export const getUsers = async (page: number, isVerified: boolean, isSuspended: boolean) => {
-  const result = await findUsers(page, isVerified, isSuspended);
-
-  const total = result.length > 0 ? Number(result[0].total_count) : 0;
-
-  const data = result.map((r) => ({
-    userId: r.userId,
-    email: r.email,
-    gender: r.gender,
-    occupation: r.occupation,
-    age: Number(r.age),
-  }));
-
-  return { data, total };
-};
-
-export const saveUser = async (userData: Partial<User>): Promise<User> => {
-  return save(userData);
-};
-
-export const updateUserPassword = async (email: string, hashedPassword: string) => {
-  return updatePasswordByEmail(email, hashedPassword);
+      photos: user.photos?.length ? user.photos : null,
+    };
+  });
 };
 
 export const completeOnboarding = async (userId: string, data: OnboardingDTO) => {
@@ -288,12 +278,6 @@ export const completeOnboarding = async (userId: string, data: OnboardingDTO) =>
   }
 };
 
-const updateUserLocation = async (userId: string, user: Partial<User>, manager: EntityManager) => {
-  const { country, city, state } = user;
-
-  return updateLocationById(userId, { country, city, state }, manager);
-};
-
 export const uploadProfilePictures = async (
   userId: string,
   files:
@@ -328,7 +312,7 @@ export const uploadProfilePictures = async (
   const photos: {
     user: User;
     s3Key: string;
-    isPrimary: boolean;
+    isPrimary?: boolean;
   }[] = [];
 
   photos.push({
@@ -341,9 +325,228 @@ export const uploadProfilePictures = async (
     photos.push({
       user: { id: userId } as DeepPartial<any>,
       s3Key: image.key,
-      isPrimary: false,
     });
   });
 
   return UserPhotoService.savePhotos(photos);
+};
+
+export const verifyUser = async (
+  userId: string,
+  file: Express.Multer.File | undefined,
+  languageCode: string,
+) => {
+  if (!file) {
+    throw new BadRequestException(
+      MessageUtil.getLocalizedMessage(
+        USER_ERROR_MESSAGES.NO_VERIFICATION_IMAGE_UPLOADED,
+        languageCode,
+      ),
+    );
+  }
+
+  const verificationImageBuffer = file.buffer;
+
+  const verifiedPicture = await UserPhotoService.getVerifiedPictureByUserId(userId);
+
+  if (verifiedPicture) {
+    throw new BadRequestException('You are already verified');
+  }
+
+  const profilePicture = await UserPhotoService.getProfilePictureByUserId(userId);
+
+  if (!profilePicture) {
+    throw new Error(
+      MessageUtil.getLocalizedMessage(USER_ERROR_MESSAGES.PROFILE_PICTURE_REQUIRED, languageCode),
+    );
+  }
+
+  /* ---------- Rekognition  ---------- */
+
+  const sourceImageBuffer = await RekognitionUtil.s3ObjectToBuffer(profilePicture.s3Key);
+
+  const command = new CompareFacesCommand({
+    SourceImage: { Bytes: sourceImageBuffer },
+    TargetImage: { Bytes: verificationImageBuffer },
+    SimilarityThreshold: 90,
+    QualityFilter: 'HIGH',
+  });
+
+  const response = await rekognitionClient.send(command);
+
+  if (!response.FaceMatches || response.FaceMatches.length === 0) {
+    throw new BadRequestException(
+      MessageUtil.getLocalizedMessage(USER_ERROR_MESSAGES.USER_VERIFICATION_FAILED, languageCode),
+    );
+  }
+
+  /* ---------- S3 UPLOAD ---------- */
+
+  await RekognitionUtil.indexFacesFromBuffer(userId, verificationImageBuffer, languageCode);
+
+  const s3Key = await S3Util.uploadFile(
+    `users/${userId}/verification`,
+    verificationImageBuffer,
+    file.mimetype,
+  );
+
+  const queryRunner = AppDataSource.createQueryRunner();
+  await queryRunner.connect();
+  await queryRunner.startTransaction();
+
+  await UserPhotoService.saveVerifiedPicture(
+    {
+      user: { id: userId } as DeepPartial<any>,
+      s3Key,
+      isVerified: true,
+    },
+    queryRunner.manager,
+  );
+
+  await markUserAsVerifiedById(userId, queryRunner.manager);
+  await markUserAsOnboardedById(userId, queryRunner.manager);
+
+  return {
+    similarity: response.FaceMatches[0].Similarity,
+  };
+};
+
+export const getUserAndProfilePictureById = async (userId: string) => {
+  const result = await findUserAndProfilePictureById(userId);
+
+  if (!result) return null;
+
+  return {
+    id: result.user_id,
+    hasProfilePicture: !!result.photo_id,
+    profilePicture: result.photo_id
+      ? {
+          id: result.photo_id,
+          userId: result.user_id,
+          s3Key: result.s3_key,
+          isPrimary: result.is_primary,
+        }
+      : null,
+  };
+};
+
+export const getUserAndVerifiedPictureById = async (userId: string) => {
+  const result = await findUserAndVerifiedPictureById(userId);
+
+  if (!result) return null;
+
+  return {
+    id: result.user_id,
+    hasVerifiedPicture: !!result.photo_id,
+    verifiedPicture: result.photo_id
+      ? {
+          id: result.photo_id,
+          userId: result.user_id,
+          s3Key: result.s3_key,
+          isVerified: result.is_verified,
+        }
+      : null,
+  };
+};
+
+export const getUserByEmail = async (email: string): Promise<User | null> => {
+  return findUserByEmail(email);
+};
+
+export const getActiveUserByEmail = async (email: string): Promise<User | null> => {
+  return findActiveUserByEmail(email);
+};
+
+export const getActiveUserByEmailAndRole = async (email: string, role: string) => {
+  const result = await findActiveUserByEmailAndRole(email, role);
+
+  if (!result) return null;
+
+  return {
+    id: result.userId,
+    email: result.email,
+    fullName: result.fullName,
+    passwordHash: result.passwordHash,
+    country: result.country,
+    state: result.state,
+    city: result.city,
+    authType: result.authType,
+    isVerified: result.isVerified,
+    isOnboarded: result.isOnboarded,
+    isSuspended: result.isSuspended,
+
+    profile:
+      result.bioEn === null
+        ? null
+        : {
+            bioEn: result.bioEn,
+            bioFr: result.bioFr,
+            bioEs: result.bioEs,
+            bioAr: result.bioAr,
+            dateOfBirth: result.dateOfBirth,
+            occupation: result.occupation,
+            gender: result.gender,
+          },
+
+    personalDetail:
+      result.heightEn === null
+        ? null
+        : {
+            heightEn: result.heightEn,
+            heightFr: result.heightFr,
+            heightEs: result.heightEs,
+            heightAr: result.heightAr,
+            bodyType: result.bodyType,
+            relationshipStatus: result.relationshipStatus,
+            childrenPreference: result.childrenPreference,
+          },
+
+    interests: result.interests.length === 0 ? null : result.interests,
+
+    lifestylePreference:
+      result.smoking === null
+        ? null
+        : {
+            smoking: result.smoking,
+            politicalViews: result.politicalViews,
+            diet: result.diet,
+            workoutRoutine: result.workoutRoutine,
+          },
+
+    datingPreference:
+      result.minAge === null
+        ? null
+        : {
+            minAge: result.minAge,
+            maxAge: result.maxAge,
+            interestedIn: result.interestedIn,
+            lookingFor: result.lookingFor,
+          },
+
+    prompts: result.prompts.length === 0 ? null : result.prompts,
+
+    photos: result.photos.length === 0 ? null : result.photos,
+  };
+};
+
+export const saveUser = async (userData: Partial<User>): Promise<User> => {
+  return save(userData);
+};
+
+export const updateUserPassword = async (email: string, hashedPassword: string) => {
+  return updatePasswordByEmail(email, hashedPassword);
+};
+
+const updateUserLocation = async (userId: string, user: Partial<User>, manager: EntityManager) => {
+  const { country, city, state } = user;
+
+  return updateLocationById(userId, { country, city, state }, manager);
+};
+
+const markUserAsVerifiedById = async (userId: string, manager: EntityManager) => {
+  return updateIsVerifiedById(userId, manager);
+};
+
+const markUserAsOnboardedById = async (userId: string, manager: EntityManager) => {
+  return updateIsOnboardedById(userId, manager);
 };

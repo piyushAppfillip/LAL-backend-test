@@ -1,6 +1,6 @@
 {
   "name": "look-a-like-match",
-  "version": "1.2.0",
+  "version": "1.1.0",
   "private": true,
   "description": "Enterprise-grade dating platform API built with Node.js, Express, TypeScript, and TypeORM",
   "main": "src/server.ts",
@@ -27,6 +27,7 @@
     "@": "dist"
   },
   "dependencies": {
+    "@aws-sdk/client-rekognition": "^3.975.0",
     "@aws-sdk/client-s3": "^3.971.0",
     "@aws-sdk/client-translate": "^3.972.0",
     "@aws-sdk/s3-request-presigner": "^3.971.0",

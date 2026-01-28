@@ -1,13 +1,16 @@
 import { s3 } from '@/config/aws-s3.config';
+import { ENV } from '@/config/env.config';
 import {
   DeleteObjectCommand,
   ListObjectsV2Command,
   DeleteObjectsCommand,
+  PutObjectCommand,
 } from '@aws-sdk/client-s3';
+import { randomUUID } from 'crypto';
 
 export class S3Util {
   private static s3Client = s3;
-  private static bucketName = process.env.AWS_S3_BUCKET_NAME as string;
+  private static bucketName = ENV.AWS.S3.BUCKET_NAME as string;
 
   /**
    * Delete a single file from S3
@@ -91,5 +94,20 @@ export class S3Util {
       console.error('Error deleting multiple files:', error);
       throw error;
     }
+  }
+
+  static async uploadFile(folder: string, buffer: Buffer, mimeType: string): Promise<string> {
+    const key = `${folder}/${randomUUID()}`;
+
+    const command = new PutObjectCommand({
+      Bucket: this.bucketName,
+      Key: key,
+      Body: buffer,
+      ContentType: mimeType,
+    });
+
+    await this.s3Client.send(command);
+
+    return key;
   }
 }

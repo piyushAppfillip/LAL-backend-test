@@ -1,3 +1,4 @@
+import { EntityManager } from 'typeorm';
 import { UserPhoto } from './model';
 import { AppDataSource } from '@/config/data-source';
 
@@ -16,11 +17,30 @@ export const save = async (data: Partial<UserPhoto>[]): Promise<UserPhoto[]> => 
   return UserPhotoRepository.save(photos);
 };
 
+export const saveVerifiedPhoto = async (
+  data: Partial<UserPhoto>,
+  manager: EntityManager,
+): Promise<UserPhoto> => {
+  const repo = manager.getRepository(UserPhoto);
+
+  const photo = repo.create(data);
+  return repo.save(photo);
+};
+
 export const findProfilePictureByUserId = async (userId: string): Promise<UserPhoto | null> => {
   return UserPhotoRepository.findOne({
     where: {
       user: { id: userId },
       isPrimary: true,
+    },
+  });
+};
+
+export const findVerifiedPictureByUserId = async (userId: string): Promise<UserPhoto | null> => {
+  return UserPhotoRepository.findOne({
+    where: {
+      user: { id: userId },
+      isVerified: true,
     },
   });
 };

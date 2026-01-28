@@ -10,3 +10,7 @@ export enum GenderEnum {
   OTHER = 'other',
   PREFER_NOT_TO_SAY = 'prefer_not_to_say',
 }
+
+export function generateRequestToken() {
+  return `${Date.now()}-${Math.random().toString(36).substring(2, 15)}`;
+}

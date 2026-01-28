@@ -17,6 +17,18 @@ export const USER_SUCCESS_MESSAGES = {
     es: 'Los detalles del usuario se recuperaron con éxito.',
     ar: 'تم استرجاع تفاصيل المستخدم بنجاح',
   },
+  SIMILAR_USERS_RETRIEVED: {
+    en: 'Users with similar faces retrieved successfully.',
+    fr: 'Les utilisateurs ayant des visages similaires ont été récupérés avec succès.',
+    es: 'Los usuarios con rostros similares se recuperaron con éxito.',
+    ar: 'تم استرجاع المستخدمين ذوي الوجوه المتشابهة بنجاح',
+  },
+  USER_VERIFIED: {
+    en: 'User verified successfully.',
+    fr: "L'utilisateur a été vérifié avec succès.",
+    es: 'El usuario fue verificado con éxito.',
+    ar: 'تم التحقق من المستخدم بنجاح',
+  },
 };
 
 export const USER_ERROR_MESSAGES = {
@@ -55,5 +67,29 @@ export const USER_ERROR_MESSAGES = {
     fr: 'Votre compte est suspendu',
     es: 'Tu cuenta está suspendida',
     ar: 'تم تعليق حسابك',
+  },
+  NO_VERIFICATION_IMAGE_UPLOADED: {
+    en: 'No verification image uploaded',
+    fr: 'Aucune image de vérification téléchargée',
+    es: 'No se ha subido ninguna imagen de verificación',
+    ar: 'لم يتم تحميل أي صورة للتحقق',
+  },
+  USER_VERIFICATION_FAILED: {
+    en: 'User verification failed',
+    fr: "La vérification de l'utilisateur a échoué",
+    es: 'La verificación del usuario falló',
+    ar: 'فشل التحقق من المستخدم',
+  },
+  IMAGE_PROCESSING_FAILED: {
+    en: 'AWS Rekognition cannot process one of the images. Make sure it is a valid PNG/JPG/JPEG with a clear face.',
+    fr: "AWS Rekognition ne peut pas traiter l'une des images. Assurez-vous qu'il s'agit d'un JPEG/PNG valide avec un visage clair.",
+    es: 'AWS Rekognition no puede procesar una de las imágenes. Asegúrate de que sea un JPEG/PNG válido con un rostro claro.',
+    ar: 'لا يمكن لـ AWS Rekognition معالجة إحدى الصور. تأكد من أنها JPEG/PNG صالحة وبها وجه واضح.',
+  },
+  NO_FACE_DETECTED: {
+    en: 'No face detected in the image',
+    fr: "Aucun visage n'a été détecté dans l'image",
+    es: 'No se detectó ningún rostro en la imagen',
+    ar: 'لم يتم اكتشاف أي وجه في الصورة',
   },
 };

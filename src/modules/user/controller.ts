@@ -1,8 +1,9 @@
 import * as UserService from './service';
 import { Request, Response } from 'express';
-import { USER_SUCCESS_MESSAGES } from './message';
+import { USER_ERROR_MESSAGES, USER_SUCCESS_MESSAGES } from './message';
 import * as HeaderUtil from '@/utils/header.util';
 import * as MessageUtil from '@/utils/message.util';
+import { BadRequestException } from '@/exceptions';
 
 export const getUsers = async (req: Request, res: Response) => {
   try {
@@ -20,15 +21,34 @@ export const getUsers = async (req: Request, res: Response) => {
   }
 };
 
-export const getUserDetailsByEmail = async (req: Request, res: Response) => {
+export const getUserDetailsById = async (req: Request, res: Response) => {
   try {
-    const email = (req as any).user.email as string;
+    const userId = (req as any).user?.userId as string;
     const languageCode = HeaderUtil.getLanguageCode(req);
-    const result = await UserService.getUserDetailsByEmail(email, languageCode);
+    const result = await UserService.getUserDetailsById(userId, languageCode);
 
     res.status(200).json({
       message: MessageUtil.getLocalizedMessage(
         USER_SUCCESS_MESSAGES.USER_DETAILS_RETRIEVED,
+        languageCode,
+      ),
+      result,
+    });
+  } catch (err: any) {
+    throw err;
+  }
+};
+
+export const getUsersWithSimilarFaces = async (req: Request, res: Response) => {
+  try {
+    const page = Number(req.query.page) || 1;
+    const userId = (req as any).user?.userId as string;
+    const languageCode = HeaderUtil.getLanguageCode(req);
+    const result = await UserService.getUsersWithSimilarFaces(userId, languageCode, page);
+
+    res.status(200).json({
+      message: MessageUtil.getLocalizedMessage(
+        USER_SUCCESS_MESSAGES.SIMILAR_USERS_RETRIEVED,
         languageCode,
       ),
       result,
@@ -74,6 +94,30 @@ export const uploadProfilePictures = async (req: Request, res: Response) => {
       result,
     });
   } catch (err: any) {
+    throw err;
+  }
+};
+
+export const verifyUser = async (req: Request, res: Response) => {
+  const userId = (req as any).user?.userId;
+  const languageCode = HeaderUtil.getLanguageCode(req);
+  const file = req.file as Express.Multer.File | undefined;
+
+  try {
+    const result = await UserService.verifyUser(userId as string, file, languageCode);
+
+    res.status(200).json({
+      message: MessageUtil.getLocalizedMessage(USER_SUCCESS_MESSAGES.USER_VERIFIED, languageCode),
+      result,
+    });
+  } catch (err: any) {
+    if (err.name === 'InvalidParameterException') {
+      throw new BadRequestException(
+        MessageUtil.getLocalizedMessage(USER_ERROR_MESSAGES.IMAGE_PROCESSING_FAILED, languageCode),
+      );
+    }
+
+    console.error('Error in verification:', err);
     throw err;
   }
 };
