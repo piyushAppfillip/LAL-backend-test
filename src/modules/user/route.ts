@@ -10,13 +10,15 @@ import {
   getUsers,
   getUsersWithSimilarFaces,
   verifyUser,
+  getUserDetails,
 } from './controller';
 
 const router = Router();
 
 /* *****  GET  ***** */
 router.get('/all', getUsers);
-router.get('/details', getUserDetailsById);
+router.get('/details', getUserDetails);
+router.get('/details/:id', getUserDetailsById);
 router.get('/similar-faces', getUsersWithSimilarFaces);
 
 /* *****  POST  ***** */

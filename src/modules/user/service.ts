@@ -1,5 +1,6 @@
 import { User } from './model';
 import { OnboardingDTO } from './dto';
+import { S3Util } from '@/utils/s3.util';
 import { USER_ERROR_MESSAGES } from './message';
 import { BadRequestException } from '@/exceptions';
 import * as MessageUtil from '@/utils/message.util';
@@ -24,9 +25,6 @@ import {
   updateIsVerifiedById,
   updateIsOnboardedById,
 } from './repo';
-import { CompareFacesCommand } from '@aws-sdk/client-rekognition';
-import { rekognitionClient } from '@/config/aws-rekognition.config';
-import { S3Util } from '@/utils/s3.util';
 
 export const getUsers = async (page: number, isVerified: boolean, isSuspended: boolean) => {
   const result = await findUsers(page, isVerified, isSuspended);
@@ -45,7 +43,7 @@ export const getUsers = async (page: number, isVerified: boolean, isSuspended: b
 };
 
 export const getUserDetailsById = async (userId: string, languageCode: string) => {
-  const result = await findActiveUserById(userId);
+  const result = await findActiveUserById(userId, languageCode);
 
   if (!result)
     throw new BadRequestException(
@@ -71,26 +69,21 @@ export const getUserDetailsById = async (userId: string, languageCode: string) =
     isSuspended: result.isSuspended,
 
     profile:
-      result.bioEn === null
+      result.bio === null
         ? null
         : {
-            bioEn: result.bioEn,
-            bioFr: result.bioFr,
-            bioEs: result.bioEs,
-            bioAr: result.bioAr,
+            bio: result.bio,
             dateOfBirth: result.dateOfBirth,
             occupation: result.occupation,
             gender: result.gender,
           },
 
     personalDetail:
-      result.heightEn === null
+      result.height === null
         ? null
         : {
-            heightEn: result.heightEn,
-            heightFr: result.heightFr,
-            heightEs: result.heightEs,
-            heightAr: result.heightAr,
+            height: result.height,
+            unit: result.unit,
             bodyType: result.bodyType,
             relationshipStatus: result.relationshipStatus,
             childrenPreference: result.childrenPreference,
@@ -127,7 +120,16 @@ export const getUserDetailsById = async (userId: string, languageCode: string) =
 export const getUsersWithSimilarFaces = async (
   userId: string,
   languageCode: string,
-  page: number,
+  filters: {
+    page?: number;
+    interestedIn?: string;
+    minAge?: number;
+    maxAge?: number;
+    minHeightCm?: number;
+    maxHeightCm?: number;
+    minHeightFt?: number;
+    maxHeightFt?: number;
+  },
 ) => {
   const user = await getUserAndVerifiedPictureById(userId);
 
@@ -150,9 +152,13 @@ export const getUsersWithSimilarFaces = async (
 
   const allUserIds = [...similarUserIds, ...otherUsers.map((u) => u.userId!)];
 
-  const users = await findActiveUsersById(allUserIds, page);
+  const rawUsers = await findActiveUsersById(userId, allUserIds, filters, languageCode);
 
-  return users.map((user) => {
+  const total = rawUsers.length ? Number(rawUsers[0].totalCount) : 0;
+  const page = filters.page || 1;
+  const totalPages = Math.ceil(total / 10);
+
+  const data = rawUsers.map((user: any) => {
     const similarUser = similarUsers.find((u) => u.userId === user.userId);
 
     return {
@@ -169,32 +175,28 @@ export const getUsersWithSimilarFaces = async (
       matchScore: similarUser?.similarity || 0,
 
       profile:
-        user.bioEn === null
+        user.bio === null
           ? null
           : {
-              bioEn: user.bioEn,
-              bioFr: user.bioFr,
-              bioEs: user.bioEs,
-              bioAr: user.bioAr,
+              bio: user.bio,
               dateOfBirth: user.dateOfBirth,
               occupation: user.occupation,
               gender: user.gender,
             },
 
       personalDetail:
-        user.heightEn === null
+        user.height === null
           ? null
           : {
-              heightEn: user.heightEn,
-              heightFr: user.heightFr,
-              heightEs: user.heightEs,
-              heightAr: user.heightAr,
+              height: user.height,
+              unit: user.unit,
               bodyType: user.bodyType,
               relationshipStatus: user.relationshipStatus,
               childrenPreference: user.childrenPreference,
             },
 
       interests: user.interests?.length ? user.interests : null,
+      languages: user.languages?.length ? user.languages : null,
 
       lifestylePreference:
         user.smoking === null
@@ -221,6 +223,18 @@ export const getUsersWithSimilarFaces = async (
       photos: user.photos?.length ? user.photos : null,
     };
   });
+
+  return {
+    data,
+    pagination: {
+      page,
+      pageSize: 10,
+      total,
+      totalPages,
+      hasNextPage: page < totalPages,
+      hasPrevPage: page > 1,
+    },
+  };
 };
 
 export const completeOnboarding = async (userId: string, data: OnboardingDTO) => {
@@ -251,16 +265,10 @@ export const completeOnboarding = async (userId: string, data: OnboardingDTO) =>
         id: savedProfile.id,
         userId: savedProfile.user_id,
 
-        bioEn: savedProfile.bio_en,
-        bioFr: savedProfile.bio_fr,
-        bioAr: savedProfile.bio_ar,
-        bioEs: savedProfile.bio_es,
+        bio: savedProfile.bio,
 
-        heightEn: savedProfile.height_en,
-        heightFr: savedProfile.height_fr,
-        heightAr: savedProfile.height_ar,
-        heightEs: savedProfile.height_es,
-
+        height: savedProfile.height,
+        unit: savedProfile.unit,
         dateOfBirth: savedProfile.date_of_birth,
         occupation: savedProfile.occupation,
         gender: savedProfile.gender,
@@ -308,6 +316,17 @@ export const uploadProfilePictures = async (
         languageCode,
       ),
     );
+
+  const detectResponse = await RekognitionUtil.detectFace(profilePicture?.[0].key);
+
+  if (!detectResponse.FaceDetails || detectResponse.FaceDetails.length === 0) {
+    throw new BadRequestException(
+      MessageUtil.getLocalizedMessage(
+        USER_ERROR_MESSAGES.NO_FACE_DETECTED_IN_PROFILE_IMAGE,
+        languageCode,
+      ),
+    );
+  }
 
   const photos: {
     user: User;
@@ -363,52 +382,60 @@ export const verifyUser = async (
 
   /* ---------- Rekognition  ---------- */
 
-  const sourceImageBuffer = await RekognitionUtil.s3ObjectToBuffer(profilePicture.s3Key);
+  const detectResponse = await RekognitionUtil.detectFace(verificationImageBuffer);
 
-  const command = new CompareFacesCommand({
-    SourceImage: { Bytes: sourceImageBuffer },
-    TargetImage: { Bytes: verificationImageBuffer },
-    SimilarityThreshold: 90,
-    QualityFilter: 'HIGH',
-  });
-
-  const response = await rekognitionClient.send(command);
-
-  if (!response.FaceMatches || response.FaceMatches.length === 0) {
+  if (!detectResponse.FaceDetails || detectResponse.FaceDetails.length === 0) {
     throw new BadRequestException(
-      MessageUtil.getLocalizedMessage(USER_ERROR_MESSAGES.USER_VERIFICATION_FAILED, languageCode),
+      MessageUtil.getLocalizedMessage(USER_ERROR_MESSAGES.NO_FACE_DETECTED, languageCode),
     );
   }
 
-  /* ---------- S3 UPLOAD ---------- */
-
-  await RekognitionUtil.indexFacesFromBuffer(userId, verificationImageBuffer, languageCode);
-
-  const s3Key = await S3Util.uploadFile(
-    `users/${userId}/verification`,
-    verificationImageBuffer,
-    file.mimetype,
+  const response: any = await RekognitionUtil.compareFace(
+    {
+      userId,
+      sourceImageKey: profilePicture.s3Key,
+      verificationImageBuffer,
+    },
+    languageCode,
   );
+
+  /* ---------- S3 UPLOAD ---------- */
 
   const queryRunner = AppDataSource.createQueryRunner();
   await queryRunner.connect();
   await queryRunner.startTransaction();
 
-  await UserPhotoService.saveVerifiedPicture(
-    {
-      user: { id: userId } as DeepPartial<any>,
-      s3Key,
-      isVerified: true,
-    },
-    queryRunner.manager,
-  );
+  try {
+    const s3Key = await S3Util.uploadFile(
+      `users/${userId}/verification`,
+      verificationImageBuffer,
+      file.mimetype,
+    );
 
-  await markUserAsVerifiedById(userId, queryRunner.manager);
-  await markUserAsOnboardedById(userId, queryRunner.manager);
+    await UserPhotoService.saveVerifiedPicture(
+      {
+        user: { id: userId } as DeepPartial<any>,
+        s3Key,
+        isVerified: true,
+      },
+      queryRunner.manager,
+    );
 
-  return {
-    similarity: response.FaceMatches[0].Similarity,
-  };
+    await markUserAsVerifiedById(userId, queryRunner.manager);
+    await markUserAsOnboardedById(userId, queryRunner.manager);
+
+    await queryRunner.commitTransaction();
+
+    return {
+      similarity: response.FaceMatches[0].Similarity,
+    };
+  } catch (error: any) {
+    await queryRunner.rollbackTransaction();
+
+    throw error;
+  } finally {
+    await queryRunner.release();
+  }
 };
 
 export const getUserAndProfilePictureById = async (userId: string) => {
@@ -476,26 +503,21 @@ export const getActiveUserByEmailAndRole = async (email: string, role: string) =
     isSuspended: result.isSuspended,
 
     profile:
-      result.bioEn === null
+      result.bio === null
         ? null
         : {
-            bioEn: result.bioEn,
-            bioFr: result.bioFr,
-            bioEs: result.bioEs,
-            bioAr: result.bioAr,
+            bio: result.bio,
             dateOfBirth: result.dateOfBirth,
             occupation: result.occupation,
             gender: result.gender,
           },
 
     personalDetail:
-      result.heightEn === null
+      result.height === null
         ? null
         : {
-            heightEn: result.heightEn,
-            heightFr: result.heightFr,
-            heightEs: result.heightEs,
-            heightAr: result.heightAr,
+            height: result.height,
+            unit: result.unit,
             bodyType: result.bodyType,
             relationshipStatus: result.relationshipStatus,
             childrenPreference: result.childrenPreference,

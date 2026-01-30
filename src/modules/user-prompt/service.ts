@@ -24,34 +24,17 @@ export const saveUserPrompts = async (
     );
   }
 
-  const translatedPrompts = await Promise.all(
-    data.prompts.map(async (prompt) => {
-      const [answerEn, answerFr, answerEs, answerAr] = await Promise.all([
-        GoogleTranslateUtil.translateText(prompt.answer, 'en'),
-        GoogleTranslateUtil.translateText(prompt.answer, 'fr'),
-        GoogleTranslateUtil.translateText(prompt.answer, 'es'),
-        GoogleTranslateUtil.translateText(prompt.answer, 'ar'),
-      ]);
+  const mappedPrompts = data.prompts.map((prompt) => ({
+    user: { id: userId } as DeepPartial<any>,
+    prompt: { id: prompt.promptId } as DeepPartial<any>,
+    answer: prompt.answer,
+  }));
 
-      return {
-        user: { id: userId } as DeepPartial<any>,
-        prompt: { id: prompt.promptId } as DeepPartial<any>,
-        answerEn,
-        answerFr,
-        answerEs,
-        answerAr,
-      };
-    }),
-  );
-
-  const savedPrompts: any = await saveUserPromptList(translatedPrompts);
+  const savedPrompts: any = await saveUserPromptList(mappedPrompts);
 
   return savedPrompts.map((prompt: any) => ({
     id: prompt.id,
-    answerEn: prompt.answer_en,
-    answerFr: prompt.answer_fr,
-    answerEs: prompt.answer_es,
-    answerAr: prompt.answer_ar,
+    answer: prompt.answer,
     promptId: prompt.prompt_id,
     userId: prompt.user_id,
   }));

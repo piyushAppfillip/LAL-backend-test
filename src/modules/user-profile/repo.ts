@@ -13,10 +13,7 @@ export const save = async (
     : UserProfileRepository.createQueryBuilder();
 
   const columnMapping: Record<string, string> = {
-    bioEn: 'bio_en',
-    bioFr: 'bio_fr',
-    bioEs: 'bio_es',
-    bioAr: 'bio_ar',
+    bio: 'bio',
     dateOfBirth: 'date_of_birth',
     occupation: 'occupation',
     gender: 'gender',
@@ -44,10 +41,8 @@ export const updatePersonalDetailsByUserId = async (
 ): Promise<UserProfile> => {
   const updateData: Partial<UserProfile> = {};
 
-  if (data.heightEn !== undefined) updateData.heightEn = data.heightEn;
-  if (data.heightFr !== undefined) updateData.heightFr = data.heightFr;
-  if (data.heightEs !== undefined) updateData.heightEs = data.heightEs;
-  if (data.heightAr !== undefined) updateData.heightAr = data.heightAr;
+  if (data.height !== undefined) updateData.height = data.height;
+  if (data.unit !== undefined) updateData.unit = data.unit;
 
   if (data.bodyType !== undefined) updateData.bodyType = data.bodyType;
   if (data.relationshipStatus !== undefined)

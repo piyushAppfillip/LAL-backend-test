@@ -17,18 +17,10 @@ export const saveUserProfile = async (
   },
   manager: EntityManager,
 ): Promise<UserProfile> => {
-  const bioEn = await GoogleTranslateUtil.translateText(data.bio, 'en');
-  const bioFr = await GoogleTranslateUtil.translateText(data.bio, 'fr');
-  const bioEs = await GoogleTranslateUtil.translateText(data.bio, 'es');
-  const bioAr = await GoogleTranslateUtil.translateText(data.bio, 'ar');
-
   return save(
     {
       user: { id: data.userId } as DeepPartial<any>,
-      bioEn,
-      bioFr,
-      bioEs,
-      bioAr,
+      bio: data.bio,
       dateOfBirth: data.dateOfBirth,
       occupation: data.occupation,
       gender: data.gender,
@@ -38,11 +30,6 @@ export const saveUserProfile = async (
 };
 
 export const updatePersonalDetails = async (userId: string, data: PersonalDetailsDTO) => {
-  const heightEn = await GoogleTranslateUtil.translateText(data.height, 'en');
-  const heightFr = await GoogleTranslateUtil.translateText(data.height, 'fr');
-  const heightEs = await GoogleTranslateUtil.translateText(data.height, 'es');
-  const heightAr = await GoogleTranslateUtil.translateText(data.height, 'ar');
-
   const queryRunner = AppDataSource.createQueryRunner();
   await queryRunner.connect();
   await queryRunner.startTransaction();
@@ -54,10 +41,8 @@ export const updatePersonalDetails = async (userId: string, data: PersonalDetail
       bodyType: data.bodyType,
       relationshipStatus: data.relationshipStatus,
       childrenPreference: data.childrenPreference,
-      heightEn,
-      heightFr,
-      heightEs,
-      heightAr,
+      height: data.height,
+      unit: data.unit,
     });
 
     await queryRunner.commitTransaction();
@@ -67,16 +52,10 @@ export const updatePersonalDetails = async (userId: string, data: PersonalDetail
         id: updatedProfile.id,
         userId: updatedProfile.user_id,
 
-        bioEn: updatedProfile.bio_en,
-        bioFr: updatedProfile.bio_fr,
-        bioAr: updatedProfile.bio_ar,
-        bioEs: updatedProfile.bio_es,
+        bio: updatedProfile.bio,
 
-        heightEn: updatedProfile.height_en,
-        heightFr: updatedProfile.height_fr,
-        heightAr: updatedProfile.height_ar,
-        heightEs: updatedProfile.height_es,
-
+        height: updatedProfile.height,
+        unit: updatedProfile.unit,
         dateOfBirth: updatedProfile.date_of_birth,
         occupation: updatedProfile.occupation,
         gender: updatedProfile.gender,

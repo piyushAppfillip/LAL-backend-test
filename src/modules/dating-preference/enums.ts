@@ -1,6 +1,6 @@
 export enum InterestedInEnum {
-  MEN = 'men',
-  WOMEN = 'women',
+  MALE = 'male',
+  FEMALe = 'female',
   EVERYONE = 'everyone',
 }
 

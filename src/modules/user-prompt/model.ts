@@ -22,15 +22,6 @@ export class UserPrompt {
   @JoinColumn({ name: 'prompt_id' })
   prompt!: Prompt;
 
-  @Column({ name: 'answer_en', type: 'text' })
-  answerEn!: string;
-
-  @Column({ name: 'answer_fr', type: 'text' })
-  answerFr!: string;
-
-  @Column({ name: 'answer_es', type: 'text' })
-  answerEs!: string;
-
-  @Column({ name: 'answer_ar', type: 'text' })
-  answerAr!: string;
+  @Column({ name: 'answer', type: 'text' })
+  answer!: string;
 }

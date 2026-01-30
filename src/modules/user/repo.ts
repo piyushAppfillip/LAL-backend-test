@@ -1,7 +1,7 @@
 import { User } from './model';
-import { EntityManager, UpdateResult } from 'typeorm';
-import { AppDataSource } from '@/config/data-source';
 import { ENV } from '@/config/env.config';
+import { AppDataSource } from '@/config/data-source';
+import { EntityManager, UpdateResult } from 'typeorm';
 
 export const UserRepository = AppDataSource.getRepository(User);
 
@@ -35,71 +35,33 @@ export const findUsers = async (page = 1, isVerified?: boolean, isSuspended?: bo
   return rawData;
 };
 
-export const findActiveUserById = async (userId: string) => {
-  const qb = AppDataSource.createQueryBuilder(User, 'u')
-    /* ===================== JOINS ===================== */
-
-    // Role
-    .innerJoin('u.role', 'r')
-
-    // Profile
-    .leftJoin('user_profiles', 'up', 'up.user_id = u.id')
-
-    // Interests
-    .leftJoin('user_interests', 'ui', 'ui.user_id = u.id')
-    .leftJoin('interests', 'i', 'i.id = ui.interest_id')
-
-    // Lifestyle
-    .leftJoin('lifestyle_preferences', 'lp', 'lp.user_id = u.id')
-
-    // Dating preference
-    .leftJoin('dating_preferences', 'dp', 'dp.user_id = u.id')
-
-    // Prompts
-    .leftJoin('user_prompts', 'upm', 'upm.user_id = u.id')
-    .leftJoin('prompts', 'p', 'p.id = upm.prompt_id')
-
-    // Photos
-    .leftJoin('user_photos', 'uph', 'uph.user_id = u.id')
-
-    /* ===================== FILTER ===================== */
-
-    .where('u.role_id = 2')
-    .andWhere('u.id = :userId', { userId })
-
-    /* ===================== SELECT ===================== */
-
-    .select([
+export const findActiveUserById = async (userId: string, languageCode: string) => {
+  const query = `
+    SELECT
       /* ---------- USER ---------- */
-      'u.id AS "userId"',
-      'u.full_name AS "fullName"',
-      'u.email AS "email"',
-      'u.country AS "country"',
-      'u.state AS "state"',
-      'u.city AS "city"',
-      'u.auth_type AS "authType"',
-      'u.is_verified AS "isVerified"',
-      'u.is_onboarded AS "isOnboarded"',
-      'u.is_suspended AS "isSuspended"',
+      u.id AS "userId",
+      u.full_name AS "fullName",
+      u.email AS "email",
+      u.country AS "country",
+      u.state AS "state",
+      u.city AS "city",
+      u.auth_type AS "authType",
+      u.is_verified AS "isVerified",
+      u.is_onboarded AS "isOnboarded",
+      u.is_suspended AS "isSuspended",
 
       /* ---------- PROFILE ---------- */
-      'up.bio_en AS "bioEn"',
-      'up.bio_fr AS "bioFr"',
-      'up.bio_es AS "bioEs"',
-      'up.bio_ar AS "bioAr"',
-      'up.height_en AS "heightEn"',
-      'up.height_fr AS "heightFr"',
-      'up.height_es AS "heightEs"',
-      'up.height_ar AS "heightAr"',
-      'up.date_of_birth AS "dateOfBirth"',
-      'up.occupation AS "occupation"',
-      'up.gender AS "gender"',
-      'up.body_type AS "bodyType"',
-      'up.relationship_status AS "relationshipStatus"',
-      'up.children_preference AS "childrenPreference"',
+      up.bio AS "bio",
+      up.height AS "height",
+      up.unit AS "unit",
+      up.date_of_birth AS "dateOfBirth",
+      up.occupation AS "occupation",
+      up.gender AS "gender",
+      up.body_type AS "bodyType",
+      up.relationship_status AS "relationshipStatus",
+      up.children_preference AS "childrenPreference",
 
       /* ---------- INTERESTS ---------- */
-      `
       COALESCE(
         json_agg(
           DISTINCT jsonb_build_object(
@@ -108,74 +70,76 @@ export const findActiveUserById = async (userId: string) => {
           )
         ) FILTER (WHERE i.id IS NOT NULL),
         '[]'
-      ) AS "interests"
-      `,
+      ) AS "interests",
 
       /* ---------- LIFESTYLE ---------- */
-      'lp.smoking AS "smoking"',
-      'lp.political_views AS "politicalViews"',
-      'lp.diet AS "diet"',
-      'lp.workout_routine AS "workoutRoutine"',
+      lp.smoking AS "smoking",
+      lp.political_views AS "politicalViews",
+      lp.diet AS "diet",
+      lp.workout_routine AS "workoutRoutine",
 
       /* ---------- DATING ---------- */
-      'dp.min_age AS "minAge"',
-      'dp.max_age AS "maxAge"',
-      'dp.interested_in AS "interestedIn"',
-      'dp.looking_for AS "lookingFor"',
+      dp.min_age AS "minAge",
+      dp.max_age AS "maxAge",
+      dp.interested_in AS "interestedIn",
+      dp.looking_for AS "lookingFor",
 
       /* ---------- PROMPTS ---------- */
-      `
       COALESCE(
         json_agg(
           DISTINCT jsonb_build_object(
             'id', p.id,
-            'questionEn', p.question_en,
-            'questionFr', p.question_fr,
-            'questionEs', p.question_es,
-            'questionAr', p.question_ar,
-            'answerEn', upm.answer_en,
-            'answerFr', upm.answer_fr,
-            'answerEs', upm.answer_es,
-            'answerAr', upm.answer_ar
+             'question', CASE 
+                WHEN $3 = 'en' THEN p.question_en
+                WHEN $3 = 'ar' THEN p.question_ar
+                WHEN $3 = 'fr' THEN p.question_fr
+                WHEN $3 = 'es' THEN p.question_es
+                ELSE p.question_en
+              END,
+            'answer', upm.answer
           )
         ) FILTER (WHERE p.id IS NOT NULL),
         '[]'
-      ) AS "prompts"
-      `,
+      ) AS "prompts",
 
       /* ---------- PHOTOS ---------- */
-      `
       COALESCE(
         json_agg(
           DISTINCT jsonb_build_object(
             'id', uph.id,
-            'image', :cdn || '/' || uph.s3_key,
+            'image', $2 || '/' || uph.s3_key,
             'isPrimary', uph.is_primary
           )
         ) FILTER (WHERE uph.id IS NOT NULL),
         '[]'
       ) AS "photos"
-      `,
-    ])
 
-    /* ===================== GROUP BY ===================== */
+    FROM users u
+    INNER JOIN roles r ON r.id = u.role_id
+    LEFT JOIN user_profiles up ON up.user_id = u.id
+    LEFT JOIN user_interests ui ON ui.user_id = u.id
+    LEFT JOIN interests i ON i.id = ui.interest_id
+    LEFT JOIN lifestyle_preferences lp ON lp.user_id = u.id
+    LEFT JOIN dating_preferences dp ON dp.user_id = u.id
+    LEFT JOIN user_prompts upm ON upm.user_id = u.id
+    LEFT JOIN prompts p ON p.id = upm.prompt_id
+    LEFT JOIN user_photos uph ON uph.user_id = u.id
+              AND (uph.is_verified = false OR uph.is_verified IS NULL)
 
-    .groupBy(
-      `
-      u.id,
-      r.id,
-      up.id,
-      lp.id,
-      dp.id
-    `,
-    )
+    WHERE u.role_id = 2
+      AND u.id = $1
 
-    /* ===================== PARAMS ===================== */
+    GROUP BY u.id, r.id, up.id, lp.id, dp.id
+    LIMIT 1
+  `;
 
-    .setParameter('cdn', ENV.AWS.CLOUDFRONT.URL)
-    .limit(1);
+  const result = await AppDataSource.query(query, [
+    userId, // $1
+    ENV.AWS.CLOUDFRONT.URL, // $2
+    languageCode, // $3
+  ]);
 
-  return qb.getRawOne();
+  return result[0] ?? null;
 };
 
 export const findUserAndVerifiedPictureById = async (userId: string) => {
@@ -197,158 +161,186 @@ export const findUserAndVerifiedPictureById = async (userId: string) => {
   return result;
 };
 
-export const findActiveUsersById = async (userIds: string[], page: number) => {
+export const findActiveUsersById = async (
+  userId: string,
+  userIds: string[],
+  filters: {
+    page?: number;
+    interestedIn?: string;
+    minAge?: number;
+    maxAge?: number;
+    minHeightCm?: number;
+    maxHeightCm?: number;
+    minHeightFt?: number;
+    maxHeightFt?: number;
+  },
+  languageCode: string,
+) => {
   if (!userIds || userIds.length === 0) {
     return [];
   }
 
-  const offset = (page - 1) * 10;
+  const PAGE_SIZE = 10;
 
-  const qb = AppDataSource.createQueryBuilder(User, 'u')
-    /* ===================== JOINS ===================== */
+  const page = filters.page || 1;
+  const offset = (page - 1) * PAGE_SIZE;
 
-    // Role
-    .innerJoin('u.role', 'r')
+  const query = `
+    SELECT
+      COUNT(*) OVER() AS "totalCount",
 
-    // Profile
-    .leftJoin('user_profiles', 'up', 'up.user_id = u.id')
+      u.id AS "userId",
+      u.full_name AS "fullName",
+      u.email AS "email",
+      u.country AS "country",
+      u.state AS "state",
+      u.city AS "city",
+      u.auth_type AS "authType",
+      u.is_verified AS "isVerified",
+      u.is_onboarded AS "isOnboarded",
+      u.is_suspended AS "isSuspended",
 
-    // Interests
-    .leftJoin('user_interests', 'ui', 'ui.user_id = u.id')
-    .leftJoin('interests', 'i', 'i.id = ui.interest_id')
+      up.bio AS "bio",
+      up.height AS "height",
+      up.unit AS "unit",
+      up.date_of_birth AS "dateOfBirth",
+      up.occupation AS "occupation",
+      up.gender AS "gender",
+      up.body_type AS "bodyType",
+      up.relationship_status AS "relationshipStatus",
+      up.children_preference AS "childrenPreference",
 
-    // Lifestyle
-    .leftJoin('lifestyle_preferences', 'lp', 'lp.user_id = u.id')
-
-    // Dating preference
-    .leftJoin('dating_preferences', 'dp', 'dp.user_id = u.id')
-
-    // Prompts
-    .leftJoin('user_prompts', 'upm', 'upm.user_id = u.id')
-    .leftJoin('prompts', 'p', 'p.id = upm.prompt_id')
-
-    // Photos
-    .leftJoin('user_photos', 'uph', 'uph.user_id = u.id')
-
-    /* ===================== FILTER ===================== */
-
-    .where('u.role_id = 2')
-    .andWhere('u.is_suspended = false')
-    .andWhere('u.id IN (:...userIds)', { userIds })
-
-    /* ===================== SELECT ===================== */
-
-    .select([
-      /* ---------- USER ---------- */
-      'u.id AS "userId"',
-      'u.full_name AS "fullName"',
-      'u.email AS "email"',
-      'u.country AS "country"',
-      'u.state AS "state"',
-      'u.city AS "city"',
-      'u.auth_type AS "authType"',
-      'u.is_verified AS "isVerified"',
-      'u.is_onboarded AS "isOnboarded"',
-      'u.is_suspended AS "isSuspended"',
-
-      /* ---------- PROFILE ---------- */
-      'up.bio_en AS "bioEn"',
-      'up.bio_fr AS "bioFr"',
-      'up.bio_es AS "bioEs"',
-      'up.bio_ar AS "bioAr"',
-      'up.height_en AS "heightEn"',
-      'up.height_fr AS "heightFr"',
-      'up.height_es AS "heightEs"',
-      'up.height_ar AS "heightAr"',
-      'up.date_of_birth AS "dateOfBirth"',
-      'up.occupation AS "occupation"',
-      'up.gender AS "gender"',
-      'up.body_type AS "bodyType"',
-      'up.relationship_status AS "relationshipStatus"',
-      'up.children_preference AS "childrenPreference"',
-
-      /* ---------- INTERESTS ---------- */
-      `
       COALESCE(
         json_agg(
-          DISTINCT jsonb_build_object(
-            'id', i.id,
-            'name', i.name
-          )
+          DISTINCT jsonb_build_object('id', i.id, 'name', i.name)
         ) FILTER (WHERE i.id IS NOT NULL),
         '[]'
-      ) AS "interests"
-      `,
+      ) AS "interests",
 
-      /* ---------- LIFESTYLE ---------- */
-      'lp.smoking AS "smoking"',
-      'lp.political_views AS "politicalViews"',
-      'lp.diet AS "diet"',
-      'lp.workout_routine AS "workoutRoutine"',
+      COALESCE(
+        json_agg(
+          DISTINCT jsonb_build_object('id', l.id, 'name', l.name)
+        ) FILTER (WHERE l.id IS NOT NULL),
+        '[]'
+      ) AS "languages",
 
-      /* ---------- DATING ---------- */
-      'dp.min_age AS "minAge"',
-      'dp.max_age AS "maxAge"',
-      'dp.interested_in AS "interestedIn"',
-      'dp.looking_for AS "lookingFor"',
+      lp.smoking AS "smoking",
+      lp.political_views AS "politicalViews",
+      lp.diet AS "diet",
+      lp.workout_routine AS "workoutRoutine",
 
-      /* ---------- PROMPTS ---------- */
-      `
+      dp.min_age AS "minAge",
+      dp.max_age AS "maxAge",
+      dp.interested_in AS "interestedIn",
+      dp.looking_for AS "lookingFor",
+
       COALESCE(
         json_agg(
           DISTINCT jsonb_build_object(
             'id', p.id,
-            'questionEn', p.question_en,
-            'questionFr', p.question_fr,
-            'questionEs', p.question_es,
-            'questionAr', p.question_ar,
-            'answerEn', upm.answer_en,
-            'answerFr', upm.answer_fr,
-            'answerEs', upm.answer_es,
-            'answerAr', upm.answer_ar
+              'question', CASE 
+                WHEN $4 = 'en' THEN p.question_en
+                WHEN $4 = 'ar' THEN p.question_ar
+                WHEN $4 = 'fr' THEN p.question_fr
+                WHEN $4 = 'es' THEN p.question_es
+                ELSE p.question_en
+              END,
+            'answer', upm.answer
           )
         ) FILTER (WHERE p.id IS NOT NULL),
         '[]'
-      ) AS "prompts"
-      `,
+      ) AS "prompts",
 
-      /* ---------- PHOTOS ---------- */
-      `
       COALESCE(
         json_agg(
           DISTINCT jsonb_build_object(
             'id', uph.id,
-            'image', :cdn || '/' || uph.s3_key,
+            'image', $1 || '/' || uph.s3_key,
             'isPrimary', uph.is_primary
           )
         ) FILTER (WHERE uph.id IS NOT NULL),
         '[]'
       ) AS "photos"
-      `,
-    ])
 
-    /* ===================== GROUP BY ===================== */
+    FROM users u
+    INNER JOIN roles r ON r.id = u.role_id
+    LEFT JOIN user_profiles up ON up.user_id = u.id
+    LEFT JOIN user_profiles cup ON cup.user_id = $2  -- Current user's profile
+    LEFT JOIN dating_preferences cdp ON cdp.user_id = $2  -- Current user's dating preferences
+    LEFT JOIN user_interests ui ON ui.user_id = u.id
+    LEFT JOIN interests i ON i.id = ui.interest_id
+    LEFT JOIN user_languages ul ON ul.user_id = u.id
+    LEFT JOIN languages l ON l.id = ul.language_id
+    LEFT JOIN lifestyle_preferences lp ON lp.user_id = u.id
+    LEFT JOIN dating_preferences dp ON dp.user_id = u.id  -- Other user's dating preferences
+    LEFT JOIN user_prompts upm ON upm.user_id = u.id
+    LEFT JOIN prompts p ON p.id = upm.prompt_id
+    LEFT JOIN user_photos uph ON uph.user_id = u.id
+      AND (uph.is_verified = false OR uph.is_verified IS NULL)
+    LEFT JOIN reactions reac ON reac.reaction_giver_id = $2
+      AND reac.reaction_receiver_id = u.id
 
-    .groupBy(
-      `
-      u.id,
-      r.id,
-      up.id,
-      lp.id,
-      dp.id
-    `,
-    )
-    /* ===================== PAGINATION ===================== */
+    WHERE u.role_id = 2
+      AND u.is_suspended = false
+      AND u.is_verified = true
+      AND u.id = ANY($3)
+      AND reac.id IS NULL
 
-    .orderBy('array_position(:userIds::uuid[], u.id)')
-    .limit(10)
-    .offset(offset)
+      -- CONDITION 1: Current user's preference matches other user's gender
+      -- Priority: Use filter if provided, otherwise use stored preference
 
-    /* ===================== PARAMS ===================== */
+      AND (
+        COALESCE($5, cdp.interested_in) = 'everyone'  -- I'm interested in everyone
+        OR COALESCE($5, cdp.interested_in) = up.gender  -- I'm interested in their specific gender
+        OR (up.gender = 'prefer_not_to_say' AND COALESCE($5, cdp.interested_in) = 'everyone')  -- They prefer not to say (show only if I'm interested in everyone)
+        OR COALESCE($5, cdp.interested_in) IS NULL  -- No preference set (show everyone)
+      )
 
-    .setParameter('cdn', ENV.AWS.CLOUDFRONT.URL);
+       -- CONDITION 2: Other user's preference matches current user's gender
+      -- Their interested_in should match my gender
 
-  return qb.getRawMany();
+      AND (
+        dp.interested_in = 'everyone'  -- They're interested in everyone
+        OR dp.interested_in = cup.gender  -- They're interested in my specific gender
+        OR (cup.gender = 'prefer_not_to_say' AND dp.interested_in = 'everyone')  -- I prefer not to say (match only if they're interested in everyone)
+        OR dp.interested_in IS NULL  -- They haven't set preference (match with everyone)
+      )
+
+      -- Age filter: Use filter if provided, otherwise use stored preference
+      AND DATE_PART('year', AGE(up.date_of_birth))
+        BETWEEN COALESCE($6, cdp.min_age) AND COALESCE($7, cdp.max_age)
+
+      -- Height filter
+      AND (
+        (up.unit = 'cm' AND 
+          ( ($8::numeric IS NULL OR up.height >= $8::numeric) AND ($9::numeric IS NULL OR up.height <= $9::numeric) )
+        )
+        OR
+        (up.unit = 'ft' AND 
+          ( ($10::numeric IS NULL OR up.height >= $10::numeric) AND ($11::numeric IS NULL OR up.height <= $11::numeric) )
+        )
+      )
+
+    GROUP BY u.id, r.id, up.id, lp.id, dp.id
+    ORDER BY array_position($3, u.id)
+    LIMIT ${PAGE_SIZE}
+    OFFSET $12
+  `;
+
+  return AppDataSource.query(query, [
+    ENV.AWS.CLOUDFRONT.URL, // $1 CDN
+    userId, // $2 current user
+    userIds, // $3 userIds filter
+    languageCode, // $4 languageCode
+    filters.interestedIn ?? null, // $5 interestedIn filter (overrides stored preference)
+    filters.minAge ?? null, // $6 minAge
+    filters.maxAge ?? null, // $7 maxAge
+    filters.minHeightCm ?? null, // $8
+    filters.maxHeightCm ?? null, // $9
+    filters.minHeightFt ?? null, // $10
+    filters.maxHeightFt ?? null, // $11
+    offset, // $12 pagination offset
+  ]);
 };
 
 export const findUserAndProfilePictureById = async (userId: string) => {
@@ -379,71 +371,33 @@ export const findActiveUserByEmail = async (email: string): Promise<User | null>
 };
 
 export const findActiveUserByEmailAndRole = async (email: string, role: string) => {
-  const qb = AppDataSource.createQueryBuilder(User, 'u')
-    /* ===================== JOINS ===================== */
-
-    // Role
-    .innerJoin('u.role', 'r')
-
-    // Profile
-    .leftJoin('user_profiles', 'up', 'up.user_id = u.id')
-
-    // Interests (many-to-many)
-    .leftJoin('user_interests', 'ui', 'ui.user_id = u.id')
-    .leftJoin('interests', 'i', 'i.id = ui.interest_id')
-
-    // Lifestyle
-    .leftJoin('lifestyle_preferences', 'lp', 'lp.user_id = u.id')
-
-    // Dating preference
-    .leftJoin('dating_preferences', 'dp', 'dp.user_id = u.id')
-
-    // Prompts
-    .leftJoin('user_prompts', 'upm', 'upm.user_id = u.id')
-    .leftJoin('prompts', 'p', 'p.id = upm.prompt_id')
-
-    // Photos
-    .leftJoin('user_photos', 'uph', 'uph.user_id = u.id')
-
-    /* ===================== FILTERS ===================== */
-
-    .where('u.email = :email', { email })
-    .andWhere('r.name = :role', { role: role.toUpperCase() })
-
-    /* ===================== SELECT ===================== */
-
-    .select([
+  const query = `
+    SELECT
       /* ---------- USER ---------- */
-      'u.id AS "userId"',
-      'u.full_name AS "fullName"',
-      'u.email AS "email"',
-      'u.password_hash AS "passwordHash"',
-      'u.country AS "country"',
-      'u.state AS "state"',
-      'u.city AS "city"',
-      'u.auth_type AS "authType"',
-      'u.is_verified AS "isVerified"',
-      'u.is_onboarded AS "isOnboarded"',
-      'u.is_suspended AS "isSuspended"',
+      u.id AS "userId",
+      u.full_name AS "fullName",
+      u.email AS "email",
+      u.password_hash AS "passwordHash",
+      u.country AS "country",
+      u.state AS "state",
+      u.city AS "city",
+      u.auth_type AS "authType",
+      u.is_verified AS "isVerified",
+      u.is_onboarded AS "isOnboarded",
+      u.is_suspended AS "isSuspended",
 
       /* ---------- PROFILE ---------- */
-      'up.bio_en AS "bioEn"',
-      'up.bio_fr AS "bioFr"',
-      'up.bio_es AS "bioEs"',
-      'up.bio_ar AS "bioAr"',
-      'up.height_en AS "heightEn"',
-      'up.height_fr AS "heightFr"',
-      'up.height_es AS "heightEs"',
-      'up.height_ar AS "heightAr"',
-      'up.date_of_birth AS "dateOfBirth"',
-      'up.occupation AS "occupation"',
-      'up.gender AS "gender"',
-      'up.body_type AS "bodyType"',
-      'up.relationship_status AS "relationshipStatus"',
-      'up.children_preference AS "childrenPreference"',
+      up.bio AS "bio",
+      up.height AS "height",
+      up.unit AS "unit",
+      up.date_of_birth AS "dateOfBirth",
+      up.occupation AS "occupation",
+      up.gender AS "gender",
+      up.body_type AS "bodyType",
+      up.relationship_status AS "relationshipStatus",
+      up.children_preference AS "childrenPreference",
 
       /* ---------- INTERESTS ---------- */
-      `
       COALESCE(
         json_agg(
           DISTINCT jsonb_build_object(
@@ -452,79 +406,70 @@ export const findActiveUserByEmailAndRole = async (email: string, role: string) 
           )
         ) FILTER (WHERE i.id IS NOT NULL),
         '[]'
-      ) AS "interests"
-      `,
+      ) AS "interests",
 
       /* ---------- LIFESTYLE ---------- */
-      'lp.smoking AS "smoking"',
-      'lp.political_views AS "politicalViews"',
-      'lp.diet AS "diet"',
-      'lp.workout_routine AS "workoutRoutine"',
+      lp.smoking AS "smoking",
+      lp.political_views AS "politicalViews",
+      lp.diet AS "diet",
+      lp.workout_routine AS "workoutRoutine",
 
       /* ---------- DATING ---------- */
-      'dp.min_age AS "minAge"',
-      'dp.max_age AS "maxAge"',
-      'dp.interested_in AS "interestedIn"',
-      'dp.looking_for AS "lookingFor"',
+      dp.min_age AS "minAge",
+      dp.max_age AS "maxAge",
+      dp.interested_in AS "interestedIn",
+      dp.looking_for AS "lookingFor",
 
       /* ---------- PROMPTS ---------- */
-      `
       COALESCE(
-  json_agg(
-    DISTINCT jsonb_build_object(
-      'id', p.id,
-      'questionEn', p.question_en,
-      'questionFr', p.question_fr,
-      'questionEs', p.question_es,
-      'questionAr', p.question_ar,
-      'answerEn', upm.answer_en,
-      'answerFr', upm.answer_fr,
-      'answerEs', upm.answer_es,
-      'answerAr', upm.answer_ar
-    )
-  ) FILTER (WHERE p.id IS NOT NULL),
-  '[]'
-) AS "prompts"
-      `,
+        json_agg(
+          DISTINCT jsonb_build_object(
+            'id', p.id,
+            'question', p.question_en,
+            'answer', upm.answer
+          )
+        ) FILTER (WHERE p.id IS NOT NULL),
+        '[]'
+      ) AS "prompts",
 
       /* ---------- PHOTOS ---------- */
-      `
       COALESCE(
         json_agg(
           DISTINCT jsonb_build_object(
             'id', uph.id,
-             'image', :cdn || '/' || uph.s3_key,
+            'image', $3 || '/' || uph.s3_key,
             'isPrimary', uph.is_primary
           )
         ) FILTER (WHERE uph.id IS NOT NULL),
         '[]'
       ) AS "photos"
-      `,
-    ])
 
-    /* ===================== GROUP BY ===================== */
+    FROM users u
+    INNER JOIN roles r ON r.id = u.role_id
+    LEFT JOIN user_profiles up ON up.user_id = u.id
+    LEFT JOIN user_interests ui ON ui.user_id = u.id
+    LEFT JOIN interests i ON i.id = ui.interest_id
+    LEFT JOIN lifestyle_preferences lp ON lp.user_id = u.id
+    LEFT JOIN dating_preferences dp ON dp.user_id = u.id
+    LEFT JOIN user_prompts upm ON upm.user_id = u.id
+    LEFT JOIN prompts p ON p.id = upm.prompt_id
+    LEFT JOIN user_photos uph ON uph.user_id = u.id
+              AND (uph.is_verified = false OR uph.is_verified IS NULL)
 
-    .groupBy(
-      `
-      u.id,
-      r.id,
-      up.id,
-      lp.id,
-      dp.id
-    `,
-    )
+    WHERE u.email = $1
+      AND r.name = $2
 
-    /* ===================== PARAMS ===================== */
+    GROUP BY u.id, r.id, up.id, lp.id, dp.id
+    LIMIT 1
+  `;
 
-    .setParameter('cdn', ENV.AWS.CLOUDFRONT.URL)
+  const result = await AppDataSource.query(query, [
+    email, // $1
+    role.toUpperCase(), // $2
+    ENV.AWS.CLOUDFRONT.URL, // $3
+  ]);
 
-    /* ===================== LIMIT ===================== */
-
-    .limit(1);
-
-  const result = await qb.getRawOne();
-
-  return result;
+  return result[0] ?? null;
 };
 
 export const save = async (userData: Partial<User>): Promise<User> => {

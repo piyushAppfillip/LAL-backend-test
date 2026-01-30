@@ -38,12 +38,6 @@ export const USER_ERROR_MESSAGES = {
     es: 'Usuario no encontrado',
     ar: 'المستخدم غير موجود',
   },
-  ALREADY_UPLOADED_PICTURE: {
-    en: 'You have already uploaded picture',
-    fr: 'Vous avez déjà téléchargé une image',
-    es: 'Ya has subido una imagen',
-    ar: 'لقد قمت بتحميل الصورة بالفعل',
-  },
   NO_FILES_UPLOADED: {
     en: 'No files uploaded',
     fr: 'Aucun fichier téléchargé',
@@ -91,5 +85,11 @@ export const USER_ERROR_MESSAGES = {
     fr: "Aucun visage n'a été détecté dans l'image",
     es: 'No se detectó ningún rostro en la imagen',
     ar: 'لم يتم اكتشاف أي وجه في الصورة',
+  },
+  NO_FACE_DETECTED_IN_PROFILE_IMAGE: {
+    en: 'No face detected in the profile image',
+    fr: "Aucun visage n'a été détecté dans l'image de profil",
+    es: 'No se detectó ningún rostro en la imagen de perfil',
+    ar: 'لم يتم اكتشاف أي وجه في صورة الملف الشخصي',
   },
 };
