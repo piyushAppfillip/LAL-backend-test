@@ -1,41 +1,46 @@
+import { Repository } from 'typeorm';
 import { LifestylePreference } from './model';
 import { AppDataSource } from '@/config/data-source';
 
-export const LifestylePreferenceRepository = AppDataSource.getRepository(LifestylePreference);
+class LifestylePreferenceRepository {
+  private repository: Repository<LifestylePreference>;
 
-export const findLifestylePreferenceByUserId = async (
-  userId: string,
-): Promise<LifestylePreference | null> => {
-  return LifestylePreferenceRepository.findOne({
-    where: {
-      user: { id: userId },
-    },
-  });
-};
+  constructor() {
+    this.repository = AppDataSource.getRepository(LifestylePreference);
+  }
 
-export const save = async (
-  lifestylePreferenceData: Partial<LifestylePreference>,
-): Promise<LifestylePreference> => {
-  const queryBuilder = LifestylePreferenceRepository.createQueryBuilder();
+  async findByUserId(userId: string): Promise<LifestylePreference | null> {
+    return this.repository.findOne({
+      where: {
+        user: { id: userId },
+      },
+    });
+  }
 
-  const columnMapping: Record<string, string> = {
-    smoking: 'smoking',
-    politicalViews: 'political_views',
-    diet: 'diet',
-    workoutRoutine: 'workout_routine',
-  };
+  async save(lifestylePreferenceData: Partial<LifestylePreference>): Promise<LifestylePreference> {
+    const queryBuilder = this.repository.createQueryBuilder();
 
-  const columnsToUpdate = Object.keys(lifestylePreferenceData)
-    .filter((key) => key !== 'user')
-    .map((key) => columnMapping[key] || key);
+    const columnMapping: Record<string, string> = {
+      smoking: 'smoking',
+      politicalViews: 'political_views',
+      diet: 'diet',
+      workoutRoutine: 'workout_routine',
+    };
 
-  const result = await queryBuilder
-    .insert()
-    .into(LifestylePreference)
-    .values(lifestylePreferenceData)
-    .orUpdate(columnsToUpdate, ['user_id'])
-    .returning('*')
-    .execute();
+    const columnsToUpdate = Object.keys(lifestylePreferenceData)
+      .filter((key) => key !== 'user')
+      .map((key) => columnMapping[key] || key);
 
-  return result.raw[0] as LifestylePreference;
-};
+    const result = await queryBuilder
+      .insert()
+      .into(LifestylePreference)
+      .values(lifestylePreferenceData)
+      .orUpdate(columnsToUpdate, ['user_id'])
+      .returning('*')
+      .execute();
+
+    return result.raw[0] as LifestylePreference;
+  }
+}
+
+export const lifestylePreferenceRepository = new LifestylePreferenceRepository();

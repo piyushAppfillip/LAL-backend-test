@@ -1,10 +1,14 @@
 import { Router } from 'express';
-import { validateDTO } from '@/middleware';
 import { LifestylePreferenceDTO } from './dto';
-import { saveLifestylePreference } from './controller';
+import { lifestylePreferenceController } from './controller';
+import { validateDTO } from '@/middlewares/global.middleware';
 
 const router = Router();
 
-router.post('/', validateDTO(LifestylePreferenceDTO), saveLifestylePreference);
+router.post(
+  '/',
+  validateDTO(LifestylePreferenceDTO),
+  lifestylePreferenceController.saveLifestylePreference,
+);
 
 export default router;

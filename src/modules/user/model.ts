@@ -5,7 +5,6 @@ import {
   Column,
   CreateDateColumn,
   Entity,
-  Index,
   JoinColumn,
   JoinTable,
   ManyToMany,
@@ -15,7 +14,7 @@ import {
 
 // @Index('idx_users_email', ['email'], { unique: true })
 // @Index('idx_users_email_active', ['email', 'isSuspended'])
-// @Index('idx_users_role_status', ['roleId', 'isVerified', 'isSuspended'])
+// @Index('idx_users_role_status', ['role', 'isVerified', 'isSuspended'])
 @Entity('users')
 export class User {
   @PrimaryGeneratedColumn('uuid', { name: 'id' })
@@ -32,6 +31,9 @@ export class User {
 
   @Column({ name: 'auth_type', type: 'varchar', length: 32 })
   authType!: string;
+
+  @Column({ name: 'fcm_token', nullable: true, type: 'text' })
+  fcmToken!: string | null;
 
   @Column({ name: 'country', nullable: true, type: 'varchar', length: 32 })
   country!: string;
@@ -50,6 +52,12 @@ export class User {
 
   @Column({ default: false, name: 'is_suspended' })
   isSuspended!: boolean;
+
+  @Column({ default: true, name: 'is_profile_view_notification_enabled' })
+  isProfileViewNotificationEnabled!: boolean;
+
+  @Column({ default: true, name: 'is_match_notification_enabled' })
+  isMatchNotificationEnabled!: boolean;
 
   @CreateDateColumn({ name: 'created_at' })
   createdAt!: Date;

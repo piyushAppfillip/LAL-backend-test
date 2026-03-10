@@ -1,28 +1,20 @@
 import { Router } from 'express';
 import { OnboardingDTO } from './dto';
-import { validateDTO } from '@/middleware';
-import { upload, uploadMemory } from '@/config/multer.config';
+import { userController } from './controller';
 import { deleteOldFilesFromS3 } from './middleware';
-import {
-  onboarding,
-  getUserDetailsById,
-  uploadProfilePictures,
-  getUsers,
-  getUsersWithSimilarFaces,
-  verifyUser,
-  getUserDetails,
-} from './controller';
+import { validateDTO } from '@/middlewares/global.middleware';
+import { upload, uploadMemory } from '@/config/multer.config';
 
 const router = Router();
 
 /* *****  GET  ***** */
-router.get('/all', getUsers);
-router.get('/details', getUserDetails);
-router.get('/details/:id', getUserDetailsById);
-router.get('/similar-faces', getUsersWithSimilarFaces);
+router.get('/history', userController.getHistory);
+router.get('/details', userController.getUserDetails);
+router.get('/details/:id', userController.getUserDetailsById);
+router.get('/similar-faces', userController.getUsersWithSimilarFaces);
 
 /* *****  POST  ***** */
-router.post('/onboarding', validateDTO(OnboardingDTO), onboarding);
+router.post('/onboarding', validateDTO(OnboardingDTO), userController.onboarding);
 
 /* *****  PUT  ***** */
 /* Images Upload */
@@ -31,12 +23,15 @@ router.put(
   deleteOldFilesFromS3,
   upload.fields([
     { name: 'profilePicture', maxCount: 1 },
-    { name: 'images', maxCount: 10 },
+    { name: 'images', maxCount: 6 },
   ]),
-  uploadProfilePictures,
+  userController.uploadProfilePictures,
 );
 
 /* *****  VERIFICATION  ***** */
-router.post('/verify', uploadMemory.single('image'), verifyUser);
+router.post('/verify', uploadMemory.single('image'), userController.verifyUser);
+
+/* *****  DELETE  ***** */
+router.delete('/profile', userController.deleteProfile);
 
 export default router;

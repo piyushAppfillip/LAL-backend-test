@@ -14,8 +14,8 @@ export const transporter = nodemailer.createTransport({
 
 transporter.verify((error: any, success: any) => {
   if (error) {
-    console.log('Email configuration error:', error);
+    console.log('Nodemailer configuration error:', error);
   } else {
-    console.log('Email server is ready');
+    console.log('🚀 Nodemailer is ready');
   }
 });

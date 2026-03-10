@@ -1,5 +1,3 @@
-/* src/config/env.ts */
-
 if (!process || !process.env) {
   console.error('❌ process.env is not available');
   process.exit(1);
@@ -107,6 +105,9 @@ export const ENV = Object.freeze({
 
   /* -------------------------------- REDIS -------------------------------- */
   REDIS: {
+    HOST: process.env.REDIS_HOST || 'localhost',
+    PORT: Number(process.env.REDIS_PORT || 6379),
+    PASSWORD: process.env.REDIS_PASSWORD || '',
     URL: process.env.REDIS_URL! || 'redis://localhost:6379',
   },
 
@@ -147,5 +148,9 @@ export const ENV = Object.freeze({
     CLOUDFRONT: {
       URL: process.env.AWS_CLOUDFRONT_URL || '',
     },
+  },
+
+  SENTRY: {
+    DSN: process.env.SENTRY_DSN || '',
   },
 });

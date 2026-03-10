@@ -1,12 +1,16 @@
-import { save } from './repo';
 import { EntityManager } from 'typeorm';
+import { languageRepository } from './repo';
 
-export const saveLanguages = async (
-  data: {
-    userId: string;
-    languages: string[];
-  },
-  manager: EntityManager,
-): Promise<void> => {
-  return save(data, manager);
-};
+class LanguageService {
+  async saveLanguages(
+    data: {
+      userId: string;
+      languages: string[];
+    },
+    manager: EntityManager,
+  ): Promise<void> {
+    return languageRepository.save(data, manager);
+  }
+}
+
+export const languageService = new LanguageService();

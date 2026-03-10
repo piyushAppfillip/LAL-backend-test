@@ -1,8 +1,8 @@
 import { Router } from 'express';
-import { getPrompts } from './controller';
+import { promptController } from './controller';
 
 const router = Router();
 
-router.get('/all', getPrompts);
+router.get('/all', promptController.getPrompts);
 
 export default router;

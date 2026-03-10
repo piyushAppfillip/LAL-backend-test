@@ -13,6 +13,7 @@ import {
   ArrayNotEmpty,
   MinLength,
   IsOptional,
+  IsEmail,
 } from 'class-validator';
 
 class LocationDTO {
@@ -69,10 +70,19 @@ export class OnboardingDTO {
   interests!: string[];
 }
 
-export class CreateLivenessSessionDto {
-  @IsOptional()
-  @IsString()
+export class EditUserDetailsDto {
   @Transform(({ value }) => value?.trim())
-  @MaxLength(64, { message: 'clientRequestToken must not exceed 64 characters' })
-  clientRequestToken?: string;
+  @IsString({ message: 'Full name must be a string' })
+  @IsNotEmpty({ message: 'Full name is required' })
+  fullName!: string;
+
+  @Transform(({ value }) => value?.trim().toLowerCase())
+  @IsEmail({}, { message: 'Please provide a valid email address' })
+  @IsNotEmpty({ message: 'Email is required' })
+  email!: string;
+
+  @IsDefined({ message: 'Location is required' })
+  @ValidateNested()
+  @Type(() => LocationDTO)
+  location!: LocationDTO;
 }

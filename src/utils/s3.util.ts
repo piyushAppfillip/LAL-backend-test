@@ -1,3 +1,4 @@
+import { randomUUID } from 'crypto';
 import { s3 } from '@/config/aws-s3.config';
 import { ENV } from '@/config/env.config';
 import {
@@ -6,7 +7,6 @@ import {
   DeleteObjectsCommand,
   PutObjectCommand,
 } from '@aws-sdk/client-s3';
-import { randomUUID } from 'crypto';
 
 export class S3Util {
   private static s3Client = s3;

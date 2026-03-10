@@ -1,37 +1,58 @@
-import * as LikeService from './service';
 import { Request, Response } from 'express';
-import * as HeaderUtil from '@/utils/header.util';
+import { reactionService } from './service';
+import { HeaderUtil, MessageUtil } from '@/utils';
 import { REACTION_SUCCESS_MESSAGES } from './message';
-import * as MessageUtil from '@/utils/message.util';
 
-export const saveLike = async (req: Request, res: Response) => {
-  try {
-    const userId = (req as any).user?.userId;
-    const languageCode = HeaderUtil.getLanguageCode(req);
-    const result = await LikeService.saveLike(userId, req.body.reactionReceiverId, languageCode);
+class ReactionController {
+  async like(req: Request, res: Response): Promise<void> {
+    try {
+      const user = (req as any).user;
+      const languageCode = HeaderUtil.getLanguageCode(req);
 
-    res.status(200).json({
-      message: MessageUtil.getLocalizedMessage(REACTION_SUCCESS_MESSAGES.LIKE.SAVE, languageCode),
-      ...result,
-    });
-  } catch (err: any) {
-    throw err;
+      const reactionGiver = {
+        id: user.userId,
+        name: user.name,
+      };
+
+      const result = await reactionService.like(reactionGiver, req.body, languageCode);
+
+      const message =
+        req.body.variant === 'unlike'
+          ? REACTION_SUCCESS_MESSAGES.SAVE_UNLIKE
+          : REACTION_SUCCESS_MESSAGES.SAVE_LIKE;
+
+      res.status(200).json({
+        message: MessageUtil.getLocalizedMessage(message, languageCode),
+        ...result,
+      });
+    } catch (error) {
+      throw error;
+    }
   }
-};
 
-export const saveDislike = async (req: Request, res: Response) => {
-  try {
-    const userId = (req as any).user?.userId;
-    const languageCode = HeaderUtil.getLanguageCode(req);
-    await LikeService.saveDislike(userId, req.body.reactionReceiverId, languageCode);
+  async dislike(req: Request, res: Response): Promise<void> {
+    try {
+      const user = (req as any).user;
+      const languageCode = HeaderUtil.getLanguageCode(req);
 
-    res.status(200).json({
-      message: MessageUtil.getLocalizedMessage(
-        REACTION_SUCCESS_MESSAGES.DISLIKE.SAVE,
-        languageCode,
-      ),
-    });
-  } catch (err: any) {
-    throw err;
+      const reactionGiver = {
+        id: user.userId,
+        name: user.name,
+      };
+
+      const result = await reactionService.dislike(reactionGiver, req.body, languageCode);
+
+      res.status(200).json({
+        message: MessageUtil.getLocalizedMessage(
+          REACTION_SUCCESS_MESSAGES.SAVE_DISLIKE,
+          languageCode,
+        ),
+        ...result,
+      });
+    } catch (error) {
+      throw error;
+    }
   }
-};
+}
+
+export const reactionController = new ReactionController();

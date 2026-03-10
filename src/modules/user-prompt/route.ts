@@ -1,10 +1,10 @@
 import { Router } from 'express';
 import { SavePromptDTO } from './dto';
-import { validateDTO } from '@/middleware';
-import { saveUserPrompts } from './controller';
+import { userPromptController } from './controller';
+import { validateDTO } from '@/middlewares/global.middleware';
 
 const router = Router();
 
-router.post('/', validateDTO(SavePromptDTO), saveUserPrompts);
+router.post('/', validateDTO(SavePromptDTO), userPromptController.saveUserPrompts);
 
 export default router;

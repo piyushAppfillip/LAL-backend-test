@@ -1,0 +1,138 @@
+import { DeepPartial } from 'typeorm';
+import { messageRepository } from './repo';
+import { MessageStatus, MessageType } from './enums';
+import { UserActivityStatusCache } from '@/cache/user-activity-status.cache';
+
+interface CreateMessageData {
+  conversationId: string;
+  senderId: string;
+  receiverId: string;
+  message: {
+    id: string;
+    type: MessageType;
+    content?: string;
+    createdAt: Date;
+  };
+  media?: string;
+}
+
+class MessageService {
+  async getMessagesByConversationId(userId: string, conversationId: string) {
+    const messages: any = await messageRepository.findMessagesByConversationId(
+      userId,
+      conversationId,
+    );
+
+    const isReceiverOnline =
+      (await UserActivityStatusCache.isUserOnline(messages[0]?.receiver_id)) === true;
+
+    /* ***** Group messages by date ***** */
+    const groupedMessages: Record<string, any[]> = {};
+
+    messages.forEach((msg: any) => {
+      const messageDate = new Date(msg?.created_at);
+      const today = new Date();
+      const yesterday = new Date(today);
+      yesterday.setDate(yesterday.getDate() - 1);
+
+      /* ***** Reset time to midnight for comparison ***** */
+      const messageDateOnly = new Date(
+        messageDate.getFullYear(),
+        messageDate.getMonth(),
+        messageDate.getDate(),
+      );
+      const todayDateOnly = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+      const yesterdayDateOnly = new Date(
+        yesterday.getFullYear(),
+        yesterday.getMonth(),
+        yesterday.getDate(),
+      );
+
+      let dateKey: string;
+
+      if (messageDateOnly.getTime() === todayDateOnly.getTime()) {
+        dateKey = 'today';
+      } else if (messageDateOnly.getTime() === yesterdayDateOnly.getTime()) {
+        dateKey = 'yesterday';
+      } else {
+        dateKey = messageDate.toLocaleDateString('en-US', {
+          year: 'numeric',
+          month: 'short',
+          day: 'numeric',
+        });
+      }
+
+      if (!groupedMessages[dateKey]) {
+        groupedMessages[dateKey] = [];
+      }
+
+      groupedMessages[dateKey].push({
+        id: msg?.id,
+        senderId: msg?.sender_id,
+        receiverId: msg?.receiver_id,
+        conversationId: msg?.conversation_id,
+        message: msg?.message,
+        media: msg?.media,
+        type: msg?.type,
+        status: msg?.status,
+        createdAt: msg?.created_at,
+        seenAt: msg?.seen_at,
+      });
+    });
+
+    return {
+      isReceiverOnline,
+      isReceiverRemoved: messages[0]?.has_removed,
+      isRemovedByReceiver: messages[0]?.is_removed_by_receiver,
+      isReceiverBlocked: messages[0]?.has_blocked,
+      isBlockedByReceiver: messages[0]?.is_blocked_by_receiver,
+      messages: groupedMessages,
+    };
+  }
+
+  async saveMessage(data: CreateMessageData) {
+    return messageRepository.save({
+      id: data.message.id,
+      conversation: { id: data.conversationId } as DeepPartial<any>,
+      sender: { id: data.senderId } as DeepPartial<any>,
+      receiver: { id: data.receiverId } as DeepPartial<any>,
+      message: data.message.content,
+      type: data.message.type,
+      media: data.media,
+      createdAt: data.message.createdAt,
+    });
+  }
+
+  async saveManyMessages(data: CreateMessageData[]): Promise<void> {
+    await messageRepository.saveMany(
+      data.map((d) => ({
+        id: d.message.id,
+        conversation: { id: d.conversationId } as DeepPartial<any>,
+        sender: { id: d.senderId } as DeepPartial<any>,
+        receiver: { id: d.receiverId } as DeepPartial<any>,
+        message: d.message.content,
+        type: d.message.type,
+        media: d.media,
+        createdAt: d.message.createdAt,
+      })),
+    );
+  }
+
+  async markMessageAsSeen(messageId: string) {
+    return messageRepository.updateMessageStatusByMessageId(messageId, MessageStatus.SEEN);
+  }
+
+  async markAllMessagesAsSeenOfConversation(conversationId: string, receiverId: string) {
+    return messageRepository.updateAllMessagesStatusByConversationId(
+      conversationId,
+      receiverId,
+      MessageStatus.SEEN,
+    );
+  }
+
+  async deleteById(messageId: string) {
+    return messageRepository.deleteById(messageId);
+  }
+}
+
+export const messageService = new MessageService();

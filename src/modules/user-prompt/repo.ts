@@ -1,22 +1,31 @@
+import { Repository } from 'typeorm';
 import { UserPrompt } from './model';
 import { AppDataSource } from '@/config/data-source';
 
-export const UserPromptRepository = AppDataSource.getRepository(UserPrompt);
+class UserPromptRepository {
+  private repository: Repository<UserPrompt>;
 
-export const saveUserPromptList = async (data: Partial<UserPrompt>[]): Promise<UserPrompt[]> => {
-  if (data.length === 0) return [];
+  constructor() {
+    this.repository = AppDataSource.getRepository(UserPrompt);
+  }
 
-  const queryBuilder = UserPromptRepository.createQueryBuilder();
+  async saveUserPromptList(data: Partial<UserPrompt>[]): Promise<UserPrompt[]> {
+    if (data.length === 0) return [];
 
-  const columnsToUpdate = ['answer'];
+    const queryBuilder = this.repository.createQueryBuilder();
 
-  const result = await queryBuilder
-    .insert()
-    .into(UserPrompt)
-    .values(data)
-    .orUpdate(columnsToUpdate, ['user_id', 'prompt_id'])
-    .returning('*')
-    .execute();
+    const columnsToUpdate = ['answer'];
 
-  return result.raw as UserPrompt[];
-};
+    const result = await queryBuilder
+      .insert()
+      .into(UserPrompt)
+      .values(data)
+      .orUpdate(columnsToUpdate, ['user_id', 'prompt_id'])
+      .returning('*')
+      .execute();
+
+    return result.raw as UserPrompt[];
+  }
+}
+
+export const userPromptRepository = new UserPromptRepository();

@@ -1,0 +1,746 @@
+openapi: 3.0.0
+info:
+  title: LookALike API
+  description: Fully updated LookALike dating application API documentation (auto-generated from code)
+  version: 1.0.1
+servers:
+  - url: http://localhost:3000
+    description: Development
+  - url: https://lookalikematch.com/api
+    description: Production
+security:
+  - bearerAuth: []
+tags:
+  - name: Auth
+  - name: Users
+  - name: OTP
+  - name: Prompt
+  - name: Reaction
+  - name: Chat
+  - name: Preferences
+  - name: Block
+  - name: System
+paths:
+  # Auth
+  /auth/signup:
+    post:
+      tags: [Auth]
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SignupDto'
+      responses:
+        '200':
+          description: OTP sent
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    example: OTP sent successfully
+                  email:
+                    example: user@example.com
+  /auth/complete-signup:
+    post:
+      tags: [Auth]
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CompleteSignupDto'
+      responses:
+        '201':
+          description: Signup completed
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  token:
+                    example: jwt-token
+                  user:
+                    type: object
+                    properties:
+                      id:
+                        example: uuid
+                      email:
+                        example: user@example.com
+                      fullName:
+                        example: John Doe
+  /auth/login:
+    post:
+      tags: [Auth]
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginDto'
+      responses:
+        '200':
+          description: Login success
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  token:
+                    example: jwt-token
+                  user:
+                    type: object
+  /auth/forgot-password:
+    post:
+      tags: [Auth]
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ForgotPasswordDto'
+      responses:
+        '200':
+          description: OTP sent
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    example: OTP sent
+  /auth/reset-password:
+    post:
+      tags: [Auth]
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ResetPasswordDto'
+      responses:
+        '200':
+          description: Password reset
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    example: Password reset successfully
+  # OTP
+  /otp/verify:
+    post:
+      tags: [OTP]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VerifyOtpDto'
+      responses:
+        '200':
+          description: OTP verified
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    example: OTP verified
+  /otp/resend:
+    post:
+      tags: [OTP]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ResendOtpDto'
+      responses:
+        '200':
+          description: OTP resent
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    example: OTP resent
+  # Block
+  /block-user:
+    post:
+      tags: [Block]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BlockUserDto'
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    example: User blocked
+  /block-user/unblock:
+    patch:
+      tags: [Block]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UnblockUserDto'
+      responses:
+        '200':
+          description: Unblocked
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    example: User unblocked
+  # User
+  /user/onboarding:
+    post:
+      tags: [Users]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OnboardingDTO'
+      responses:
+        '200':
+          description: Onboarding completed
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    example: Onboarding completed
+  /user/details:
+    get:
+      tags: [Users]
+      responses:
+        '200':
+          description: User details
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id:
+                    example: uuid
+                  email:
+                    example: user@example.com
+                  fullName:
+                    example: John Doe
+  /user/details/{id}:
+    get:
+      tags: [Users]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: User details
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id:
+                    example: uuid
+                  email:
+                    example: user@example.com
+                  fullName:
+                    example: John Doe
+  /user/history:
+    get:
+      tags: [Users]
+      parameters:
+        - name: page
+          in: query
+          schema:
+            type: integer
+        - name: name
+          in: query
+          schema:
+            type: string
+        - name: category
+          in: query
+          schema:
+            type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+  /user/similar-faces:
+    get:
+      tags: [Users]
+      parameters:
+        - name: page
+          in: query
+          schema:
+            type: integer
+        - name: interestedIn
+          in: query
+          schema:
+            type: string
+        - name: minAge
+          in: query
+          schema:
+            type: integer
+        - name: maxAge
+          in: query
+          schema:
+            type: integer
+        - name: minHeight
+          in: query
+          schema:
+            type: integer
+        - name: maxHeight
+          in: query
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+  # User Profile
+  /user-profile/personal-details:
+    patch:
+      tags: [Users]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PersonalDetailsDTO'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    example: OK
+  # User Prompt
+  /user-prompt:
+    post:
+      tags: [Prompt]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SavePromptDTO'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    example: OK
+  # Reaction
+  /reaction/like:
+    post:
+      tags: [Reaction]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SaveLikeDto'
+      responses:
+        '200':
+          description: Liked
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  matched:
+                    example: true
+  /reaction/dislike:
+    post:
+      tags: [Reaction]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SaveDislikeDto'
+      responses:
+        '200':
+          description: Disliked
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    example: true
+  # Preferences
+  /dating-preference:
+    post:
+      tags: [Preferences]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DatingPreferenceDTO'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    example: OK
+  /lifestyle-preference:
+    post:
+      tags: [Preferences]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LifestylePreferenceDTO'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    example: OK
+  # Removed User
+  /remove-user:
+    post:
+      tags: [System]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RemoveUserDto'
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    example: User removed
+  # Admin Prompt
+  /admin/prompt:
+    post:
+      tags: [Prompt]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PromptDto'
+      responses:
+        '200':
+          description: Created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    example: Created
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    SignupDto:
+      type: object
+      properties:
+        email:
+          type: string
+          format: email
+          example: user@example.com
+    CompleteSignupDto:
+      type: object
+      properties:
+        fullName:
+          type: string
+          example: John Doe
+        email:
+          type: string
+          format: email
+          example: user@example.com
+        password:
+          type: string
+          minLength: 8
+          maxLength: 100
+          example: Password123!
+    LoginDto:
+      type: object
+      properties:
+        email:
+          type: string
+          format: email
+          example: user@example.com
+        password:
+          type: string
+          example: Password123!
+        role:
+          type: string
+          example: user
+        provider:
+          type: string
+          example: google
+        socialToken:
+          type: string
+          example: google-oauth-token
+    ForgotPasswordDto:
+      type: object
+      properties:
+        email:
+          type: string
+          format: email
+          example: user@example.com
+    ResetPasswordDto:
+      type: object
+      properties:
+        email:
+          type: string
+          format: email
+          example: user@example.com
+        newPassword:
+          type: string
+          example: NewPassword123!
+        otp:
+          type: integer
+          example: 123456
+    VerifyOtpDto:
+      type: object
+      properties:
+        email:
+          type: string
+          format: email
+          example: user@example.com
+        action:
+          type: string
+          example: signup
+        otp:
+          type: integer
+          example: 123456
+    ResendOtpDto:
+      type: object
+      properties:
+        email:
+          type: string
+          format: email
+          example: user@example.com
+        action:
+          type: string
+          example: signup
+    BlockUserDto:
+      type: object
+      properties:
+        blockedId:
+          type: string
+          format: uuid
+          example: user-uuid
+    UnblockUserDto:
+      type: object
+      properties:
+        blockedId:
+          type: string
+          format: uuid
+          example: user-uuid
+    OnboardingDTO:
+      type: object
+      properties:
+        location:
+          type: object
+          properties:
+            country:
+              type: string
+              example: USA
+            city:
+              type: string
+              example: New York
+            state:
+              type: string
+              example: NY
+        profile:
+          type: object
+          properties:
+            bio:
+              type: string
+              minLength: 20
+              maxLength: 500
+              example: I love traveling
+            dateOfBirth:
+              type: string
+              format: date
+              example: '1995-05-15'
+            occupation:
+              type: string
+              example: Software Engineer
+            gender:
+              type: string
+              example: male
+        interests:
+          type: array
+          items:
+            type: string
+          example: [Travel, Music]
+    PersonalDetailsDTO:
+      type: object
+      properties:
+        bodyType:
+          type: string
+          example: athletic
+        relationshipStatus:
+          type: string
+          example: single
+        childrenPreference:
+          type: string
+          example: no
+        height:
+          type: number
+          example: 175
+        unit:
+          type: string
+          example: cm
+        languages:
+          type: array
+          items:
+            type: string
+          example: [english, spanish]
+    SavePromptDTO:
+      type: object
+      properties:
+        prompts:
+          type: array
+          minItems: 3
+          items:
+            type: object
+            properties:
+              promptId:
+                type: string
+                format: uuid
+                example: prompt-uuid
+              answer:
+                type: string
+                maxLength: 1000
+                example: My answer text
+    SaveLikeDto:
+      type: object
+      properties:
+        reactionReceiverId:
+          type: string
+          format: uuid
+          example: user-uuid
+        matchScore:
+          type: number
+          example: 85
+        variant:
+          type: string
+          example: like
+    SaveDislikeDto:
+      type: object
+      properties:
+        reactionReceiverId:
+          type: string
+          format: uuid
+          example: user-uuid
+        matchScore:
+          type: number
+          example: 85
+    DatingPreferenceDTO:
+      type: object
+      properties:
+        minAge:
+          type: integer
+          minimum: 18
+          maximum: 80
+          example: 20
+        maxAge:
+          type: integer
+          minimum: 18
+          maximum: 80
+          example: 30
+        interestedIn:
+          type: string
+          example: female
+        lookingFor:
+          type: string
+          example: long_term
+    LifestylePreferenceDTO:
+      type: object
+      properties:
+        smoking:
+          type: string
+          example: never
+        politicalViews:
+          type: string
+          example: moderate
+        diet:
+          type: string
+          example: omnivore
+        workoutRoutine:
+          type: string
+          example: one_two_week
+    RemoveUserDto:
+      type: object
+      properties:
+        removedId:
+          type: string
+          format: uuid
+          example: user-uuid
+    PromptDto:
+      type: object
+      properties:
+        question:
+          type: string
+          minLength: 10
+          maxLength: 150
+          example: Example prompt question

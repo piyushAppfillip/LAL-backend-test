@@ -29,9 +29,9 @@ export class DatingPreference {
   @Column({ name: 'max_age' })
   maxAge!: number;
 
-  @Column({ name: 'interested_in', type: 'varchar', length: 32 })
+  @Column({ name: 'interested_in', type: 'enum', enum: InterestedInEnum })
   interestedIn!: InterestedInEnum;
 
-  @Column({ name: 'looking_for', type: 'varchar', length: 32 })
+  @Column({ name: 'looking_for', type: 'enum', enum: LookingForEnum })
   lookingFor!: LookingForEnum;
 }

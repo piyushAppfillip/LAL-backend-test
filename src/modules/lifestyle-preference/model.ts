@@ -12,15 +12,15 @@ export class LifestylePreference {
   @JoinColumn({ name: 'user_id', referencedColumnName: 'id' })
   user!: User;
 
-  @Column({ name: 'smoking', nullable: true, type: 'varchar', length: 32 })
+  @Column({ name: 'smoking', nullable: true, type: 'enum', enum: SmokingEnum })
   smoking!: SmokingEnum;
 
-  @Column({ name: 'political_views', nullable: true, type: 'varchar', length: 32 })
+  @Column({ name: 'political_views', nullable: true, type: 'enum', enum: PoliticalEnum })
   politicalViews!: PoliticalEnum;
 
-  @Column({ name: 'diet', nullable: true, type: 'varchar', length: 32 })
+  @Column({ name: 'diet', nullable: true, type: 'enum', enum: DietEnum })
   diet!: DietEnum;
 
-  @Column({ name: 'workout_routine', nullable: true, type: 'varchar', length: 32 })
+  @Column({ name: 'workout_routine', nullable: true, type: 'enum', enum: WorkoutEnum })
   workoutRoutine!: WorkoutEnum;
 }

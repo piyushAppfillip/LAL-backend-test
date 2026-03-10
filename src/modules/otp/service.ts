@@ -1,18 +1,22 @@
-import * as OtpUtil from '@/utils/otp.util';
-import * as EmailUtil from '@/utils/email.util';
+import { OtpUtil, EmailUtil } from '@/utils';
+import { OtpCache } from '@/cache/otp.cache';
 import { ResendOtpDto, VerifyOtpDto } from './dto';
 
-export const verifyOtp = async (data: VerifyOtpDto, languageCode: string): Promise<void> => {
-  return OtpUtil.verifyOtp({ ...data, languageCode });
-};
+class OtpService {
+  async verifyOtp(data: VerifyOtpDto, languageCode: string): Promise<void> {
+    return OtpUtil.verify({ ...data, languageCode });
+  }
 
-export const resendOtp = async (resendOtpDto: ResendOtpDto) => {
-  const { email, action } = resendOtpDto;
+  async resendOtp(data: ResendOtpDto) {
+    const { email, action } = data;
 
-  const otp = OtpUtil.generateOtp();
+    const otp = OtpUtil.generate();
+    await OtpCache.setOtp(email, action, otp);
 
-  await OtpUtil.storeOtpInRedis({ email, action, otp });
-  await EmailUtil.sendOtpEmail(email, action, otp);
+    void EmailUtil.sendOtpEmail(email, action, otp);
 
-  return { email };
-};
+    return { email };
+  }
+}
+
+export const otpService = new OtpService();

@@ -1,12 +1,16 @@
-import { save } from './repo';
 import { EntityManager } from 'typeorm';
+import { interestRepository } from './repo';
 
-export const saveInterests = async (
-  data: {
-    userId: string;
-    interests: string[];
-  },
-  manager: EntityManager,
-): Promise<void> => {
-  return save(data, manager);
-};
+class InterestService {
+  async saveInterests(
+    data: {
+      userId: string;
+      interests: string[];
+    },
+    manager: EntityManager,
+  ): Promise<void> {
+    return interestRepository.save(data, manager);
+  }
+}
+
+export const interestService = new InterestService();

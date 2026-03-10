@@ -1,143 +1,262 @@
-import { ReactionType } from './enums';
+import { MessageUtil } from '@/utils';
+import { ReactionPair } from './types';
+import { reactionRepository } from './repo';
+import { NotificationType } from '@/constants';
 import { BadRequestException } from '@/exceptions';
-import * as MessageUtil from '@/utils/message.util';
 import { REACTION_ERROR_MESSAGES } from './message';
-import { AppDataSource } from '@/config/data-source';
+import { SaveDislikeDto, SaveLikeDto } from './dto';
 import { DeepPartial, EntityManager } from 'typeorm';
-import * as MatchService from '@/modules/match/service';
-import { findDislike, findLike, findReverseLike, saveOrUpdateReaction } from './repo';
+import { AppDataSource } from '@/config/data-source';
+import { matchService } from '@/modules/match/service';
+import { removeUserService } from '../removed-user/service';
+import { ReactionStatus, ReactionType, Variant } from './enums';
+import { NotificationProducer } from '@/queues/notification/notification.producer';
 
-export const saveLike = async (
-  reactionGiverId: string,
-  reactionReceiverId: string,
-  languageCode: string,
-) => {
-  const queryRunner = AppDataSource.createQueryRunner();
-  await queryRunner.connect();
-  await queryRunner.startTransaction();
+interface ReactionGiver {
+  id: string;
+  name: string;
+}
 
-  let match = null;
+class ReactionService {
+  /* --------------------------------------------------------------------------
+   * PUBLIC METHODS
+   * -------------------------------------------------------------------------- */
 
-  try {
-    const isLikeExist = await findLike(reactionGiverId, reactionReceiverId);
+  async like(giver: ReactionGiver, data: SaveLikeDto, languageCode: string) {
+    const pair: ReactionPair = {
+      giverId: giver.id,
+      giverName: giver.name,
+      receiverId: data.reactionReceiverId,
+    };
 
-    if (isLikeExist)
-      throw new BadRequestException(
-        MessageUtil.getLocalizedMessage(REACTION_ERROR_MESSAGES.LIKE.ALREADY_LIKED, languageCode),
+    return this.executeInTransaction(async (manager) => {
+      if (data.variant === Variant.UNLIKE) {
+        return reactionRepository.deleteLikeReaction(pair, manager);
+      }
+
+      await this.validateUserNotRemoved(pair, languageCode);
+      await this.validateLikeNotDuplicate(pair, languageCode);
+
+      const { like, isMutual } = await this.insertLikeAndDetectMutual(pair, data, manager);
+      const match = isMutual ? await this.handleMutualLike(pair, manager) : null;
+
+      if (!isMutual)
+        NotificationProducer.produce({
+          senderId: pair.giverId,
+          recipientId: pair.receiverId,
+          type: NotificationType.LIKE,
+          channel: 'list',
+          data: {
+            title: `${giver.name}`,
+            body: `${giver.name} liked your profile`,
+          },
+        });
+
+      return this.buildLikeResponse(like, match);
+    });
+  }
+
+  async dislike(giver: ReactionGiver, data: SaveDislikeDto, languageCode: string) {
+    const pair: ReactionPair = {
+      giverId: giver.id,
+      giverName: giver.name,
+      receiverId: data.reactionReceiverId,
+    };
+
+    return this.executeInTransaction(async (manager) => {
+      await this.validateUserNotRemoved(pair, languageCode);
+
+      const otherUserHasLikedGiver = await this.validateDislikeAndCheckReverseInterest(
+        pair,
+        languageCode,
       );
 
-    const like = await saveOrUpdateReaction(
-      {
-        reactionGiver: { id: reactionGiverId } as DeepPartial<any>,
-        reactionReceiver: { id: reactionReceiverId } as DeepPartial<any>,
-        reactionType: ReactionType.LIKE,
-      },
-      queryRunner.manager,
+      if (otherUserHasLikedGiver) {
+        await this.rejectReverseLike(pair, manager);
+      }
+
+      const dislike = await this.saveDislike(pair, data, manager);
+
+      return this.buildDislikeResponse(dislike);
+    });
+  }
+
+  /* --------------------------------------------------------------------------
+   * PRIVATE METHODS - Validations
+   * -------------------------------------------------------------------------- */
+
+  private async validateUserNotRemoved(pair: ReactionPair, languageCode: string): Promise<void> {
+    const { isRemovedByMe, isRemovedByUser } = await removeUserService.isUserRemoved(
+      pair.giverId,
+      pair.receiverId,
     );
 
-    const isMutual = await hasMutualLike(reactionGiverId, reactionReceiverId, queryRunner.manager);
-
-    if (isMutual) {
-      match = await MatchService.createMatch(
-        {
-          user1Id: reactionGiverId,
-          user2Id: reactionReceiverId,
-        },
-        queryRunner.manager,
+    if (isRemovedByMe) {
+      throw new BadRequestException(
+        MessageUtil.getLocalizedMessage(REACTION_ERROR_MESSAGES.USER_REMOVED_BY_YOU, languageCode),
       );
     }
 
-    await queryRunner.commitTransaction();
+    if (isRemovedByUser) {
+      throw new BadRequestException(
+        MessageUtil.getLocalizedMessage(REACTION_ERROR_MESSAGES.USER_REMOVED_YOU, languageCode),
+      );
+    }
+  }
 
+  private async validateLikeNotDuplicate(pair: ReactionPair, languageCode: string): Promise<void> {
+    const isLikeExist = await reactionRepository.findLike(pair);
+
+    if (isLikeExist) {
+      throw new BadRequestException(
+        MessageUtil.getLocalizedMessage(REACTION_ERROR_MESSAGES.ALREADY_LIKED, languageCode),
+      );
+    }
+  }
+
+  private async validateDislikeAndCheckReverseInterest(
+    pair: ReactionPair,
+    languageCode: string,
+  ): Promise<boolean> {
+    const { isDislikeExist, isOtherUserLikeExist } =
+      await reactionRepository.findReactionStatus(pair);
+
+    if (isDislikeExist) {
+      throw new BadRequestException(
+        MessageUtil.getLocalizedMessage(REACTION_ERROR_MESSAGES.ALREADY_DISLIKED, languageCode),
+      );
+    }
+
+    return isOtherUserLikeExist;
+  }
+
+  /* --------------------------------------------------------------------------
+   * PRIVATE METHODS - Core
+   * -------------------------------------------------------------------------- */
+
+  private async insertLikeAndDetectMutual(
+    pair: ReactionPair,
+    data: SaveLikeDto,
+    manager: EntityManager,
+  ): Promise<{ like: any; isMutual: boolean }> {
+    await reactionRepository.acquirePairLock(pair.giverId, pair.receiverId, manager);
+
+    const like = await reactionRepository.saveOrUpdateReaction(
+      {
+        reactionGiver: { id: pair.giverId } as DeepPartial<any>,
+        reactionReceiver: { id: pair.receiverId } as DeepPartial<any>,
+        matchScore: data.matchScore,
+        reactionType: ReactionType.LIKE,
+        status: ReactionStatus.PENDING,
+      },
+      manager,
+    );
+
+    const reverseLike = await reactionRepository.findReverseLike(pair, manager);
+
+    return { like, isMutual: !!reverseLike };
+  }
+
+  private async handleMutualLike(pair: ReactionPair, manager: EntityManager) {
+    await reactionRepository.updateReactionStatusToAccepted(pair, manager);
+    await reactionRepository.updateReactionStatusToAccepted(
+      { giverId: pair.receiverId, receiverId: pair.giverId },
+      manager,
+    );
+
+    const match = await matchService.createMatch(
+      { user1Id: pair.giverId, user2Id: pair.receiverId },
+      manager,
+    );
+
+    NotificationProducer.produce({
+      recipientId: pair.receiverId,
+      type: NotificationType.MATCH,
+      channel: 'both',
+      data: {
+        title: "It's a Match!",
+        body: `You and ${pair.giverName} Just Matched`,
+      },
+    });
+
+    return match;
+  }
+
+  private async rejectReverseLike(pair: ReactionPair, manager: EntityManager): Promise<void> {
+    await reactionRepository.updateReactionStatusToRejected(
+      { giverId: pair.receiverId, receiverId: pair.giverId },
+      manager,
+    );
+  }
+
+  private async saveDislike(pair: ReactionPair, data: SaveDislikeDto, manager: EntityManager) {
+    return reactionRepository.saveOrUpdateReaction(
+      {
+        reactionGiver: { id: pair.giverId } as DeepPartial<any>,
+        reactionReceiver: { id: pair.receiverId } as DeepPartial<any>,
+        matchScore: data.matchScore,
+        reactionType: ReactionType.DISLIKE,
+        status: ReactionStatus.REJECTED,
+      },
+      manager,
+    );
+  }
+
+  /* --------------------------------------------------------------------------
+   * PRIVATE METHODS - Response Builders
+   * -------------------------------------------------------------------------- */
+
+  private buildLikeResponse(like: any, match: any) {
     return {
       id: like.id,
       reactionType: like.reaction_type,
       reactionGiverId: like.reaction_giver_id,
-      reactionReceiverId: like.reaction_receiver_id_id,
+      reactionReceiverId: like.reaction_receiver_id,
       createdAt: like.created_at,
-      match: match
-        ? {
-            id: match.id,
-            user1Id: match.user1_id,
-            user2Id: match.user2_id,
-            matchedAt: match.matched_at,
-          }
-        : null,
+      match: match ? this.buildMatchResponse(match) : null,
     };
-  } catch (err) {
-    await queryRunner.rollbackTransaction();
-    throw err;
-  } finally {
-    await queryRunner.release();
   }
-};
 
-export const saveDislike = async (
-  reactionGiverId: string,
-  reactionReceiverId: string,
-  languageCode: string,
-) => {
-  const queryRunner = AppDataSource.createQueryRunner();
-  await queryRunner.connect();
-  await queryRunner.startTransaction();
-
-  try {
-    const isDislikeExist = await findDislike(reactionGiverId, reactionReceiverId);
-
-    if (isDislikeExist)
-      throw new BadRequestException(
-        MessageUtil.getLocalizedMessage(
-          REACTION_ERROR_MESSAGES.DISLIKE.ALREADY_DISLIKED,
-          languageCode,
-        ),
-      );
-
-    const dislike = await saveOrUpdateReaction(
-      {
-        reactionGiver: { id: reactionGiverId } as DeepPartial<any>,
-        reactionReceiver: { id: reactionReceiverId } as DeepPartial<any>,
-        reactionType: ReactionType.DISLIKE,
-      },
-      queryRunner.manager,
-    );
-
-    const match = await MatchService.deleteMatch(
-      {
-        user1Id: reactionGiverId,
-        user2Id: reactionReceiverId,
-      },
-      queryRunner.manager,
-    );
-
-    await queryRunner.commitTransaction();
-
+  private buildDislikeResponse(dislike: any) {
     return {
       id: dislike.id,
       reactionGiverId: dislike.reaction_giver_id,
-      reactionReceiverId: dislike.reaction_giver_id_id,
+      reactionReceiverId: dislike.reaction_receiver_id,
       createdAt: dislike.created_at,
-      match: match
-        ? {
-            id: match.id,
-            user1Id: match.user1_id,
-            user2Id: match.user2_id,
-            matchedAt: match.matched_at,
-          }
-        : null,
     };
-  } catch (err) {
-    await queryRunner.rollbackTransaction();
-    throw err;
-  } finally {
-    await queryRunner.release();
   }
-};
 
-const hasMutualLike = async (
-  reactionGiverId: string,
-  reactionReceiverId: string,
-  manager: EntityManager,
-): Promise<boolean> => {
-  const reverseLike = await findReverseLike(reactionGiverId, reactionReceiverId, manager);
-  return !!reverseLike;
-};
+  private buildMatchResponse(match: any) {
+    return {
+      id: match.id,
+      user1Id: match.user1_id,
+      user2Id: match.user2_id,
+      matchedAt: match.matched_at,
+    };
+  }
+
+  /* --------------------------------------------------------------------------
+   * PRIVATE METHODS - Transaction
+   * -------------------------------------------------------------------------- */
+
+  private async executeInTransaction<T>(
+    callback: (manager: EntityManager) => Promise<T>,
+  ): Promise<T> {
+    const queryRunner = AppDataSource.createQueryRunner();
+    await queryRunner.connect();
+    await queryRunner.startTransaction();
+
+    try {
+      const result = await callback(queryRunner.manager);
+      await queryRunner.commitTransaction();
+      return result;
+    } catch (error) {
+      await queryRunner.rollbackTransaction();
+      throw error;
+    } finally {
+      await queryRunner.release();
+    }
+  }
+}
+
+export const reactionService = new ReactionService();

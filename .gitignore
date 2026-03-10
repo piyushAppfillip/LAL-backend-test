@@ -1,7 +1,12 @@
 node_modules
+.qoder
+logs
 dist
+build
 .env
 *.log
 .DS_Store
 coverage
 .vercel
+private-keys
+lookalike-977e4-firebase-adminsdk-fbsvc-82fff7f1f5.json

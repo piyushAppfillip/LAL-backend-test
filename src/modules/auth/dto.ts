@@ -1,4 +1,5 @@
 import { Transform } from 'class-transformer';
+import { Role, SocialProvider } from './enums';
 import {
   IsEmail,
   IsEnum,
@@ -13,7 +14,6 @@ import {
   MinLength,
   ValidateIf,
 } from 'class-validator';
-import { Role, SocialProvider } from './enums';
 
 export class SignupDto {
   @Transform(({ value }) => value?.trim().toLowerCase())
@@ -43,6 +43,12 @@ export class CompleteSignupDto {
   })
   password!: string;
 
+  // @Transform(({ value }) => value?.trim())
+  // @IsString({ message: 'FCM token must be a string' })
+  // @IsNotEmpty({ message: 'FCM token is required' })
+  @IsOptional()
+  fcmToken!: string;
+
   @IsNumber({}, { message: 'OTP must be a number' })
   @IsNotEmpty({ message: 'OTP is required' })
   @Min(100000, { message: 'OTP must be a 6-digit number' })
@@ -70,6 +76,12 @@ export class LoginDto {
   @IsString({ message: 'Password must be a string' })
   @IsNotEmpty({ message: 'Password is required' })
   password!: string;
+
+  // @ValidateIf((o) => o.role === Role.User)
+  // @IsString({ message: 'FCM token must be a string' })
+  // @IsNotEmpty({ message: 'FCM token is required' })
+  @IsOptional()
+  fcmToken!: string;
 
   /**
    * User's role.

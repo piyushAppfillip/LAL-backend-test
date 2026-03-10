@@ -1,10 +1,10 @@
 import { Router } from 'express';
-import { validateDTO } from '@/middleware';
 import { DatingPreferenceDTO } from './dto';
-import { saveDatingPreference } from './controller';
+import { datingPreferenceController } from './controller';
+import { validateDTO } from '@/middlewares/global.middleware';
 
 const router = Router();
 
-router.post('/', validateDTO(DatingPreferenceDTO), saveDatingPreference);
+router.post('/', validateDTO(DatingPreferenceDTO), datingPreferenceController.saveDatingPreference);
 
 export default router;

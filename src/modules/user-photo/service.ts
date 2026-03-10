@@ -1,27 +1,33 @@
 import { UserPhoto } from './model';
-import {
-  findProfilePictureByUserId,
-  findVerifiedPictureByUserId,
-  save,
-  saveVerifiedPhoto,
-} from './repo';
 import { EntityManager } from 'typeorm';
+import { userPhotoRepository } from './repo';
 
-export const savePhotos = async (data: Partial<UserPhoto>[]): Promise<UserPhoto[]> => {
-  return save(data);
-};
+class UserPhotoService {
+  async savePhotos(data: Partial<UserPhoto>[]): Promise<UserPhoto[]> {
+    return userPhotoRepository.save(data);
+  }
 
-export const saveVerifiedPicture = async (
-  data: Partial<UserPhoto>,
-  manager: EntityManager,
-): Promise<UserPhoto> => {
-  return saveVerifiedPhoto(data, manager);
-};
+  async saveVerifiedPicture(data: Partial<UserPhoto>, manager: EntityManager): Promise<UserPhoto> {
+    return userPhotoRepository.saveVerifiedPhoto(data, manager);
+  }
 
-export const getProfilePictureByUserId = async (userId: string): Promise<UserPhoto | null> => {
-  return findProfilePictureByUserId(userId);
-};
+  async getProfilePictureByUserId(userId: string): Promise<UserPhoto | null> {
+    return userPhotoRepository.findProfilePictureByUserId(userId);
+  }
 
-export const getVerifiedPictureByUserId = async (userId: string): Promise<UserPhoto | null> => {
-  return findVerifiedPictureByUserId(userId);
-};
+  async getVerifiedPictureByUserId(userId: string): Promise<UserPhoto | null> {
+    return userPhotoRepository.findVerifiedPictureByUserId(userId);
+  }
+
+  async getProfileAndVerifiedPicturesByUserId(
+    userId: string,
+  ): Promise<{ profilePicture: UserPhoto | null; verifiedPicture: UserPhoto | null }> {
+    return userPhotoRepository.findProfileAndVerifiedPicturesByUserId(userId);
+  }
+
+  async deletePicture(userId: string, s3Key: string) {
+    return userPhotoRepository.delete(userId, s3Key);
+  }
+}
+
+export const userPhotoService = new UserPhotoService();

@@ -1,32 +1,27 @@
-import * as OtpService from './service';
+import { otpService } from './service';
 import { Request, Response } from 'express';
-import * as HeadersUtil from '@/utils/header.util';
-import * as MessageUtil from '@/utils/message.util';
 import { OTP_SUCCESS_MESSAGES } from './message';
+import { HeaderUtil, MessageUtil } from '@/utils';
 
-export const verifyOtp = async (req: Request, res: Response) => {
-  try {
-    const languageCode = HeadersUtil.getLanguageCode(req);
-    await OtpService.verifyOtp(req.body, languageCode);
+class OtpController {
+  async verifyOtp(req: Request, res: Response): Promise<void> {
+    const languageCode = HeaderUtil.getLanguageCode(req);
+    await otpService.verifyOtp(req.body, languageCode);
 
     res.status(200).json({
       message: MessageUtil.getLocalizedMessage(OTP_SUCCESS_MESSAGES.VERIFIED, languageCode),
     });
-  } catch (err: any) {
-    throw err;
   }
-};
 
-export const resendOtp = async (req: Request, res: Response) => {
-  try {
-    const languageCode = HeadersUtil.getLanguageCode(req);
-    const result = await OtpService.resendOtp(req.body);
+  async resendOtp(req: Request, res: Response): Promise<void> {
+    const languageCode = HeaderUtil.getLanguageCode(req);
+    const result = await otpService.resendOtp(req.body);
 
     res.status(200).json({
       message: MessageUtil.getLocalizedMessage(OTP_SUCCESS_MESSAGES.RESENT, languageCode),
       ...result,
     });
-  } catch (err: any) {
-    throw err;
   }
-};
+}
+
+export const otpController = new OtpController();

@@ -29,6 +29,18 @@ export const USER_SUCCESS_MESSAGES = {
     es: 'El usuario fue verificado con éxito.',
     ar: 'تم التحقق من المستخدم بنجاح',
   },
+  USER_HISTORY_FETCHED: {
+    en: 'User history fetched successfully.',
+    fr: 'Historique utilisateur récupéré avec succès.',
+    es: 'Historial de usuario obtenido con éxito.',
+    ar: 'تم جلب سجل المستخدم بنجاح.',
+  },
+  USER_PROFILE_DELETED: {
+    en: 'User profile deleted successfully.',
+    fr: "Le profil de l'utilisateur a été supprimé avec succès.",
+    es: 'El perfil del usuario fue eliminado con éxito.',
+    ar: 'تم حذف ملف المستخدم بنجاح',
+  },
 };
 
 export const USER_ERROR_MESSAGES = {

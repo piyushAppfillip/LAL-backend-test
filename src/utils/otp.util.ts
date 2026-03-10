@@ -1,14 +1,8 @@
-import { OtpAction } from '@/constants';
-import redisClient from '@/config/redis.config';
-import * as MessageUtil from '@/utils/message.util';
+import { OtpCache } from '@/cache/otp.cache';
+import { MessageUtil } from './message.util';
 import { BadRequestException } from '@/exceptions';
-import { ENV } from '@/config/env.config';
-
-interface StoreOtpParams {
-  email: string;
-  action: string;
-  otp: string;
-}
+import { EmailUtil } from './email.util';
+import { OtpAction } from '@/constants';
 
 export const OTP_ERROR_MESSAGES = {
   EXPIRED_OR_NOT_EXIST: {
@@ -25,46 +19,43 @@ export const OTP_ERROR_MESSAGES = {
   },
 };
 
-export const generateOtp = (): string => {
-  return Math.floor(100000 + Math.random() * 900000).toString();
-};
+export class OtpUtil {
+  static generate(): string {
+    return Math.floor(100000 + Math.random() * 900000).toString();
+  }
 
-export const storeOtpInRedis = async ({ email, action, otp }: StoreOtpParams): Promise<any> => {
-  const otpKey = `otp:${email}:${action}`;
-  const expiry =
-    action === OtpAction.Signup
-      ? ENV.OTP.SIGNUP_EXPIRY_SECONDS
-      : ENV.OTP.FORGOT_PASSWORD_EXPIRY_SECONDS;
+  static async send(email: string, action: OtpAction) {
+    const otp = OtpUtil.generate();
+    await OtpCache.setOtp(email, action, otp);
 
-  return redisClient.setEx(otpKey, expiry, otp);
-};
+    void EmailUtil.sendOtpEmail(email, action, otp);
+  }
 
-export const verifyOtp = async ({
-  email,
-  action,
-  otp,
-  languageCode,
-}: {
-  email: string;
-  action: string;
-  otp: number;
-  languageCode: string;
-}): Promise<void> => {
-  const otpKey = `otp:${email}:${action}`;
-  const storedOtp = await redisClient.get(otpKey);
+  static async verify({
+    email,
+    action,
+    otp,
+    languageCode,
+  }: {
+    email: string;
+    action: string;
+    otp: number;
+    languageCode: string;
+  }): Promise<void> {
+    const storedOtp = await OtpCache.getOtp(email, action);
 
-  if (!storedOtp)
-    throw new BadRequestException(
-      MessageUtil.getLocalizedMessage(OTP_ERROR_MESSAGES.EXPIRED_OR_NOT_EXIST, languageCode),
-    );
+    if (!storedOtp) {
+      throw new BadRequestException(
+        MessageUtil.getLocalizedMessage(OTP_ERROR_MESSAGES.EXPIRED_OR_NOT_EXIST, languageCode),
+      );
+    }
 
-  if (Number(storedOtp) !== otp)
-    throw new BadRequestException(
-      MessageUtil.getLocalizedMessage(OTP_ERROR_MESSAGES.INVALID, languageCode),
-    );
-};
+    if (Number(storedOtp) !== otp) {
+      throw new BadRequestException(
+        MessageUtil.getLocalizedMessage(OTP_ERROR_MESSAGES.INVALID, languageCode),
+      );
+    }
 
-export const deleteOtpFromRedis = async (email: string, action: string): Promise<void> => {
-  const otpKey = `otp:${email}:${action}`;
-  await redisClient.del(otpKey);
-};
+    OtpCache.deleteOtp(email, action);
+  }
+}

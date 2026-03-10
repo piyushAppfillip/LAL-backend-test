@@ -9,7 +9,7 @@ import {
   Check,
   Column,
 } from 'typeorm';
-import { ReactionType } from './enums';
+import { ReactionStatus, ReactionType } from './enums';
 
 @Entity('reactions')
 @Unique(['reactionGiver', 'reactionReceiver'])
@@ -26,8 +26,14 @@ export class Reaction {
   @JoinColumn({ name: 'reaction_receiver_id' })
   reactionReceiver!: User;
 
-  @Column({ name: 'reaction_type', type: 'varchar', length: 32, nullable: false })
-  reactionType!: ReactionType; // e.g., LIKE or DISLIKE
+  @Column({ name: 'match_score', type: 'float', nullable: false })
+  matchScore!: number;
+
+  @Column({ name: 'reaction_type', type: 'enum', enum: ReactionType, nullable: false })
+  reactionType!: ReactionType;
+
+  @Column({ name: 'status', type: 'enum', enum: ReactionStatus, default: ReactionStatus.PENDING })
+  status!: ReactionStatus;
 
   @CreateDateColumn({ name: 'created_at', nullable: false })
   createdAt!: Date;

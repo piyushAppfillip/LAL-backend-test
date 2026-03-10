@@ -1,0 +1,409 @@
+import { DeepPartial } from 'typeorm';
+import { OtpCache } from '@/cache/otp.cache';
+import { GoogleAuthService } from '@/clients/google';
+import { userService } from '@/modules/user/service';
+import { OtpAction, sanitizeUser } from '@/constants';
+import { AuthType, Role, SocialProvider } from './enums';
+import { BadRequestException, NotFoundException } from '@/exceptions';
+import { JwtUtil, OtpUtil, EmailUtil, PasswordUtil, MessageUtil } from '@/utils';
+import { SignupDto, ForgotPasswordDto, ResetPasswordDto, LoginDto, CompleteSignupDto } from './dto';
+import {
+  FORGOT_PASSWORD_ERROR_MESSAGES,
+  LOGIN_ERROR_MESSAGES,
+  RESET_PASSWORD_ERROR_MESSAGES,
+  SIGNUP_ERROR_MESSAGES,
+} from './message';
+
+export interface AuthResponse {
+  user: any;
+  token: string;
+}
+
+export interface EmailResponse {
+  email: string;
+}
+
+/*
+ * ============================================================================
+ * SIGNUP SERVICE
+ * ============================================================================
+ */
+export class SignupService {
+  /*   --------------------------------------------------------------------------
+   *  PUBLIC METHODS - Signup
+   *  --------------------------------------------------------------------------
+   */
+  async initiateSignup(data: SignupDto, languageCode: string): Promise<EmailResponse> {
+    const { email } = data;
+
+    await this.validateEmailNotRegistered(email, languageCode);
+
+    await OtpUtil.send(email, OtpAction.Signup);
+
+    return { email };
+  }
+
+  async completeSignup(data: CompleteSignupDto, languageCode: string): Promise<AuthResponse> {
+    const { fullName, email, password, fcmToken, otp } = data;
+
+    await this.validateEmailNotRegistered(email, languageCode);
+    await this.verifyOtp(email, otp, languageCode);
+
+    const passwordHash = await PasswordUtil.hashPassword(password);
+    const user = await userService.saveUser({
+      email,
+      fullName,
+      passwordHash,
+      fcmToken,
+      role: { id: 2 } as DeepPartial<any>,
+      authType: AuthType.Email,
+    });
+
+    const token = JwtUtil.generateToken(
+      {
+        id: user.id,
+        name: user.fullName,
+        email: user.email,
+        fcmToken: user.fcmToken,
+        isMatchNotificationEnabled: user.isProfileViewNotificationEnabled,
+        isProfileViewNotificationEnabled: user.isProfileViewNotificationEnabled,
+      },
+      Role.User,
+    );
+
+    return {
+      user: sanitizeUser(user),
+      token,
+    };
+  }
+
+  /*   --------------------------------------------------------------------------
+   *  PRIVATE METHODS - Validations
+   *  --------------------------------------------------------------------------
+   */
+  private async validateEmailNotRegistered(email: string, languageCode: string): Promise<void> {
+    const existingUser = await userService.getUserByEmail(email);
+
+    if (existingUser) {
+      throw new BadRequestException(
+        MessageUtil.getLocalizedMessage(
+          SIGNUP_ERROR_MESSAGES.EMAIL_ALREADY_REGISTERED,
+          languageCode,
+        ),
+      );
+    }
+  }
+
+  private async verifyOtp(email: string, otp: number, languageCode: string): Promise<void> {
+    await OtpUtil.verify({
+      email,
+      action: OtpAction.Signup,
+      otp,
+      languageCode,
+    });
+  }
+}
+
+/*
+ * ============================================================================
+ * LOGIN
+ * ============================================================================
+ */
+
+export interface ILoginStrategy {
+  login(data: any, languageCode: string): Promise<AuthResponse>;
+}
+
+/*
+ * ============================================================================
+ * LOGIN STRATEGIES
+ * ============================================================================
+ */
+
+class EmailLoginStrategy implements ILoginStrategy {
+  async login(
+    data: { email: string; password: string; fcmToken: string; role: string },
+    languageCode: string,
+  ): Promise<AuthResponse> {
+    const { email, password, fcmToken, role } = data;
+
+    if (fcmToken) await userService.updateFcmTokenByEmail(email, fcmToken);
+
+    const userDetails = await userService.getActiveUserByEmailAndRole(email, role);
+
+    if (!userDetails) {
+      throw new NotFoundException(
+        MessageUtil.getLocalizedMessage(LOGIN_ERROR_MESSAGES.INVALID_CREDENTIALS, languageCode),
+      );
+    }
+
+    this.validateAccountStatus(userDetails, languageCode);
+    await this.validatePassword(password, userDetails.passwordHash, languageCode);
+
+    const token = JwtUtil.generateToken(
+      {
+        id: userDetails.id,
+        name: userDetails.fullName,
+        email: userDetails.email,
+        fcmToken: userDetails.fcmToken,
+        isMatchNotificationEnabled: userDetails.isProfileViewNotificationEnabled,
+        isProfileViewNotificationEnabled: userDetails.isProfileViewNotificationEnabled,
+      },
+      role,
+    );
+
+    return {
+      user: sanitizeUser(userDetails),
+      token,
+    };
+  }
+
+  private validateAccountStatus(user: any, languageCode: string): void {
+    if (user.isSuspended) {
+      throw new BadRequestException(
+        MessageUtil.getLocalizedMessage(LOGIN_ERROR_MESSAGES.ACCOUNT_SUSPENDED, languageCode),
+      );
+    }
+  }
+
+  private async validatePassword(
+    password: string,
+    passwordHash: string,
+    languageCode: string,
+  ): Promise<void> {
+    const isPasswordValid = await PasswordUtil.comparePassword(password, passwordHash);
+
+    if (!isPasswordValid) {
+      throw new BadRequestException(
+        MessageUtil.getLocalizedMessage(LOGIN_ERROR_MESSAGES.INVALID_CREDENTIALS, languageCode),
+      );
+    }
+  }
+}
+
+class GoogleLoginStrategy implements ILoginStrategy {
+  async login(
+    data: { accessToken: string; fcmToken: string },
+    languageCode: string,
+  ): Promise<AuthResponse> {
+    const { accessToken, fcmToken } = data;
+
+    const googleUserData = await this.verifyGoogleToken(accessToken, languageCode);
+    const user = await this.getOrCreateUser(googleUserData, fcmToken, languageCode);
+
+    const token = JwtUtil.generateToken(
+      {
+        id: user.id,
+        name: user.fullName,
+        email: user.email,
+        fcmToken: user.fcmToken,
+        isMatchNotificationEnabled: user.isProfileViewNotificationEnabled,
+        isProfileViewNotificationEnabled: user.isProfileViewNotificationEnabled,
+      },
+      Role.User,
+    );
+
+    return {
+      user: sanitizeUser(user),
+      token,
+    };
+  }
+
+  /*   --------------------------------------------------------------------------
+   *  PRIVATE METHODS - Validations
+   *  --------------------------------------------------------------------------
+   */
+  private async verifyGoogleToken(accessToken: string, languageCode: string): Promise<any> {
+    const response = await GoogleAuthService.verifyToken(accessToken);
+
+    if (response.status === 400) {
+      throw new BadRequestException(
+        MessageUtil.getLocalizedMessage(LOGIN_ERROR_MESSAGES.INVALID_CREDENTIALS, languageCode),
+      );
+    }
+
+    return response.data;
+  }
+
+  private async getOrCreateUser(
+    googleUserData: any,
+    fcmToken: string,
+    languageCode: string,
+  ): Promise<any> {
+    const { email, name } = googleUserData;
+
+    const existingUser = await userService.getActiveUserByEmailAndRole(email, Role.User);
+
+    if (existingUser) {
+      this.validateAccountStatus(existingUser, languageCode);
+      return existingUser;
+    }
+
+    return await userService.saveUser({
+      email,
+      fullName: name,
+      authType: AuthType.Social,
+      fcmToken,
+      role: { id: 2 } as DeepPartial<any>,
+    });
+  }
+
+  private validateAccountStatus(user: any, languageCode: string): void {
+    if (user.isSuspended) {
+      throw new BadRequestException(
+        MessageUtil.getLocalizedMessage(LOGIN_ERROR_MESSAGES.ACCOUNT_SUSPENDED, languageCode),
+      );
+    }
+  }
+}
+
+class AppleLoginStrategy implements ILoginStrategy {
+  async login(_data: any, _languageCode: string): Promise<AuthResponse> {
+    throw new BadRequestException('Apple login not implemented');
+  }
+}
+
+/*
+ * ============================================================================
+ * LOGIN SERVICE
+ * ============================================================================
+ */
+
+export class LoginService {
+  private strategies: Map<string, ILoginStrategy>;
+
+  constructor() {
+    this.strategies = new Map<string, ILoginStrategy>([
+      ['email', new EmailLoginStrategy()],
+      [SocialProvider.Google, new GoogleLoginStrategy()],
+      [SocialProvider.Apple, new AppleLoginStrategy()],
+    ]);
+  }
+
+  /*   --------------------------------------------------------------------------
+   *  PUBLIC METHODS - Login
+   *  --------------------------------------------------------------------------
+   */
+  async login(data: LoginDto, languageCode: string): Promise<AuthResponse> {
+    if (data.provider) {
+      const { provider, socialToken, fcmToken } = data;
+      return this.loginWithSocial({ provider, socialToken, fcmToken }, languageCode);
+    }
+
+    const { email, password, fcmToken, role } = data;
+    return this.loginWithEmail({ email, password, fcmToken, role }, languageCode);
+  }
+
+  /*   --------------------------------------------------------------------------
+   *  PRIVATE METHODS - Validations
+   *  --------------------------------------------------------------------------
+   */
+  private async loginWithEmail(
+    data: { email: string; password: string; fcmToken: string; role: string },
+    languageCode: string,
+  ): Promise<AuthResponse> {
+    const { email, password, fcmToken, role } = data;
+    const strategy = this.strategies.get('email');
+
+    if (!strategy) {
+      throw new BadRequestException('Email login strategy not found');
+    }
+
+    return strategy.login({ email, password, fcmToken, role }, languageCode);
+  }
+
+  private async loginWithSocial(
+    data: { provider: SocialProvider; socialToken: string; fcmToken: string },
+    languageCode: string,
+  ): Promise<AuthResponse> {
+    const { provider, fcmToken, socialToken } = data;
+    const strategy = this.strategies.get(provider);
+
+    if (!strategy) {
+      throw new BadRequestException('Unsupported provider');
+    }
+
+    return strategy.login({ accessToken: socialToken, fcmToken }, languageCode);
+  }
+}
+
+/*
+ * ============================================================================
+ * PASSWORD RESET SERVICE
+ * ============================================================================
+ */
+
+export class PasswordResetService {
+  /*   --------------------------------------------------------------------------
+   *  PUBLIC METHODS - Password Forgot & Reset
+   *  --------------------------------------------------------------------------
+   */
+  async initiateForgotPassword(
+    data: ForgotPasswordDto,
+    languageCode: string,
+  ): Promise<EmailResponse> {
+    const { email } = data;
+
+    await this.validateUserExists(email, languageCode);
+
+    await OtpUtil.send(email, OtpAction.ForgotPassword);
+
+    return { email };
+  }
+
+  async resetPassword(data: ResetPasswordDto, languageCode: string): Promise<void> {
+    const { email, newPassword, otp } = data;
+
+    const user = await this.validateUserExists(email, languageCode);
+    await this.validatePasswordNotSame(newPassword, user.passwordHash, languageCode);
+    await this.verifyOtp(email, otp, languageCode);
+
+    const passwordHash = await PasswordUtil.hashPassword(newPassword);
+    await userService.updateUserPassword(email, passwordHash);
+  }
+
+  /*   --------------------------------------------------------------------------
+   *  PRIVATE METHODS - Validations
+   *  --------------------------------------------------------------------------
+   */
+  private async validateUserExists(email: string, languageCode: string): Promise<any> {
+    const user = await userService.getActiveUserByEmail(email);
+
+    if (!user) {
+      throw new NotFoundException(
+        MessageUtil.getLocalizedMessage(
+          FORGOT_PASSWORD_ERROR_MESSAGES.USER_NOT_FOUND,
+          languageCode,
+        ),
+      );
+    }
+
+    return user;
+  }
+
+  private async validatePasswordNotSame(
+    newPassword: string,
+    currentPasswordHash: string,
+    languageCode: string,
+  ): Promise<void> {
+    const isSameAsOld = await PasswordUtil.comparePassword(newPassword, currentPasswordHash);
+
+    if (isSameAsOld) {
+      throw new BadRequestException(
+        MessageUtil.getLocalizedMessage(
+          RESET_PASSWORD_ERROR_MESSAGES.NEW_PASSWORD_SAME_AS_OLD,
+          languageCode,
+        ),
+      );
+    }
+  }
+
+  private async verifyOtp(email: string, otp: number, languageCode: string): Promise<void> {
+    await OtpUtil.verify({
+      email,
+      action: OtpAction.ForgotPassword,
+      otp,
+      languageCode,
+    });
+  }
+}

@@ -1,41 +1,46 @@
+import { Repository } from 'typeorm';
 import { DatingPreference } from './model';
 import { AppDataSource } from '@/config/data-source';
 
-export const DatingPreferenceRepository = AppDataSource.getRepository(DatingPreference);
+class DatingPreferenceRepository {
+  private repository: Repository<DatingPreference>;
 
-export const findDatingPreferenceByUserId = async (
-  userId: string,
-): Promise<DatingPreference | null> => {
-  return DatingPreferenceRepository.findOne({
-    where: {
-      user: { id: userId },
-    },
-  });
-};
+  constructor() {
+    this.repository = AppDataSource.getRepository(DatingPreference);
+  }
 
-export const save = async (
-  datingPreferenceData: Partial<DatingPreference>,
-): Promise<DatingPreference> => {
-  const queryBuilder = DatingPreferenceRepository.createQueryBuilder();
+  async findByUserId(userId: string): Promise<DatingPreference | null> {
+    return this.repository.findOne({
+      where: {
+        user: { id: userId },
+      },
+    });
+  }
 
-  const columnMapping: Record<string, string> = {
-    minAge: 'min_age',
-    maxAge: 'max_age',
-    interestedIn: 'interested_in',
-    lookingFor: 'looking_for',
-  };
+  async save(datingPreferenceData: Partial<DatingPreference>): Promise<DatingPreference> {
+    const queryBuilder = this.repository.createQueryBuilder();
 
-  const columnsToUpdate = Object.keys(datingPreferenceData)
-    .filter((key) => key !== 'user')
-    .map((key) => columnMapping[key] || key);
+    const columnMapping: Record<string, string> = {
+      minAge: 'min_age',
+      maxAge: 'max_age',
+      interestedIn: 'interested_in',
+      lookingFor: 'looking_for',
+    };
 
-  const result = await queryBuilder
-    .insert()
-    .into(DatingPreference)
-    .values(datingPreferenceData)
-    .orUpdate(columnsToUpdate, ['user_id'])
-    .returning('*')
-    .execute();
+    const columnsToUpdate = Object.keys(datingPreferenceData)
+      .filter((key) => key !== 'user')
+      .map((key) => columnMapping[key] || key);
 
-  return result.raw[0] as DatingPreference;
-};
+    const result = await queryBuilder
+      .insert()
+      .into(DatingPreference)
+      .values(datingPreferenceData)
+      .orUpdate(columnsToUpdate, ['user_id'])
+      .returning('*')
+      .execute();
+
+    return result.raw[0] as DatingPreference;
+  }
+}
+
+export const datingPreferenceRepository = new DatingPreferenceRepository();

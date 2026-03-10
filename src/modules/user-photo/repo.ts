@@ -1,46 +1,73 @@
-import { EntityManager } from 'typeorm';
 import { UserPhoto } from './model';
+import { Repository, EntityManager } from 'typeorm';
 import { AppDataSource } from '@/config/data-source';
 
-export const UserPhotoRepository = AppDataSource.getRepository(UserPhoto);
+class UserPhotoRepository {
+  private repository: Repository<UserPhoto>;
 
-export const save = async (data: Partial<UserPhoto>[]): Promise<UserPhoto[]> => {
-  if (data.length === 0) return [];
-
-  const userId = data[0].user?.id;
-
-  if (userId) {
-    await UserPhotoRepository.delete({ user: { id: userId } });
+  constructor() {
+    this.repository = AppDataSource.getRepository(UserPhoto);
   }
 
-  const photos = UserPhotoRepository.create(data);
-  return UserPhotoRepository.save(photos);
-};
+  async save(data: Partial<UserPhoto>[]): Promise<UserPhoto[]> {
+    if (data.length === 0) return [];
 
-export const saveVerifiedPhoto = async (
-  data: Partial<UserPhoto>,
-  manager: EntityManager,
-): Promise<UserPhoto> => {
-  const repo = manager.getRepository(UserPhoto);
+    const userId = data[0].user?.id;
 
-  const photo = repo.create(data);
-  return repo.save(photo);
-};
+    if (userId) {
+      await this.repository.delete({ user: { id: userId } });
+    }
 
-export const findProfilePictureByUserId = async (userId: string): Promise<UserPhoto | null> => {
-  return UserPhotoRepository.findOne({
-    where: {
+    const photos = this.repository.create(data);
+    return this.repository.save(photos);
+  }
+
+  async saveVerifiedPhoto(data: Partial<UserPhoto>, manager: EntityManager): Promise<UserPhoto> {
+    const repo = manager.getRepository(UserPhoto);
+
+    const photo = repo.create(data);
+    return repo.save(photo);
+  }
+
+  async findProfilePictureByUserId(userId: string): Promise<UserPhoto | null> {
+    return this.repository.findOne({
+      where: {
+        user: { id: userId },
+        isPrimary: true,
+      },
+    });
+  }
+
+  async findVerifiedPictureByUserId(userId: string): Promise<UserPhoto | null> {
+    return this.repository.findOne({
+      where: {
+        user: { id: userId },
+        isVerified: true,
+      },
+    });
+  }
+
+  async findProfileAndVerifiedPicturesByUserId(
+    userId: string,
+  ): Promise<{ profilePicture: UserPhoto | null; verifiedPicture: UserPhoto | null }> {
+    const photos = await this.repository
+      .createQueryBuilder('photo')
+      .where('photo.user_id = :userId', { userId })
+      .andWhere('(photo.is_primary = true OR photo.is_verified = true)')
+      .getMany();
+
+    const profilePicture = photos.find((photo) => photo.isPrimary) || null;
+    const verifiedPicture = photos.find((photo) => photo.isVerified) || null;
+
+    return { profilePicture, verifiedPicture };
+  }
+
+  async delete(userId: string, s3Key: string): Promise<void> {
+    await this.repository.delete({
       user: { id: userId },
-      isPrimary: true,
-    },
-  });
-};
+      s3Key,
+    });
+  }
+}
 
-export const findVerifiedPictureByUserId = async (userId: string): Promise<UserPhoto | null> => {
-  return UserPhotoRepository.findOne({
-    where: {
-      user: { id: userId },
-      isVerified: true,
-    },
-  });
-};
+export const userPhotoRepository = new UserPhotoRepository();

@@ -1,19 +1,29 @@
-import * as PromptService from './service';
+import { promptService } from './service';
 import { Request, Response } from 'express';
-import * as HeaderUtil from '@/utils/header.util';
-import * as MessageUtil from '@/utils/message.util';
+import { HeaderUtil, MessageUtil } from '@/utils';
 import { PROMPT_SUCCESS_MESSAGES } from './message';
 
-export const getPrompts = async (req: Request, res: Response) => {
-  try {
-    const languageCode = HeaderUtil.getLanguageCode(req);
-    const result = await PromptService.getPrompts(languageCode);
+class PromptController {
+  async getPrompts(req: Request, res: Response) {
+    try {
+      const languageCode = HeaderUtil.getLanguageCode(req);
 
-    res.status(200).json({
-      message: MessageUtil.getLocalizedMessage(PROMPT_SUCCESS_MESSAGES.FETCH_LIST, languageCode),
-      result: result,
-    });
-  } catch (err: any) {
-    throw err;
+      const { page = '1' } = req.query;
+
+      const filters = {
+        page: Number(page),
+      };
+
+      const result = await promptService.getPrompts(languageCode, filters);
+
+      res.status(200).json({
+        message: MessageUtil.getLocalizedMessage(PROMPT_SUCCESS_MESSAGES.FETCH_LIST, languageCode),
+        result: result,
+      });
+    } catch (err: any) {
+      throw err;
+    }
   }
-};
+}
+
+export const promptController = new PromptController();

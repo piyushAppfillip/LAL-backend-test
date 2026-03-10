@@ -1,41 +1,56 @@
 import { DeepPartial } from 'typeorm';
 import { SavePromptDTO } from './dto';
-import { saveUserPromptList } from './repo';
+import { MessageUtil } from '@/utils';
+import { userPromptRepository } from './repo';
 import { BadRequestException } from '@/exceptions';
-import * as MessageUtil from '@/utils/message.util';
 import { USER_PROMPTS_ERROR_MESSAGES } from './message';
-import * as GoogleTranslateUtil from '@/utils/google-translate.util';
 
-export const saveUserPrompts = async (
-  userId: string,
-  data: SavePromptDTO,
-  languageCode: string,
-) => {
-  const promptIds = data.prompts.map((p) => p.promptId);
+class UserPromptService {
+  async saveUserPrompts(userId: string, data: SavePromptDTO, languageCode: string) {
+    const mappedPrompts = this.mapAndValidatePrompts(userId, data, languageCode);
+    const savedPrompts = await userPromptRepository.saveUserPromptList(mappedPrompts);
 
-  const uniquePromptIds = new Set(promptIds);
-
-  if (promptIds.length !== uniquePromptIds.size) {
-    throw new BadRequestException(
-      MessageUtil.getLocalizedMessage(
-        USER_PROMPTS_ERROR_MESSAGES.DUPLICATE_PROMPT_IDS,
-        languageCode,
-      ),
-    );
+    return this.formatPromptResponse(savedPrompts);
   }
 
-  const mappedPrompts = data.prompts.map((prompt) => ({
-    user: { id: userId } as DeepPartial<any>,
-    prompt: { id: prompt.promptId } as DeepPartial<any>,
-    answer: prompt.answer,
-  }));
+  private mapAndValidatePrompts(
+    userId: string,
+    data: SavePromptDTO,
+    languageCode: string,
+  ): Partial<any>[] {
+    const mappedPrompts: any[] = [];
+    const seenPromptIds = new Set<string>();
 
-  const savedPrompts: any = await saveUserPromptList(mappedPrompts);
+    data.prompts.forEach((prompt) => {
+      if (seenPromptIds.has(prompt.promptId)) {
+        throw new BadRequestException(
+          MessageUtil.getLocalizedMessage(
+            USER_PROMPTS_ERROR_MESSAGES.DUPLICATE_PROMPT_IDS,
+            languageCode,
+          ),
+        );
+      }
 
-  return savedPrompts.map((prompt: any) => ({
-    id: prompt.id,
-    answer: prompt.answer,
-    promptId: prompt.prompt_id,
-    userId: prompt.user_id,
-  }));
-};
+      seenPromptIds.add(prompt.promptId);
+
+      mappedPrompts.push({
+        user: { id: userId } as DeepPartial<any>,
+        prompt: { id: prompt.promptId } as DeepPartial<any>,
+        answer: prompt.answer,
+      });
+    });
+
+    return mappedPrompts;
+  }
+
+  private formatPromptResponse(prompts: any[]) {
+    return prompts.map((prompt) => ({
+      id: prompt.id,
+      answer: prompt.answer,
+      promptId: prompt.prompt_id,
+      userId: prompt.user_id,
+    }));
+  }
+}
+
+export const userPromptService = new UserPromptService();

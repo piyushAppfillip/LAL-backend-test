@@ -28,20 +28,20 @@ export class UserProfile {
   @Column({ name: 'occupation', type: 'varchar', length: 32 })
   occupation!: string;
 
-  @Column({ name: 'gender', type: 'varchar', length: 32 })
+  @Column({ name: 'gender', type: 'enum', enum: GenderEnum })
   gender!: GenderEnum;
 
-  @Column({ name: 'body_type', type: 'varchar', length: 32, nullable: true })
+  @Column({ name: 'body_type', type: 'enum', enum: BodyTypeEnum, nullable: true })
   bodyType!: BodyTypeEnum;
 
   @Column({
     name: 'relationship_status',
-    type: 'varchar',
-    length: 32,
+    type: 'enum',
+    enum: RelationshipStatusEnum,
     nullable: true,
   })
   relationshipStatus!: RelationshipStatusEnum;
 
-  @Column({ name: 'children_preference', type: 'varchar', length: 32, nullable: true })
+  @Column({ name: 'children_preference', type: 'enum', enum: ChildrenEnum, nullable: true })
   childrenPreference!: ChildrenEnum;
 }

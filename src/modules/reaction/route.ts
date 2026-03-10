@@ -1,11 +1,11 @@
 import { Router } from 'express';
 import { SaveLikeDto } from './dto';
-import { validateDTO } from '@/middleware';
-import { saveDislike, saveLike } from './controller';
+import { reactionController } from './controller';
+import { validateDTO } from '@/middlewares/global.middleware';
 
 const router = Router();
 
-router.post('/like', validateDTO(SaveLikeDto), saveLike);
-router.post('/dislike', validateDTO(SaveLikeDto), saveDislike);
+router.post('/like', validateDTO(SaveLikeDto), reactionController.like);
+router.post('/dislike', validateDTO(SaveLikeDto), reactionController.dislike);
 
 export default router;

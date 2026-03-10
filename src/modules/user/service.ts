@@ -1,574 +1,597 @@
 import { User } from './model';
-import { OnboardingDTO } from './dto';
-import { S3Util } from '@/utils/s3.util';
+import { Category } from './enums';
+import { EditUserDetailsDto, OnboardingDTO } from './dto';
+import * as UserMapper from './mapper';
+import { userRepository } from './repo';
+import { NotificationType } from '@/constants';
 import { USER_ERROR_MESSAGES } from './message';
 import { BadRequestException } from '@/exceptions';
-import * as MessageUtil from '@/utils/message.util';
-import { DeepPartial, EntityManager } from 'typeorm';
 import { AppDataSource } from '@/config/data-source';
-import * as RekognitionUtil from '@/utils/rekognition.util';
-import * as InterestService from '@/modules/interest/service';
-import * as UserPhotoService from '@/modules/user-photo/service';
-import * as UserProfileService from '@/modules/user-profile/service';
-import {
-  save,
-  findUserByEmail,
-  findActiveUserByEmail,
-  updateLocationById,
-  updatePasswordByEmail,
-  findActiveUserByEmailAndRole,
-  findUsers,
-  findUserAndProfilePictureById,
-  findActiveUserById,
-  findActiveUsersById,
-  findUserAndVerifiedPictureById,
-  updateIsVerifiedById,
-  updateIsOnboardedById,
-} from './repo';
+import { DeepPartial, EntityManager, Not } from 'typeorm';
+import { interestService } from '@/modules/interest/service';
+import { userPhotoService } from '@/modules/user-photo/service';
+import { userProfileService } from '@/modules/user-profile/service';
+import { S3Util, RekognitionUtil, CacheUtil, MessageUtil } from '@/utils';
+import { NotificationProducer } from '@/queues/notification/notification.producer';
 
-export const getUsers = async (page: number, isVerified: boolean, isSuspended: boolean) => {
-  const result = await findUsers(page, isVerified, isSuspended);
+interface UserHistoryFilters {
+  page?: number;
+  name?: string;
+  category?: Category;
+}
 
-  const total = result.length > 0 ? Number(result[0].total_count) : 0;
+interface UserFilters {
+  page?: number;
+  interestedIn?: string;
+  minAge?: number;
+  maxAge?: number;
+  minHeightCm?: number;
+  maxHeightCm?: number;
+  minHeightFt?: number;
+  maxHeightFt?: number;
+}
 
-  const data = result.map((r) => ({
-    userId: r.userId,
-    email: r.email,
-    gender: r.gender,
-    occupation: r.occupation,
-    age: Number(r.age),
-  }));
+interface UploadedFiles {
+  profilePicture?: Express.MulterS3.File[];
+  images?: Express.MulterS3.File[];
+}
 
-  return { data, total };
-};
-
-export const getUserDetailsById = async (userId: string, languageCode: string) => {
-  const result = await findActiveUserById(userId, languageCode);
-
-  if (!result)
-    throw new BadRequestException(
-      MessageUtil.getLocalizedMessage(USER_ERROR_MESSAGES.USER_NOT_FOUND, languageCode),
-    );
-
-  if (result.isSuspended)
-    throw new BadRequestException(
-      MessageUtil.getLocalizedMessage(USER_ERROR_MESSAGES.ACCOUNT_SUSPENDED, languageCode),
-    );
-
-  return {
-    id: result.userId,
-    email: result.email,
-    fullName: result.fullName,
-    passwordHash: result.passwordHash,
-    country: result.country,
-    state: result.state,
-    city: result.city,
-    authType: result.authType,
-    isVerified: result.isVerified,
-    isOnboarded: result.isOnboarded,
-    isSuspended: result.isSuspended,
-
-    profile:
-      result.bio === null
-        ? null
-        : {
-            bio: result.bio,
-            dateOfBirth: result.dateOfBirth,
-            occupation: result.occupation,
-            gender: result.gender,
-          },
-
-    personalDetail:
-      result.height === null
-        ? null
-        : {
-            height: result.height,
-            unit: result.unit,
-            bodyType: result.bodyType,
-            relationshipStatus: result.relationshipStatus,
-            childrenPreference: result.childrenPreference,
-          },
-
-    interests: result.interests.length === 0 ? null : result.interests,
-
-    lifestylePreference:
-      result.smoking === null
-        ? null
-        : {
-            smoking: result.smoking,
-            politicalViews: result.politicalViews,
-            diet: result.diet,
-            workoutRoutine: result.workoutRoutine,
-          },
-
-    datingPreference:
-      result.minAge === null
-        ? null
-        : {
-            minAge: result.minAge,
-            maxAge: result.maxAge,
-            interestedIn: result.interestedIn,
-            lookingFor: result.lookingFor,
-          },
-
-    prompts: result.prompts.length === 0 ? null : result.prompts,
-
-    photos: result.photos.length === 0 ? null : result.photos,
-  };
-};
-
-export const getUsersWithSimilarFaces = async (
-  userId: string,
-  languageCode: string,
-  filters: {
+class UserService {
+  /*   --------------------------------------------------------------------------
+   *  PUBLIC METHODS - User Queries
+   *  --------------------------------------------------------------------------
+   */
+  async getUsers(filters: {
     page?: number;
-    interestedIn?: string;
-    minAge?: number;
-    maxAge?: number;
-    minHeightCm?: number;
-    maxHeightCm?: number;
-    minHeightFt?: number;
-    maxHeightFt?: number;
-  },
-) => {
-  const user = await getUserAndVerifiedPictureById(userId);
+    search?: string;
+    isVerified?: boolean;
+    isSuspended?: boolean;
+    name?: string;
+  }) {
+    const result = await userRepository.findUsers(filters);
 
-  if (!user || !user.hasVerifiedPicture)
-    throw new BadRequestException(
-      MessageUtil.getLocalizedMessage(USER_ERROR_MESSAGES.USER_NOT_FOUND, languageCode),
-    );
+    const total = result.length > 0 ? Number(result[0].total_count) : 0;
+    const page = filters.page || 1;
+    const totalPages = Math.ceil(total / 10);
 
-  const similarUsers = await RekognitionUtil.searchUsersWithSimilarFaces(
-    userId,
-    user.verifiedPicture?.s3Key,
-  );
-
-  const similarUserIds = similarUsers.map((u) => u.userId!);
-
-  const otherUsers = await RekognitionUtil.getAllOtherRemainingUsersInCollection(
-    userId,
-    similarUserIds,
-  );
-
-  const allUserIds = [...similarUserIds, ...otherUsers.map((u) => u.userId!)];
-
-  const rawUsers = await findActiveUsersById(userId, allUserIds, filters, languageCode);
-
-  const total = rawUsers.length ? Number(rawUsers[0].totalCount) : 0;
-  const page = filters.page || 1;
-  const totalPages = Math.ceil(total / 10);
-
-  const data = rawUsers.map((user: any) => {
-    const similarUser = similarUsers.find((u) => u.userId === user.userId);
+    const data = result.map((r) => ({
+      userId: r.userId,
+      name: r.fullName,
+      email: r.email,
+      gender: r.gender,
+      occupation: r.occupation,
+      age: Number(r.age),
+    }));
 
     return {
-      id: user.userId,
-      email: user.email,
-      fullName: user.fullName,
-      country: user.country,
-      state: user.state,
-      city: user.city,
-      authType: user.authType,
-      isVerified: user.isVerified,
-      isOnboarded: user.isOnboarded,
-      isSuspended: user.isSuspended,
-      matchScore: similarUser?.similarity || 0,
-
-      profile:
-        user.bio === null
-          ? null
-          : {
-              bio: user.bio,
-              dateOfBirth: user.dateOfBirth,
-              occupation: user.occupation,
-              gender: user.gender,
-            },
-
-      personalDetail:
-        user.height === null
-          ? null
-          : {
-              height: user.height,
-              unit: user.unit,
-              bodyType: user.bodyType,
-              relationshipStatus: user.relationshipStatus,
-              childrenPreference: user.childrenPreference,
-            },
-
-      interests: user.interests?.length ? user.interests : null,
-      languages: user.languages?.length ? user.languages : null,
-
-      lifestylePreference:
-        user.smoking === null
-          ? null
-          : {
-              smoking: user.smoking,
-              politicalViews: user.politicalViews,
-              diet: user.diet,
-              workoutRoutine: user.workoutRoutine,
-            },
-
-      datingPreference:
-        user.minAge === null
-          ? null
-          : {
-              minAge: user.minAge,
-              maxAge: user.maxAge,
-              interestedIn: user.interestedIn,
-              lookingFor: user.lookingFor,
-            },
-
-      prompts: user.prompts?.length ? user.prompts : null,
-
-      photos: user.photos?.length ? user.photos : null,
+      data,
+      pagination: {
+        page,
+        pageSize: 10,
+        total,
+        totalPages,
+        hasNextPage: page < totalPages,
+        hasPrevPage: page > 1,
+      },
     };
-  });
+  }
 
-  return {
-    data,
-    pagination: {
+  async getDashboardStats(filter: 'monthly' | 'annually') {
+    return userRepository.findDashboardStats(filter);
+  }
+
+  async getUserDetailsById(userId: string, languageCode: string, currentUser?: any) {
+    const result = await userRepository.findActiveUserById(userId, languageCode);
+
+    this.validateUserExists(result, languageCode);
+    this.validateUserNotSuspended(result, languageCode);
+
+    if (result.isProfileViewNotificationEnabled && currentUser) {
+      NotificationProducer.produce({
+        senderId: currentUser.id,
+        recipientId: userId,
+        type: NotificationType.PROFILE_VIEW,
+        channel: 'list',
+        data: {
+          title: `${currentUser.name}`,
+          body: `${currentUser.name} viewed your profile`,
+        },
+      });
+    }
+
+    return UserMapper.transformUserResponse(result);
+  }
+
+  async getUserByEmail(email: string): Promise<User | null> {
+    return userRepository.findByEmail(email);
+  }
+
+  async getActiveUserByEmail(email: string): Promise<User | null> {
+    return userRepository.findActiveUserByEmail(email);
+  }
+
+  async getActiveUserByEmailAndRole(email: string, role: string) {
+    const result = await userRepository.findActiveUserByEmailAndRole(email, role);
+
+    if (!result) return null;
+
+    return UserMapper.transformUserResponse(result, true);
+  }
+
+  async getUserAndProfilePictureById(userId: string) {
+    const result = await userRepository.findUserAndProfilePictureById(userId);
+
+    if (!result) return null;
+
+    return this.formatUserWithPicture(result, 'profile');
+  }
+
+  async getUserAndVerifiedPictureById(userId: string) {
+    const result = await userRepository.findUserAndVerifiedPictureById(userId);
+
+    if (!result) return null;
+
+    return this.formatUserWithPicture(result, 'verified');
+  }
+
+  /*   --------------------------------------------------------------------------
+   *  PUBLIC METHODS - Similar Users
+   *  --------------------------------------------------------------------------
+   */
+  async getUsersWithSimilarFaces(userId: string, languageCode: string, filters: UserFilters) {
+    const user = await this.getUserAndVerifiedPictureById(userId);
+
+    this.validateUserHasVerifiedPicture(user, languageCode);
+
+    const similarUserIds = await RekognitionUtil.searchUsersWithSimilarFaces(
+      userId,
+      user!.verifiedPicture!.s3Key,
+    );
+
+    const similarUsers = await userRepository.findActiveUsersById(
+      userId,
+      similarUserIds.map((u: any) => u.userId!),
+      filters,
+      languageCode,
+    );
+
+    return this.formatSimilarUsersResponse(similarUsers, similarUserIds, filters);
+  }
+
+  async getHistory(userId: string, filters: UserHistoryFilters) {
+    const userHistory = await userRepository.findUserHistory(userId, filters);
+
+    return this.formatUserHistoryResponse(userHistory, filters);
+  }
+
+  /*   --------------------------------------------------------------------------
+   *  PUBLIC METHODS - User Operations
+   *  --------------------------------------------------------------------------
+   */
+  async saveUser(userData: Partial<User>): Promise<User> {
+    return userRepository.save(userData);
+  }
+
+  async updateUserPassword(email: string, hashedPassword: string) {
+    return userRepository.updatePasswordByEmail(email, hashedPassword);
+  }
+
+  /*   --------------------------------------------------------------------------
+   *  PUBLIC METHODS - Onboarding & Verification
+   *  --------------------------------------------------------------------------
+   */
+  async completeOnboarding(userId: string, data: OnboardingDTO) {
+    return this.executeTransaction(async (manager) => {
+      const { location, profile, interests } = data;
+
+      const updatedUser = await this.updateUserLocation(userId, location, manager);
+
+      const savedProfile: any = await userProfileService.saveUserProfile(
+        { userId, ...profile },
+        manager,
+      );
+
+      await interestService.saveInterests({ userId, interests }, manager);
+
+      return {
+        user: { ...updatedUser, passwordHash: undefined },
+        profile: this.formatProfileResponse(savedProfile),
+      };
+    });
+  }
+
+  async uploadProfilePictures(
+    userId: string,
+    files: UploadedFiles | undefined,
+    languageCode: string,
+  ) {
+    this.validateUploadedFiles(files, languageCode);
+
+    const { profilePicture, images } = files!;
+
+    await this.validateProfilePictureHasFace(profilePicture![0].key, languageCode);
+
+    const photos = this.preparePhotoData(userId, profilePicture!, images!);
+
+    return userPhotoService.savePhotos(photos);
+  }
+
+  async verifyUser(userId: string, file: Express.Multer.File | undefined, languageCode: string) {
+    this.validateVerificationFile(file, languageCode);
+
+    const verificationImageBuffer = file!.buffer;
+
+    const { profilePicture, verifiedPicture } =
+      await userPhotoService.getProfileAndVerifiedPicturesByUserId(userId);
+
+    this.validateVerificationEligibility(profilePicture, verifiedPicture, languageCode);
+
+    await this.validateVerificationImageHasFace(verificationImageBuffer, languageCode);
+
+    const response: any = await RekognitionUtil.compareFace(
+      {
+        userId,
+        sourceImageKey: profilePicture!.s3Key,
+        verificationImageBuffer,
+      },
+      languageCode,
+    );
+
+    return this.executeTransaction(async (manager) => {
+      const s3Key = await S3Util.uploadFile(
+        `users/${userId}/verification`,
+        verificationImageBuffer,
+        file!.mimetype,
+      );
+
+      await userPhotoService.saveVerifiedPicture(
+        {
+          user: { id: userId } as DeepPartial<any>,
+          s3Key,
+          isVerified: true,
+        },
+        manager,
+      );
+
+      await this.markUserAsVerifiedById(userId, manager);
+
+      await CacheUtil.invalidateAll();
+
+      return {
+        similarity: response.FaceMatches[0].Similarity,
+      };
+    });
+  }
+
+  async editUserDetails(user: any, data: EditUserDetailsDto) {
+    const userDetails = await userRepository.findByEmail(user.email);
+
+    if (userDetails?.id !== user.userId) throw new BadRequestException('Email is already taken');
+
+    if (userDetails?.email !== user.email) {
+      console.log('Send Email');
+    }
+
+    return userRepository.updateUserDetailsById(user.userId, {
+      fullName: data.fullName,
+      city: data.location.city,
+      state: data.location.state,
+      country: data.location.country,
+    });
+  }
+
+  async deletePicture(userId: string, s3Key: string) {
+    await Promise.all([S3Util.deleteFile(s3Key), userPhotoService.deletePicture(userId, s3Key)]);
+  }
+
+  async getFcmTokenByUserId(userId: string) {
+    return userRepository.findFcmTokenByUserId(userId);
+  }
+
+  async updateFcmTokenByEmail(email: string, fcmToken: string) {
+    return userRepository.updateFcmTokenByEmail(email, fcmToken);
+  }
+
+  async deleteUserProfileById(userId: string) {
+    return userRepository.deleteUserById(userId);
+  }
+
+  async getUsersWithFcmToken(batchSize: number, offset: number) {
+    return userRepository.findUsersWithFcmToken(batchSize, offset);
+  }
+
+  /*   --------------------------------------------------------------------------
+   *  PRIVATE METHODS - Validations
+   *  --------------------------------------------------------------------------
+   */
+
+  private validateUserExists(user: any, languageCode: string): void {
+    if (!user) {
+      throw new BadRequestException(
+        MessageUtil.getLocalizedMessage(USER_ERROR_MESSAGES.USER_NOT_FOUND, languageCode),
+      );
+    }
+  }
+
+  private validateUserNotSuspended(user: any, languageCode: string): void {
+    if (user?.isSuspended) {
+      throw new BadRequestException(
+        MessageUtil.getLocalizedMessage(USER_ERROR_MESSAGES.ACCOUNT_SUSPENDED, languageCode),
+      );
+    }
+  }
+
+  private validateUserHasVerifiedPicture(user: any, languageCode: string): void {
+    if (!user || !user.hasVerifiedPicture) {
+      throw new BadRequestException(
+        MessageUtil.getLocalizedMessage(USER_ERROR_MESSAGES.USER_NOT_FOUND, languageCode),
+      );
+    }
+  }
+
+  private validateUploadedFiles(files: UploadedFiles | undefined, languageCode: string): void {
+    if (!files) {
+      throw new BadRequestException(
+        MessageUtil.getLocalizedMessage(USER_ERROR_MESSAGES.NO_FILES_UPLOADED, languageCode),
+      );
+    }
+
+    const { profilePicture, images } = files;
+
+    if (!profilePicture || profilePicture.length === 0) {
+      throw new BadRequestException(
+        MessageUtil.getLocalizedMessage(USER_ERROR_MESSAGES.PROFILE_PICTURE_REQUIRED, languageCode),
+      );
+    }
+
+    if (!images || images.length === 0) {
+      throw new BadRequestException(
+        MessageUtil.getLocalizedMessage(
+          USER_ERROR_MESSAGES.AT_LEAST_ONE_IMAGE_REQUIRED,
+          languageCode,
+        ),
+      );
+    }
+  }
+
+  private validateVerificationFile(
+    file: Express.Multer.File | undefined,
+    languageCode: string,
+  ): void {
+    if (!file) {
+      throw new BadRequestException(
+        MessageUtil.getLocalizedMessage(
+          USER_ERROR_MESSAGES.NO_VERIFICATION_IMAGE_UPLOADED,
+          languageCode,
+        ),
+      );
+    }
+  }
+
+  private validateVerificationEligibility(
+    profilePicture: any,
+    verifiedPicture: any,
+    languageCode: string,
+  ): void {
+    if (verifiedPicture) {
+      throw new BadRequestException('You are already verified');
+    }
+
+    if (!profilePicture) {
+      throw new BadRequestException(
+        MessageUtil.getLocalizedMessage(USER_ERROR_MESSAGES.PROFILE_PICTURE_REQUIRED, languageCode),
+      );
+    }
+  }
+
+  private async validateProfilePictureHasFace(s3Key: string, languageCode: string): Promise<void> {
+    const detectResponse = await RekognitionUtil.detectFace(s3Key);
+
+    if (!detectResponse.FaceDetails || detectResponse.FaceDetails.length === 0) {
+      throw new BadRequestException(
+        MessageUtil.getLocalizedMessage(
+          USER_ERROR_MESSAGES.NO_FACE_DETECTED_IN_PROFILE_IMAGE,
+          languageCode,
+        ),
+      );
+    }
+  }
+
+  private async validateVerificationImageHasFace(
+    imageBuffer: Buffer,
+    languageCode: string,
+  ): Promise<void> {
+    const detectResponse = await RekognitionUtil.detectFace(imageBuffer);
+
+    if (!detectResponse.FaceDetails || detectResponse.FaceDetails.length === 0) {
+      throw new BadRequestException(
+        MessageUtil.getLocalizedMessage(USER_ERROR_MESSAGES.NO_FACE_DETECTED, languageCode),
+      );
+    }
+  }
+
+  /*   --------------------------------------------------------------------------
+   *  PRIVATE METHODS - Data Formatting
+   *  --------------------------------------------------------------------------
+   */
+
+  private formatUserWithPicture(result: any, type: 'profile' | 'verified') {
+    const hasPicture = type === 'profile' ? 'hasProfilePicture' : 'hasVerifiedPicture';
+    const pictureKey = type === 'profile' ? 'profilePicture' : 'verifiedPicture';
+    const pictureField = type === 'profile' ? 'is_primary' : 'is_verified';
+
+    return {
+      id: result.user_id,
+      [hasPicture]: !!result.photo_id,
+      [pictureKey]: result.photo_id
+        ? {
+            id: result.photo_id,
+            userId: result.user_id,
+            s3Key: result.s3_key,
+            [type === 'profile' ? 'isPrimary' : 'isVerified']: result[pictureField],
+          }
+        : null,
+    };
+  }
+
+  private formatProfileResponse(profile: any) {
+    return {
+      id: profile.id,
+      userId: profile.user_id,
+      bio: profile.bio,
+      height: profile.height,
+      unit: profile.unit,
+      dateOfBirth: profile.date_of_birth,
+      occupation: profile.occupation,
+      gender: profile.gender,
+      bodyType: profile.body_type,
+      relationshipStatus: profile.relationship_status,
+      childrenPreference: profile.children_preference,
+    };
+  }
+
+  private formatSimilarUsersResponse(
+    similarUsers: any[],
+    similarUserIds: any[],
+    filters: UserFilters,
+  ) {
+    const data = similarUsers.map((user: any) => {
+      const similarUser = similarUserIds.find((u: any) => u.userId === user.userId);
+
+      return {
+        matchScore: similarUser?.similarity || 0,
+        ...UserMapper.transformUserResponse(user),
+        languages: user.languages?.length ? user.languages : null,
+      };
+    });
+
+    const total = similarUsers.length ? Number(similarUsers[0].totalCount) : 0;
+    const page = filters.page || 1;
+    const totalPages = Math.ceil(total / 10);
+
+    return {
+      data,
+      pagination: {
+        page,
+        pageSize: 10,
+        total,
+        totalPages,
+        hasNextPage: page < totalPages,
+        hasPrevPage: page > 1,
+      },
+    };
+  }
+
+  private formatUserHistoryResponse(data: any[], filters: UserHistoryFilters) {
+    /* ***** Format history items ***** */
+    const hasValidData = data.length && data[0]?.id !== null;
+    const history = hasValidData
+      ? data.map((item) => ({
+          category: item.category,
+          id: item.id,
+          createdAt: item.createdAt,
+          isMatch: item.isMatch,
+          matchScore: item.matchScore,
+          user: {
+            id: item.userId,
+            fullName: item.fullName,
+            age: item.age ? parseInt(item.age) : null,
+            occupation: item.occupation,
+            bio: item.bio,
+            profilePic: item.profilePic,
+            interests: item.interests,
+          },
+        }))
+      : [];
+
+    /* ***** Extract counts from first item ***** */
+    const firstItem = data[0];
+    const counts = {
+      likedCount: firstItem?.likedCount || 0,
+      likeMeCount: firstItem?.likeMeCount || 0,
+      matchesCount: firstItem?.matchesCount || 0,
+    };
+
+    /* ***** Build pagination ***** */
+    const PAGE_SIZE = 10;
+    const total = data.length ? Number(firstItem.totalCount) : 0;
+    const page = filters.page || 1;
+    const totalPages = Math.ceil(total / PAGE_SIZE);
+
+    const pagination = {
       page,
-      pageSize: 10,
+      pageSize: PAGE_SIZE,
       total,
       totalPages,
       hasNextPage: page < totalPages,
       hasPrevPage: page > 1,
-    },
-  };
-};
-
-export const completeOnboarding = async (userId: string, data: OnboardingDTO) => {
-  const queryRunner = AppDataSource.createQueryRunner();
-  await queryRunner.connect();
-  await queryRunner.startTransaction();
-
-  const { location, profile, interests } = data;
-
-  try {
-    const updatedUser = await updateUserLocation(userId, location, queryRunner.manager);
-
-    const savedProfile: any = await UserProfileService.saveUserProfile(
-      { userId, ...profile },
-      queryRunner.manager,
-    );
-
-    await InterestService.saveInterests({ userId, interests }, queryRunner.manager);
-
-    await queryRunner.commitTransaction();
+    };
 
     return {
-      user: {
-        ...updatedUser,
-        passwordHash: undefined,
-      },
-      profile: {
-        id: savedProfile.id,
-        userId: savedProfile.user_id,
-
-        bio: savedProfile.bio,
-
-        height: savedProfile.height,
-        unit: savedProfile.unit,
-        dateOfBirth: savedProfile.date_of_birth,
-        occupation: savedProfile.occupation,
-        gender: savedProfile.gender,
-        bodyType: savedProfile.body_type,
-        relationshipStatus: savedProfile.relationship_status,
-        childrenPreference: savedProfile.children_preference,
-      },
+      data: { history, counts },
+      pagination,
     };
-  } catch (error) {
-    await queryRunner.rollbackTransaction();
-
-    throw error;
-  } finally {
-    await queryRunner.release();
-  }
-};
-
-export const uploadProfilePictures = async (
-  userId: string,
-  files:
-    | {
-        profilePicture?: Express.MulterS3.File[];
-        images?: Express.MulterS3.File[];
-      }
-    | undefined,
-  languageCode: string,
-) => {
-  if (!files)
-    throw new BadRequestException(
-      MessageUtil.getLocalizedMessage(USER_ERROR_MESSAGES.NO_FILES_UPLOADED, languageCode),
-    );
-
-  const { profilePicture, images } = files || {};
-
-  if (!profilePicture || profilePicture.length === 0) {
-    throw new BadRequestException(
-      MessageUtil.getLocalizedMessage(USER_ERROR_MESSAGES.PROFILE_PICTURE_REQUIRED, languageCode),
-    );
   }
 
-  if (!images || images.length === 0)
-    throw new BadRequestException(
-      MessageUtil.getLocalizedMessage(
-        USER_ERROR_MESSAGES.AT_LEAST_ONE_IMAGE_REQUIRED,
-        languageCode,
-      ),
-    );
-
-  const detectResponse = await RekognitionUtil.detectFace(profilePicture?.[0].key);
-
-  if (!detectResponse.FaceDetails || detectResponse.FaceDetails.length === 0) {
-    throw new BadRequestException(
-      MessageUtil.getLocalizedMessage(
-        USER_ERROR_MESSAGES.NO_FACE_DETECTED_IN_PROFILE_IMAGE,
-        languageCode,
-      ),
-    );
-  }
-
-  const photos: {
-    user: User;
-    s3Key: string;
-    isPrimary?: boolean;
-  }[] = [];
-
-  photos.push({
-    user: { id: userId } as DeepPartial<any>,
-    s3Key: profilePicture?.[0].key,
-    isPrimary: true,
-  });
-
-  images.forEach((image) => {
-    photos.push({
-      user: { id: userId } as DeepPartial<any>,
-      s3Key: image.key,
-    });
-  });
-
-  return UserPhotoService.savePhotos(photos);
-};
-
-export const verifyUser = async (
-  userId: string,
-  file: Express.Multer.File | undefined,
-  languageCode: string,
-) => {
-  if (!file) {
-    throw new BadRequestException(
-      MessageUtil.getLocalizedMessage(
-        USER_ERROR_MESSAGES.NO_VERIFICATION_IMAGE_UPLOADED,
-        languageCode,
-      ),
-    );
-  }
-
-  const verificationImageBuffer = file.buffer;
-
-  const verifiedPicture = await UserPhotoService.getVerifiedPictureByUserId(userId);
-
-  if (verifiedPicture) {
-    throw new BadRequestException('You are already verified');
-  }
-
-  const profilePicture = await UserPhotoService.getProfilePictureByUserId(userId);
-
-  if (!profilePicture) {
-    throw new Error(
-      MessageUtil.getLocalizedMessage(USER_ERROR_MESSAGES.PROFILE_PICTURE_REQUIRED, languageCode),
-    );
-  }
-
-  /* ---------- Rekognition  ---------- */
-
-  const detectResponse = await RekognitionUtil.detectFace(verificationImageBuffer);
-
-  if (!detectResponse.FaceDetails || detectResponse.FaceDetails.length === 0) {
-    throw new BadRequestException(
-      MessageUtil.getLocalizedMessage(USER_ERROR_MESSAGES.NO_FACE_DETECTED, languageCode),
-    );
-  }
-
-  const response: any = await RekognitionUtil.compareFace(
-    {
-      userId,
-      sourceImageKey: profilePicture.s3Key,
-      verificationImageBuffer,
-    },
-    languageCode,
-  );
-
-  /* ---------- S3 UPLOAD ---------- */
-
-  const queryRunner = AppDataSource.createQueryRunner();
-  await queryRunner.connect();
-  await queryRunner.startTransaction();
-
-  try {
-    const s3Key = await S3Util.uploadFile(
-      `users/${userId}/verification`,
-      verificationImageBuffer,
-      file.mimetype,
-    );
-
-    await UserPhotoService.saveVerifiedPicture(
+  private preparePhotoData(
+    userId: string,
+    profilePicture: Express.MulterS3.File[],
+    images: Express.MulterS3.File[],
+  ) {
+    return [
       {
         user: { id: userId } as DeepPartial<any>,
-        s3Key,
-        isVerified: true,
+        s3Key: profilePicture[0].key,
+        isPrimary: true,
       },
-      queryRunner.manager,
-    );
-
-    await markUserAsVerifiedById(userId, queryRunner.manager);
-    await markUserAsOnboardedById(userId, queryRunner.manager);
-
-    await queryRunner.commitTransaction();
-
-    return {
-      similarity: response.FaceMatches[0].Similarity,
-    };
-  } catch (error: any) {
-    await queryRunner.rollbackTransaction();
-
-    throw error;
-  } finally {
-    await queryRunner.release();
+      ...images.map((image) => ({
+        user: { id: userId } as DeepPartial<any>,
+        s3Key: image.key,
+      })),
+    ];
   }
-};
 
-export const getUserAndProfilePictureById = async (userId: string) => {
-  const result = await findUserAndProfilePictureById(userId);
+  /*   --------------------------------------------------------------------------
+   *  PRIVATE METHODS - Database Operations
+   *  --------------------------------------------------------------------------
+   */
 
-  if (!result) return null;
+  private async updateUserLocation(userId: string, user: Partial<User>, manager: EntityManager) {
+    const { country, city, state } = user;
+    return userRepository.updateLocationById(userId, { country, city, state }, manager);
+  }
 
-  return {
-    id: result.user_id,
-    hasProfilePicture: !!result.photo_id,
-    profilePicture: result.photo_id
-      ? {
-          id: result.photo_id,
-          userId: result.user_id,
-          s3Key: result.s3_key,
-          isPrimary: result.is_primary,
-        }
-      : null,
-  };
-};
+  private async markUserAsVerifiedById(userId: string, manager: EntityManager) {
+    return userRepository.updateIsVerifiedById(userId, manager);
+  }
 
-export const getUserAndVerifiedPictureById = async (userId: string) => {
-  const result = await findUserAndVerifiedPictureById(userId);
+  private async markUserAsOnboardedById(userId: string, manager: EntityManager) {
+    return userRepository.updateIsOnboardedById(userId, manager);
+  }
 
-  if (!result) return null;
+  /*   --------------------------------------------------------------------------
+   *  PRIVATE METHODS - Transactional Helper
+   *  --------------------------------------------------------------------------
+   */
 
-  return {
-    id: result.user_id,
-    hasVerifiedPicture: !!result.photo_id,
-    verifiedPicture: result.photo_id
-      ? {
-          id: result.photo_id,
-          userId: result.user_id,
-          s3Key: result.s3_key,
-          isVerified: result.is_verified,
-        }
-      : null,
-  };
-};
+  private async executeTransaction<T>(
+    callback: (manager: EntityManager) => Promise<T>,
+  ): Promise<T> {
+    const queryRunner = AppDataSource.createQueryRunner();
+    await queryRunner.connect();
+    await queryRunner.startTransaction();
 
-export const getUserByEmail = async (email: string): Promise<User | null> => {
-  return findUserByEmail(email);
-};
+    try {
+      const result = await callback(queryRunner.manager);
+      await queryRunner.commitTransaction();
+      return result;
+    } catch (error) {
+      await queryRunner.rollbackTransaction();
+      throw error;
+    } finally {
+      await queryRunner.release();
+    }
+  }
+}
 
-export const getActiveUserByEmail = async (email: string): Promise<User | null> => {
-  return findActiveUserByEmail(email);
-};
-
-export const getActiveUserByEmailAndRole = async (email: string, role: string) => {
-  const result = await findActiveUserByEmailAndRole(email, role);
-
-  if (!result) return null;
-
-  return {
-    id: result.userId,
-    email: result.email,
-    fullName: result.fullName,
-    passwordHash: result.passwordHash,
-    country: result.country,
-    state: result.state,
-    city: result.city,
-    authType: result.authType,
-    isVerified: result.isVerified,
-    isOnboarded: result.isOnboarded,
-    isSuspended: result.isSuspended,
-
-    profile:
-      result.bio === null
-        ? null
-        : {
-            bio: result.bio,
-            dateOfBirth: result.dateOfBirth,
-            occupation: result.occupation,
-            gender: result.gender,
-          },
-
-    personalDetail:
-      result.height === null
-        ? null
-        : {
-            height: result.height,
-            unit: result.unit,
-            bodyType: result.bodyType,
-            relationshipStatus: result.relationshipStatus,
-            childrenPreference: result.childrenPreference,
-          },
-
-    interests: result.interests.length === 0 ? null : result.interests,
-
-    lifestylePreference:
-      result.smoking === null
-        ? null
-        : {
-            smoking: result.smoking,
-            politicalViews: result.politicalViews,
-            diet: result.diet,
-            workoutRoutine: result.workoutRoutine,
-          },
-
-    datingPreference:
-      result.minAge === null
-        ? null
-        : {
-            minAge: result.minAge,
-            maxAge: result.maxAge,
-            interestedIn: result.interestedIn,
-            lookingFor: result.lookingFor,
-          },
-
-    prompts: result.prompts.length === 0 ? null : result.prompts,
-
-    photos: result.photos.length === 0 ? null : result.photos,
-  };
-};
-
-export const saveUser = async (userData: Partial<User>): Promise<User> => {
-  return save(userData);
-};
-
-export const updateUserPassword = async (email: string, hashedPassword: string) => {
-  return updatePasswordByEmail(email, hashedPassword);
-};
-
-const updateUserLocation = async (userId: string, user: Partial<User>, manager: EntityManager) => {
-  const { country, city, state } = user;
-
-  return updateLocationById(userId, { country, city, state }, manager);
-};
-
-const markUserAsVerifiedById = async (userId: string, manager: EntityManager) => {
-  return updateIsVerifiedById(userId, manager);
-};
-
-const markUserAsOnboardedById = async (userId: string, manager: EntityManager) => {
-  return updateIsOnboardedById(userId, manager);
-};
+export const userService = new UserService();

@@ -4,20 +4,35 @@ import { ENV } from '@/config/env.config';
 import otpRoutes from '@/modules/otp/route';
 import userRoutes from '@/modules/user/route';
 import authRoutes from '@/modules/auth/route';
-import { globalErrorHandler } from '@/middleware';
+import adminRoutes from '@/modules/admin/route';
 import promptRoutes from '@/modules/prompt/route';
 import reactionRoutes from '@/modules/reaction/route';
+import messageRoutes from '@/modules/chat/message/route';
+import blockUserRoutes from '@/modules/blocked-user/route';
 import userPromptRoutes from '@/modules/user-prompt/route';
-import { authenticate, authorize } from './auth.middleware';
+import removeUserRoutes from '@/modules/removed-user/route';
 import userProfileRoutes from '@/modules/user-profile/route';
+import subscriptionRoutes from '@/modules/subscription/route';
+import notificationRoutes from '@/modules/notification/route';
+import loggingMiddleware from './middlewares/logging.middleware';
+import conversationRoutes from '@/modules/chat/conversation/route';
+import { globalErrorHandler } from '@/middlewares/global.middleware';
 import datingPreferenceRoutes from '@/modules/dating-preference/route';
+import { authenticate, authorize } from '@/middlewares/auth.middleware';
 import lifestylePreferenceRoutes from '@/modules/lifestyle-preference/route';
 
 const app = express();
 
-app.use(cors());
+app.use(
+  cors({
+    origin: '*',
+  }),
+);
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
+
+/* ***** Logging ***** */
+// app.use(loggingMiddleware);
 
 /* *****   Health Check   ***** */
 app.get('/health', (_, res) => {
@@ -31,11 +46,18 @@ app.use(authorize);
 /* *****   Routes   ***** */
 app.use('/auth', authRoutes);
 app.use('/user', userRoutes);
+app.use('/admin', adminRoutes);
 app.use('/otp', otpRoutes);
 app.use('/prompt', promptRoutes);
+app.use('/message', messageRoutes);
 app.use('/reaction', reactionRoutes);
+app.use('/block-user', blockUserRoutes);
+app.use('/remove-user', removeUserRoutes);
 app.use('/user-prompt', userPromptRoutes);
 app.use('/user-profile', userProfileRoutes);
+app.use('/conversation', conversationRoutes);
+app.use('/notification', notificationRoutes);
+app.use('/subscription', subscriptionRoutes);
 app.use('/dating-preference', datingPreferenceRoutes);
 app.use('/lifestyle-preference', lifestylePreferenceRoutes);
 

@@ -1,21 +1,57 @@
-import { findAllPrompts } from './repo';
+import { Prompt } from './model';
+import { PromptFilters } from './types';
+import { promptRepository } from './repo';
 
-export const getPrompts = async (languageCode: string) => {
-  const prompts = await findAllPrompts(languageCode);
+class PromptService {
+  async save(prompt: Partial<Prompt>) {
+    return promptRepository.save(prompt);
+  }
 
-  return (
-    prompts?.map((prompt) => {
-      const questions = {
-        en: prompt.questionEn,
-        es: prompt.questionEs,
-        ar: prompt.questionAr,
-        fr: prompt.questionFr,
-      };
+  async getPrompts(languageCode: string, filters: PromptFilters) {
+    const prompts = await promptRepository.findAll(languageCode, filters);
 
-      return {
-        id: prompt.id,
-        question: questions[languageCode as keyof typeof questions],
-      };
-    }) ?? null
-  );
-};
+    return this.formatPromptsResponse(prompts, filters);
+  }
+
+  async deletePrompt(promptId: string) {
+    return promptRepository.deleteById(promptId);
+  }
+
+  /* --------------------------------------------------------------------------
+   * PRIVATE METHODS - Response Builders
+   * --------------------------------------------------------------------------
+   */
+
+  private formatPromptsResponse(prompts: any[], filters: PromptFilters) {
+    /* ***** Format prompt items ***** */
+    const hasValidData = prompts.length && prompts[0]?.id !== null;
+    const data = hasValidData
+      ? prompts.map((prompt: any) => ({
+          id: prompt.id,
+          question: prompt.question,
+        }))
+      : [];
+
+    /* ***** Build pagination ***** */
+    const PAGE_SIZE = 10;
+    const total = prompts.length ? Number(prompts[0].totalCount) : 0;
+    const page = filters.page || 1;
+    const totalPages = Math.ceil(total / PAGE_SIZE);
+
+    const pagination = {
+      page,
+      pageSize: PAGE_SIZE,
+      total,
+      totalPages,
+      hasNextPage: page < totalPages,
+      hasPrevPage: page > 1,
+    };
+
+    return {
+      data,
+      pagination,
+    };
+  }
+}
+
+export const promptService = new PromptService();

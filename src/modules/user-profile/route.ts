@@ -1,10 +1,14 @@
 import { Router } from 'express';
-import { validateDTO } from '@/middleware';
 import { PersonalDetailsDTO } from './dto';
-import { updatePersonalDetails } from './controller';
+import { userProfileController } from './controller';
+import { validateDTO } from '@/middlewares/global.middleware';
 
 const router = Router();
 
-router.patch('/personal-details', validateDTO(PersonalDetailsDTO), updatePersonalDetails);
+router.patch(
+  '/personal-details',
+  validateDTO(PersonalDetailsDTO),
+  userProfileController.updatePersonalDetails,
+);
 
 export default router;
