@@ -1,4 +1,4 @@
-import { Repository } from 'typeorm';
+import { DeepPartial, Repository } from 'typeorm';
 import { UserPrompt } from './model';
 import { AppDataSource } from '@/config/data-source';
 
@@ -25,6 +25,13 @@ class UserPromptRepository {
       .execute();
 
     return result.raw as UserPrompt[];
+  }
+
+  async deleteByIdAndUserId(userId: string, userPromptId: string): Promise<void> {
+    await this.repository.delete({
+      prompt: { id: userPromptId as DeepPartial<any> },
+      user: { id: userId as DeepPartial<any> },
+    });
   }
 }
 

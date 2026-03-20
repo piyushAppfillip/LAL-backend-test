@@ -18,6 +18,24 @@ class UserPromptController {
       throw error;
     }
   }
+
+  async deletePromptAnswer(req: Request, res: Response): Promise<void> {
+    try {
+      const userId = (req as any).user?.userId;
+      const languageCode = HeaderUtil.getLanguageCode(req);
+      const result = await userPromptService.deletePromptAnswer(userId, req.params.id as string);
+
+      res.status(200).json({
+        message: MessageUtil.getLocalizedMessage(
+          USER_PROMPTS_SUCCESS_MESSAGES.DELETED,
+          languageCode,
+        ),
+        result,
+      });
+    } catch (error) {
+      throw error;
+    }
+  }
 }
 
 export const userPromptController = new UserPromptController();

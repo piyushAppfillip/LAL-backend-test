@@ -17,6 +17,7 @@ import {
   AuthenticatedSocket,
   MessageDeletePayload,
 } from '../types';
+import { EncryptionUtil } from '@/utils/encryption.util';
 
 export class MessageEvent {
   constructor(private io: Server) {}
@@ -55,6 +56,11 @@ export class MessageEvent {
 
     if (userId !== senderId) throw new Error('Unauthorized: Sender identity could not be verified');
     if (!conversationId) throw new Error('Conversation ID is required');
+
+    if (!SocketRoomUtil.isUserInRoom(this.io, conversationId, senderId)) {
+      throw new Error('You are not a part of this conversation');
+    }
+
     if (media && media.length > 5) throw new Error("Media files can't be more than 5.");
 
     const createdAt = new Date();
@@ -119,7 +125,13 @@ export class MessageEvent {
     });
 
     /* ***** Produce message in Bull MQ ***** */
-    MessageProducer.produce(messageData);
+    MessageProducer.produce({
+      ...messageData,
+      message: {
+        ...messageData.message,
+        content: EncryptionUtil.encrypt(messageData.message.content as string),
+      },
+    });
 
     return {
       messageData,
@@ -130,8 +142,8 @@ export class MessageEvent {
 
   /* ***** Message Delivered ***** */
   async markMessageAsDelivered(senderId: string, messageId: string): Promise<void> {
-    this.io.to(`user:${senderId}`).emit('message-status-update', {
-      status: 'DELIVERED',
+    this.io.to(`user:${senderId}`).emit('message-status', {
+      status: 'delivered',
       messageId,
     });
 

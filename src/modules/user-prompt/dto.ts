@@ -25,7 +25,6 @@ class PromptItemDTO {
 export class SavePromptDTO {
   @IsDefined({ message: 'Prompts are required' })
   @IsArray({ message: 'Prompts must be an array' })
-  @ArrayMinSize(3, { message: 'At least three prompt is required' })
   @ValidateNested({ each: true })
   @Type(() => PromptItemDTO)
   prompts!: PromptItemDTO[];

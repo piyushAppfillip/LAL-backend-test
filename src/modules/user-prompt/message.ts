@@ -5,6 +5,12 @@ export const USER_PROMPTS_SUCCESS_MESSAGES = {
     es: 'La indicación del usuario se ha guardado correctamente.',
     ar: 'تم حفظ مطالبة المستخدم بنجاح',
   },
+  DELETED: {
+    en: 'User prompt has been deleted successfully.',
+    fr: "L'invite utilisateur a été supprimée avec succès.",
+    es: 'La indicación del usuario se ha eliminado correctamente.',
+    ar: 'تم حذف مطالبة المستخدم بنجاح',
+  },
 };
 
 export const USER_PROMPTS_ERROR_MESSAGES = {

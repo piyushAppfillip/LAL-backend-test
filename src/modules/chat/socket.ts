@@ -15,7 +15,16 @@ const SOCKET_CONFIG: Partial<ServerOptions> = {
     credentials: true,
   },
   transports: ['websocket'],
-  maxHttpBufferSize: 100 * 1024 * 1024 /* ***** 100MB ***** */,
+  maxHttpBufferSize: 1e8,
+
+  /* ***** Keep-alive tuning, prevents transport close errors ***** */
+  pingInterval: 10000 /* ***** ping every 10s ***** */,
+  pingTimeout: 60000 /* *****  wait 60s for pong before dropping ***** */,
+  connectTimeout: 45000 /* ***** more time to establish connection ***** */,
+
+  /* ***** Upgrade & reconnection resilience ***** */
+  upgradeTimeout: 30000 /* ***** time allowed to upgrade transport ***** */,
+  allowUpgrades: false /* ***** locked to websocket, no mid-session upgrade drops ***** */,
 };
 
 class SocketManager {
@@ -74,7 +83,11 @@ class SocketManager {
   }
 
   private setupDisconnectHandler(socket: AuthenticatedSocket): void {
-    socket.on('disconnect', async () => {
+    socket.on('disconnect', async (reason: any) => {
+      console.warn(
+        `User disconnected: ${socket.userId} | Socket: ${socket.id} | Reason: ${reason}`,
+      );
+
       await this.userActivityStatusEvent!.markUserOffline(socket);
       console.log(`User disconnected: ${socket.userId}`);
     });

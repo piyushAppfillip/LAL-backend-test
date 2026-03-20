@@ -58,4 +58,30 @@ export class OtpUtil {
 
     OtpCache.deleteOtp(email, action);
   }
+
+  static async verifyOnly({
+    email,
+    action,
+    otp,
+    languageCode,
+  }: {
+    email: string;
+    action: string;
+    otp: number;
+    languageCode: string;
+  }): Promise<void> {
+    const storedOtp = await OtpCache.getOtp(email, action);
+
+    if (!storedOtp) {
+      throw new BadRequestException(
+        MessageUtil.getLocalizedMessage(OTP_ERROR_MESSAGES.EXPIRED_OR_NOT_EXIST, languageCode),
+      );
+    }
+
+    if (Number(storedOtp) !== otp) {
+      throw new BadRequestException(
+        MessageUtil.getLocalizedMessage(OTP_ERROR_MESSAGES.INVALID, languageCode),
+      );
+    }
+  }
 }

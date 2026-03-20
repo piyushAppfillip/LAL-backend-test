@@ -32,9 +32,6 @@ export class User {
   @Column({ name: 'auth_type', type: 'varchar', length: 32 })
   authType!: string;
 
-  @Column({ name: 'fcm_token', nullable: true, type: 'text' })
-  fcmToken!: string | null;
-
   @Column({ name: 'country', nullable: true, type: 'varchar', length: 32 })
   country!: string;
 
@@ -56,8 +53,17 @@ export class User {
   @Column({ default: true, name: 'is_profile_view_notification_enabled' })
   isProfileViewNotificationEnabled!: boolean;
 
+  @Column({ default: true, name: 'is_like_notification_enabled' })
+  isLikeNotificationEnabled!: boolean;
+
   @Column({ default: true, name: 'is_match_notification_enabled' })
   isMatchNotificationEnabled!: boolean;
+
+  @Column({ default: true, name: 'is_message_notification_enabled' })
+  isMessageNotificationEnabled!: boolean;
+
+  @Column({ default: true, name: 'is_subscription_notification_enabled' })
+  isSubscriptionNotificationEnabled!: boolean;
 
   @CreateDateColumn({ name: 'created_at' })
   createdAt!: Date;

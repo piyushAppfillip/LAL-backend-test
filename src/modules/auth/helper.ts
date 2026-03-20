@@ -5,8 +5,16 @@ import { userService } from '@/modules/user/service';
 import { OtpAction, sanitizeUser } from '@/constants';
 import { AuthType, Role, SocialProvider } from './enums';
 import { BadRequestException, NotFoundException } from '@/exceptions';
+import { notificationTokenService } from '../user/notification-tokens/service';
 import { JwtUtil, OtpUtil, EmailUtil, PasswordUtil, MessageUtil } from '@/utils';
-import { SignupDto, ForgotPasswordDto, ResetPasswordDto, LoginDto, CompleteSignupDto } from './dto';
+import {
+  SignupDto,
+  ForgotPasswordDto,
+  ResetPasswordDto,
+  LoginDto,
+  CompleteSignupDto,
+  LogoutDto,
+} from './dto';
 import {
   FORGOT_PASSWORD_ERROR_MESSAGES,
   LOGIN_ERROR_MESSAGES,
@@ -50,21 +58,22 @@ export class SignupService {
     await this.verifyOtp(email, otp, languageCode);
 
     const passwordHash = await PasswordUtil.hashPassword(password);
+
     const user = await userService.saveUser({
       email,
       fullName,
       passwordHash,
-      fcmToken,
       role: { id: 2 } as DeepPartial<any>,
       authType: AuthType.Email,
     });
+
+    if (fcmToken) await notificationTokenService.updateToken(user.id, fcmToken);
 
     const token = JwtUtil.generateToken(
       {
         id: user.id,
         name: user.fullName,
         email: user.email,
-        fcmToken: user.fcmToken,
         isMatchNotificationEnabled: user.isProfileViewNotificationEnabled,
         isProfileViewNotificationEnabled: user.isProfileViewNotificationEnabled,
       },
@@ -127,8 +136,6 @@ class EmailLoginStrategy implements ILoginStrategy {
   ): Promise<AuthResponse> {
     const { email, password, fcmToken, role } = data;
 
-    if (fcmToken) await userService.updateFcmTokenByEmail(email, fcmToken);
-
     const userDetails = await userService.getActiveUserByEmailAndRole(email, role);
 
     if (!userDetails) {
@@ -140,12 +147,13 @@ class EmailLoginStrategy implements ILoginStrategy {
     this.validateAccountStatus(userDetails, languageCode);
     await this.validatePassword(password, userDetails.passwordHash, languageCode);
 
+    if (fcmToken) await notificationTokenService.updateToken(userDetails.id, fcmToken);
+
     const token = JwtUtil.generateToken(
       {
         id: userDetails.id,
         name: userDetails.fullName,
         email: userDetails.email,
-        fcmToken: userDetails.fcmToken,
         isMatchNotificationEnabled: userDetails.isProfileViewNotificationEnabled,
         isProfileViewNotificationEnabled: userDetails.isProfileViewNotificationEnabled,
       },
@@ -196,7 +204,6 @@ class GoogleLoginStrategy implements ILoginStrategy {
         id: user.id,
         name: user.fullName,
         email: user.email,
-        fcmToken: user.fcmToken,
         isMatchNotificationEnabled: user.isProfileViewNotificationEnabled,
         isProfileViewNotificationEnabled: user.isProfileViewNotificationEnabled,
       },
@@ -243,7 +250,6 @@ class GoogleLoginStrategy implements ILoginStrategy {
       email,
       fullName: name,
       authType: AuthType.Social,
-      fcmToken,
       role: { id: 2 } as DeepPartial<any>,
     });
   }
@@ -292,6 +298,10 @@ export class LoginService {
 
     const { email, password, fcmToken, role } = data;
     return this.loginWithEmail({ email, password, fcmToken, role }, languageCode);
+  }
+
+  async logout(userId: string, data: LogoutDto) {
+    return notificationTokenService.deleteByTokenAndUserId(userId, data.fcmToken);
   }
 
   /*   --------------------------------------------------------------------------
@@ -359,6 +369,7 @@ export class PasswordResetService {
     await this.verifyOtp(email, otp, languageCode);
 
     const passwordHash = await PasswordUtil.hashPassword(newPassword);
+
     await userService.updateUserPassword(email, passwordHash);
   }
 

@@ -3,6 +3,7 @@ import { CreateConversationDto } from './dto';
 import { conversationRepository } from './repo';
 import { BlockCache } from '@/cache/block.cache';
 import { RemovedCache } from '@/cache/remove.cache';
+import { EncryptionUtil } from '@/utils/encryption.util';
 
 class ConversationService {
   async getConversationIdsByUserId(userId: string) {
@@ -61,6 +62,10 @@ class ConversationService {
 
   async deleteConversationById(userId: string, conversationId: string): Promise<void> {
     return conversationRepository.deleteConversationById(userId, conversationId);
+  }
+
+  async isUserParticipant(userId: string, conversationId: string) {
+    return conversationRepository.isUserParticipant(userId, conversationId);
   }
 
   /* --------------------------------------------------------------------------
@@ -136,7 +141,9 @@ class ConversationService {
       },
       lastMessage: {
         id: conversation.last_message_id,
-        message: conversation.last_message,
+        message: conversation.last_message
+          ? EncryptionUtil.decrypt(conversation.last_message)
+          : null,
         type: conversation.last_message_type,
         status: conversation.last_message_status,
         createdAt: conversation.last_message_created_at,

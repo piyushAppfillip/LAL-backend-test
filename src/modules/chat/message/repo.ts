@@ -116,6 +116,7 @@ class MessageRepository {
     JOIN conversations c ON c.id = m.conversation_id
 
     WHERE m.conversation_id = $2
+      AND (c.user_1_id = $1 OR c.user_2_id = $1)
       
       -- soft delete filter: only show messages after the user deleted the chat
       AND m.created_at > COALESCE(

@@ -7,6 +7,10 @@ class UserPhotoService {
     return userPhotoRepository.save(data);
   }
 
+  async addPhotos(data: Partial<UserPhoto>[]): Promise<UserPhoto[]> {
+    return userPhotoRepository.saveNewPhotos(data);
+  }
+
   async saveVerifiedPicture(data: Partial<UserPhoto>, manager: EntityManager): Promise<UserPhoto> {
     return userPhotoRepository.saveVerifiedPhoto(data, manager);
   }
@@ -23,6 +27,10 @@ class UserPhotoService {
     userId: string,
   ): Promise<{ profilePicture: UserPhoto | null; verifiedPicture: UserPhoto | null }> {
     return userPhotoRepository.findProfileAndVerifiedPicturesByUserId(userId);
+  }
+
+  async updateProfilePicture(userId: string, s3key: string, manager: EntityManager) {
+    return userPhotoRepository.updateProfilePictureS3Key(userId, s3key, manager);
   }
 
   async deletePicture(userId: string, s3Key: string) {

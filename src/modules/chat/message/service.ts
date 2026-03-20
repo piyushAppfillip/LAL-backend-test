@@ -1,6 +1,7 @@
 import { DeepPartial } from 'typeorm';
 import { messageRepository } from './repo';
 import { MessageStatus, MessageType } from './enums';
+import { EncryptionUtil } from '@/utils/encryption.util';
 import { UserActivityStatusCache } from '@/cache/user-activity-status.cache';
 
 interface CreateMessageData {
@@ -71,7 +72,7 @@ class MessageService {
         senderId: msg?.sender_id,
         receiverId: msg?.receiver_id,
         conversationId: msg?.conversation_id,
-        message: msg?.message,
+        message: msg?.message ? EncryptionUtil.decrypt(msg.message) : null,
         media: msg?.media,
         type: msg?.type,
         status: msg?.status,

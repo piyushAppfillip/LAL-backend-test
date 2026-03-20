@@ -1,5 +1,13 @@
 import { Router } from 'express';
-import { OnboardingDTO } from './dto';
+import {
+  ChangePasswordDto,
+  DeletePictureDto,
+  DeleteProfileDto,
+  EditEmailDto,
+  EditUserDetailsDto,
+  NotificationSettingsDto,
+  OnboardingDTO,
+} from './dto';
 import { userController } from './controller';
 import { deleteOldFilesFromS3 } from './middleware';
 import { validateDTO } from '@/middlewares/global.middleware';
@@ -31,7 +39,31 @@ router.put(
 /* *****  VERIFICATION  ***** */
 router.post('/verify', uploadMemory.single('image'), userController.verifyUser);
 
-/* *****  DELETE  ***** */
+/* *****  SETTINGS  ***** */
+router.put(
+  '/details',
+  upload.fields([{ name: 'profilePicture', maxCount: 1 }]),
+  validateDTO(EditUserDetailsDto),
+  userController.editUserDetails,
+);
+router.put('/email', validateDTO(EditEmailDto), userController.updateEmail);
+router.put('/picture', upload.array('images'), userController.editPicture);
+router.put('/password', validateDTO(ChangePasswordDto), userController.changePassword);
+router.put(
+  '/notification-settings',
+  validateDTO(NotificationSettingsDto),
+  userController.updateNotificationSettings,
+);
+router.delete('/picture', validateDTO(DeletePictureDto), userController.deletePicture);
+
+/* *****  DELETE PROFILE  ***** */
 router.delete('/profile', userController.deleteProfile);
+router.delete(
+  '/profile/confirm',
+  validateDTO(DeleteProfileDto),
+  userController.confirmDeleteProfile,
+);
+
+router.delete('/v2/profile', userController.deleteAccount);
 
 export default router;

@@ -13,6 +13,10 @@ class UserPromptService {
     return this.formatPromptResponse(savedPrompts);
   }
 
+  async deletePromptAnswer(userId: string, userPromptId: string) {
+    return userPromptRepository.deleteByIdAndUserId(userId, userPromptId);
+  }
+
   private mapAndValidatePrompts(
     userId: string,
     data: SavePromptDTO,

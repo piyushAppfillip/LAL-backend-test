@@ -2,6 +2,8 @@ import { ENV } from '@/config/env.config';
 import jwt, { JwtPayload } from 'jsonwebtoken';
 import { HeaderUtil, MessageUtil } from '@/utils';
 import { Request, Response, NextFunction } from 'express';
+import { userService } from '@/modules/user/service';
+import { subscriptionService } from '@/modules/subscription/service';
 
 export interface AuthRequest extends Request {
   user?: {
@@ -52,6 +54,18 @@ export const AUTH_MIDDLEWARE_ERROR_MESSAGES = {
     es: 'Se requiere acceso de usuario',
     ar: 'يتطلب وصول المستخدم',
   },
+  ACCOUNT_SUSPENDED: {
+    en: 'Your account has been suspended',
+    fr: 'Votre compte a été suspendu',
+    es: 'Tu cuenta ha sido suspendida',
+    ar: 'تم تعليق حسابك',
+  },
+  NO_SUBSCRIPTION: {
+    en: 'You do not have an active subscription',
+    fr: "Vous n'avez pas d'abonnement actif",
+    es: 'No tienes una suscripción activa',
+    ar: 'ليس لديك اشتراك نشط',
+  },
 };
 
 const ADMIN_ROUTES = [/(?:\/api)?\/admin\/*/];
@@ -68,6 +82,20 @@ const PUBLIC_ROUTES = [
   /(?:\/api)?\/otp\/resend/,
 ];
 
+const SUBSCRIPTION_EXEMPT_ROUTES = [
+  /(?:\/api)?\/admin\/.*/,
+  /(?:\/api)?\/auth\/.*/,
+  /(?:\/api)?\/otp\/.*/,
+  /(?:\/api)?\/subscription\/.*/,
+  /(?:\/api)?\/onboarding\/.*/,
+  /(?:\/api)?\/user\/onboarding/,
+  /(?:\/api)?\/user-profile\/personal-details/,
+  /(?:\/api)?\/lifestyle-preference/,
+  /(?:\/api)?\/dating-preference/,
+  /(?:\/api)?\/user\/pictures\/upload/,
+  /(?:\/api)?\/user\/verify/,
+];
+
 const isPublicRoute = (path: string): boolean => {
   return PUBLIC_ROUTES.some((pattern) => pattern.test(path));
 };
@@ -76,7 +104,11 @@ const isAdminRoute = (path: string): boolean => {
   return ADMIN_ROUTES.some((pattern) => pattern.test(path));
 };
 
-export const authenticate = (req: AuthRequest, res: Response, next: NextFunction) => {
+const isExemptRoute = (path: string): boolean => {
+  return SUBSCRIPTION_EXEMPT_ROUTES.some((pattern) => pattern.test(path));
+};
+
+export const authenticate = async (req: AuthRequest, res: Response, next: NextFunction) => {
   if (isPublicRoute(req.originalUrl)) {
     return next();
   }
@@ -117,6 +149,26 @@ export const authenticate = (req: AuthRequest, res: Response, next: NextFunction
       isProfileViewNotificationEnabled: decoded.isProfileViewNotificationEnabled,
       role: decoded.role,
     };
+
+    const { isSuspended, hasSubscription } = await userService.getUserAuthStatus(req.user.userId);
+
+    if (isSuspended && !isExemptRoute(req.originalUrl)) {
+      return res.status(403).json({
+        message: MessageUtil.getLocalizedMessage(
+          AUTH_MIDDLEWARE_ERROR_MESSAGES.ACCOUNT_SUSPENDED,
+          languageCode,
+        ),
+      });
+    }
+
+    // if (!hasSubscription && !isSubscriptionExemptRoute(req.originalUrl)) {
+    //   return res.status(403).json({
+    //     message: MessageUtil.getLocalizedMessage(
+    //       AUTH_MIDDLEWARE_ERROR_MESSAGES.NO_SUBSCRIPTION,
+    //       languageCode,
+    //     ),
+    //   });
+    // }
 
     next();
   } catch {

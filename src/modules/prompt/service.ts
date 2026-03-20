@@ -7,10 +7,14 @@ class PromptService {
     return promptRepository.save(prompt);
   }
 
-  async getPrompts(languageCode: string, filters: PromptFilters) {
-    const prompts = await promptRepository.findAll(languageCode, filters);
+  async getPrompts(languageCode: string, filters: PromptFilters, userId?: string) {
+    const prompts = await promptRepository.findAll(languageCode, filters, userId);
 
     return this.formatPromptsResponse(prompts, filters);
+  }
+
+  async updatePrompt(promptId: string, prompt: Partial<Prompt>) {
+    return promptRepository.updateById(promptId, prompt);
   }
 
   async deletePrompt(promptId: string) {

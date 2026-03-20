@@ -10,6 +10,7 @@ import { SubscriptionWebhookFactory } from './webhooks/factory';
 import { InAppPurchaseFactory } from './in-app-purchase/factory';
 import { CancelSubscriptionDto, UpdateIsFreeTrialModalShownDto } from './dto';
 import { NotificationProducer } from '@/queues/notification/notification.producer';
+import { userService } from '../user/service';
 
 interface PurchaseInput {
   platform: Platform;
@@ -28,6 +29,8 @@ class SubscriptionService {
         purchaseToken: data.purchaseToken,
         productId: data.productId,
       });
+
+      const notificationSettings = await userService.getNotificationSettingsOfUser(userId, manager);
 
       await userRepository.updateIsOnboardedById(userId, manager);
 
@@ -57,15 +60,16 @@ class SubscriptionService {
           throw new BadRequestException('You already have an active subscription for this period.');
         }
 
-        await NotificationProducer.produce({
-          recipientId: userId,
-          type: NotificationType.SUBSCRIPTION,
-          channel: 'list',
-          data: {
-            title: 'Subscription renewed',
-            body: 'Your subscription has been renewed',
-          },
-        });
+        if (notificationSettings?.isSubscriptionNotificationEnabled)
+          await NotificationProducer.produce({
+            recipientId: userId,
+            type: NotificationType.SUBSCRIPTION,
+            channel: 'list',
+            data: {
+              title: 'Subscription renewed',
+              body: 'Your subscription has been renewed',
+            },
+          });
 
         return subscriptionRepository.save(
           {
@@ -146,6 +150,10 @@ class SubscriptionService {
   async listenGoogleWebhookEvents(data: any) {
     const handler = SubscriptionWebhookFactory.get(Platform.ANDROID);
     await handler.handle(data);
+  }
+
+  async hasActiveSubscription(userId: string) {
+    return subscriptionRepository.hasActiveSubscription(userId);
   }
 
   /*   --------------------------------------------------------------------------

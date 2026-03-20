@@ -4,7 +4,7 @@ import { ResendOtpDto, VerifyOtpDto } from './dto';
 
 class OtpService {
   async verifyOtp(data: VerifyOtpDto, languageCode: string): Promise<void> {
-    return OtpUtil.verify({ ...data, languageCode });
+    return OtpUtil.verifyOnly({ ...data, languageCode });
   }
 
   async resendOtp(data: ResendOtpDto) {

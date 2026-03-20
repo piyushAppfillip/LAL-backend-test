@@ -60,21 +60,38 @@ export const payloadSizeMiddleware = (
   next: (err?: Error) => void,
 ): void => {
   socket.use(([event, ...args], nextEvent) => {
-    const payloadSize = Buffer.byteLength(JSON.stringify(args), 'utf8');
-    const maxSize = 100 * 1024 * 1024; /***** 100MB — keep in sync with maxHttpBufferSize ***** */
+    try {
+      let payloadSize: number;
 
-    if (payloadSize > maxSize) {
-      console.log(
-        `Payload too large. Max allowed size is ${maxSize / (1024 * 1024)}MB, received ${(payloadSize / (1024 * 1024)).toFixed(2)}MB.`,
-      );
-      socket.emit('payload-error', {
-        event,
-        message: `Payload too large. Max allowed size is ${maxSize / (1024 * 1024)}MB, received ${(payloadSize / (1024 * 1024)).toFixed(2)}MB.`,
-      });
-      return; /* ***** block the event, don't call nextEvent ***** */
+      try {
+        payloadSize = Buffer.byteLength(JSON.stringify(args), 'utf8');
+      } catch {
+        return nextEvent();
+      }
+
+      const maxSize = 10 * 1024 * 1024; /* ***** 10MB ***** */
+
+      if (payloadSize > maxSize) {
+        const receivedMB = (payloadSize / (1024 * 1024)).toFixed(2);
+        const maxMB = (maxSize / (1024 * 1024)).toFixed(0);
+
+        console.warn(
+          `[Socket] Payload too large on event "${event}": ${receivedMB}MB / ${maxMB}MB max`,
+        );
+
+        socket.emit('payload-error', {
+          event,
+          message: `Payload too large. Max ${maxMB}MB, received ${receivedMB}MB. Upload images via HTTP instead.`,
+        });
+
+        return;
+      }
+
+      nextEvent();
+    } catch (err) {
+      console.error('[Socket] payloadSizeMiddleware unexpected error:', err);
+      nextEvent();
     }
-
-    nextEvent();
   });
 
   next();

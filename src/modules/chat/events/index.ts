@@ -14,6 +14,9 @@ import {
 } from '../types';
 import { NotificationType } from '@/constants';
 import { blockUserService } from '@/modules/blocked-user/service';
+import { RemovedCache } from '@/cache/remove.cache';
+import { removeUserService } from '@/modules/removed-user/service';
+import { userService } from '@/modules/user/service';
 
 export class SocketEventHandler {
   private messageEvent: MessageEvent;
@@ -68,19 +71,34 @@ export class SocketEventHandler {
       try {
         if (!socket.userId) throw new Error('User not authenticated');
 
-        let isSenderBlockedByReceiver = await BlockCache.hasBlocked(
-          payload.receiverId,
-          socket.userId as string,
-        );
+        /* ***** Check if sender has removed receiver ***** */
+        /* ***** Check if sender is removed by receiver ***** */
+        /* ***** Check if sender is blocked ***** */
+        let [isSenderHasRemovedReceiver, isSenderRemovedByReceiver, isSenderBlockedByReceiver] =
+          await Promise.all([
+            RemovedCache.hasRemoved(socket.userId, payload.receiverId),
+            RemovedCache.isRemovedBy(socket.userId, payload.receiverId),
+            BlockCache.hasBlocked(payload.receiverId, socket.userId),
+          ]);
 
-        if (isSenderBlockedByReceiver === undefined) {
-          isSenderBlockedByReceiver = await blockUserService.isUserBlocked(
-            payload.receiverId,
-            socket.userId,
-          );
+        if (
+          (isSenderHasRemovedReceiver === null || isSenderHasRemovedReceiver === undefined) &&
+          (isSenderRemovedByReceiver === null || isSenderRemovedByReceiver === undefined) &&
+          (isSenderBlockedByReceiver === null || isSenderBlockedByReceiver === undefined)
+        ) {
+          const [blockedStatus, removalStatus] = await Promise.all([
+            blockUserService.isUserBlocked(payload.receiverId, socket.userId),
+            removeUserService.isUserRemoved(payload.receiverId, socket.userId),
+          ]);
+
+          isSenderBlockedByReceiver = blockedStatus;
+          isSenderHasRemovedReceiver = removalStatus.isRemovedByMe;
+          isSenderRemovedByReceiver = removalStatus.isRemovedByUser;
         }
 
-        if (isSenderBlockedByReceiver) throw new Error('You have been removed by this user.');
+        if (isSenderHasRemovedReceiver) throw new Error('You have removed this user.');
+        if (isSenderRemovedByReceiver) throw new Error('You have been removed by this user.');
+        if (isSenderBlockedByReceiver) throw new Error('You have been blocked by this user');
 
         const { event, data } = this.messageEvent.handleStartTyping(payload);
 
@@ -120,15 +138,36 @@ export class SocketEventHandler {
             /* ***** Send Notification ***** */
             console.log('Push notification should be sent to:', payload.receiverId);
 
-            await NotificationProducer.produce({
+            const notificationSettings = await userService.getNotificationSettingsOfUser(
+              payload.receiverId,
+            );
+
+            console.log({
               recipientId: payload.receiverId,
               type: NotificationType.MESSAGE,
               channel: 'push',
               data: {
+                conversationId: messageData.conversationId,
                 title: `${socket.user.name}`,
-                body: messageData.message.content ?? 'You have a new message.',
+                body:
+                  messageData.message.content ||
+                  `${messageData.message.type.charAt(0).toUpperCase() + messageData.message.type.slice(1)}`,
               },
             });
+
+            if (notificationSettings?.isMessageNotificationEnabled)
+              await NotificationProducer.produce({
+                recipientId: payload.receiverId,
+                type: NotificationType.MESSAGE,
+                channel: 'push',
+                data: {
+                  conversationId: messageData.conversationId,
+                  title: `${socket.user.name}`,
+                  body:
+                    messageData.message.content ||
+                    `${messageData.message.type.charAt(0).toUpperCase() + messageData.message.type.slice(1)}`,
+                },
+              });
           }
         }
       } catch (error: any) {
@@ -154,7 +193,7 @@ export class SocketEventHandler {
       try {
         const { messageId } = await this.messageEvent.markMessageAsSeen(payload);
 
-        socket.to(payload.conversationId).emit('message-seen', { status: 'seen', messageId });
+        socket.to(payload.conversationId).emit('message-status', { status: 'seen', messageId });
       } catch (error: any) {
         console.error('Error marking message as seen:', error);
         socket.emit('error-message', { message: error.message });

@@ -99,7 +99,12 @@ class ConversationRepository {
       m.message AS last_message,
       m.type AS last_message_type,
       m.status AS last_message_status,
-      m.created_at AS last_message_created_at,
+      COALESCE(m.created_at,
+        CASE
+          WHEN c.user_1_id = $1 THEN c.user_1_chat_cleared_at
+          WHEN c.user_2_id = $1 THEN c.user_2_chat_cleared_at
+        END
+      ) AS last_message_created_at,
 
       (
         SELECT COUNT(*)
@@ -218,7 +223,12 @@ class ConversationRepository {
         SELECT 1 FROM messages msg WHERE msg.conversation_id = c.id
       )
 
-    ORDER BY m.created_at DESC NULLS LAST
+    ORDER BY COALESCE(m.created_at,
+        CASE
+          WHEN c.user_1_id = $1 THEN c.user_1_chat_cleared_at
+          WHEN c.user_2_id = $1 THEN c.user_2_chat_cleared_at
+        END
+      ) DESC NULLS LAST
     LIMIT $4
     OFFSET $5
   `;
@@ -253,6 +263,18 @@ class ConversationRepository {
     `,
       [userId, conversationId],
     );
+  }
+
+  async isUserParticipant(userId: string, conversationId: string): Promise<boolean> {
+    const result = await this.repository.findOne({
+      where: [
+        { id: conversationId, user1: { id: userId } },
+        { id: conversationId, user2: { id: userId } },
+      ],
+      select: ['id'],
+    });
+
+    return !!result;
   }
 }
 

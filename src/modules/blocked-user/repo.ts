@@ -1,6 +1,7 @@
 import { Repository } from 'typeorm';
 import { BlockedUser } from './model';
 import { AppDataSource } from '@/config/data-source';
+import { ENV } from '@/config/env.config';
 
 class BlockedUserRepository {
   private repository: Repository<BlockedUser>;
@@ -74,6 +75,35 @@ class BlockedUserRepository {
     });
 
     return count > 0;
+  }
+
+  async findBlockedUsersWithDetails(blockerId: string, filters: { page?: number }): Promise<any> {
+    const limit = 10;
+    const page = filters.page || 1;
+    const offset = (page - 1) * limit;
+
+    const rows = await this.repository
+      .createQueryBuilder('bu')
+      .select('COUNT(*) OVER()', 'totalCount')
+      .addSelect('u.id', 'id')
+      .addSelect('u.full_name', 'fullName')
+      .addSelect(`'${ENV.AWS.CLOUDFRONT.URL}' || '/' || up.s3_key`, 'profilePicture')
+      .innerJoin('users', 'u', 'u.id = bu.blocked_id')
+      .leftJoin('user_photos', 'up', 'up.user_id = u.id AND up.is_primary = true')
+      .where('bu.blocker_id = :blockerId', { blockerId })
+      .andWhere('bu.is_active = :isActive', { isActive: true })
+      .limit(limit)
+      .offset(offset)
+      .getRawMany();
+
+    const total = rows.length > 0 ? parseInt(rows[0].totalCount, 10) : 0;
+
+    return {
+      data: rows.map(({ totalCount, ...rest }: { totalCount: string; [key: string]: any }) => rest),
+      total,
+      page,
+      totalPages: Math.ceil(total / limit),
+    };
   }
 }
 

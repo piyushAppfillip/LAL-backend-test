@@ -11,6 +11,7 @@ import { matchService } from '@/modules/match/service';
 import { removeUserService } from '../removed-user/service';
 import { ReactionStatus, ReactionType, Variant } from './enums';
 import { NotificationProducer } from '@/queues/notification/notification.producer';
+import { userService } from '../user/service';
 
 interface ReactionGiver {
   id: string;
@@ -37,10 +38,21 @@ class ReactionService {
       await this.validateUserNotRemoved(pair, languageCode);
       await this.validateLikeNotDuplicate(pair, languageCode);
 
-      const { like, isMutual } = await this.insertLikeAndDetectMutual(pair, data, manager);
-      const match = isMutual ? await this.handleMutualLike(pair, manager) : null;
+      const notificationSettings = await userService.getNotificationSettingsOfUser(
+        pair.receiverId,
+        manager,
+      );
 
-      if (!isMutual)
+      const { like, isMutual } = await this.insertLikeAndDetectMutual(pair, data, manager);
+      const match = isMutual
+        ? await this.handleMutualLike(
+            pair,
+            notificationSettings?.isMatchNotificationEnabled,
+            manager,
+          )
+        : null;
+
+      if (!isMutual && notificationSettings?.isLikeNotificationEnabled)
         NotificationProducer.produce({
           senderId: pair.giverId,
           recipientId: pair.receiverId,
@@ -157,7 +169,11 @@ class ReactionService {
     return { like, isMutual: !!reverseLike };
   }
 
-  private async handleMutualLike(pair: ReactionPair, manager: EntityManager) {
+  private async handleMutualLike(
+    pair: ReactionPair,
+    isMatchNotificationEnabled = false,
+    manager: EntityManager,
+  ) {
     await reactionRepository.updateReactionStatusToAccepted(pair, manager);
     await reactionRepository.updateReactionStatusToAccepted(
       { giverId: pair.receiverId, receiverId: pair.giverId },
@@ -169,15 +185,16 @@ class ReactionService {
       manager,
     );
 
-    NotificationProducer.produce({
-      recipientId: pair.receiverId,
-      type: NotificationType.MATCH,
-      channel: 'both',
-      data: {
-        title: "It's a Match!",
-        body: `You and ${pair.giverName} Just Matched`,
-      },
-    });
+    if (isMatchNotificationEnabled)
+      NotificationProducer.produce({
+        recipientId: pair.receiverId,
+        type: NotificationType.MATCH,
+        channel: 'both',
+        data: {
+          title: "It's a Match!",
+          body: `You and ${pair.giverName} Just Matched`,
+        },
+      });
 
     return match;
   }

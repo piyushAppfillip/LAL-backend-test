@@ -3,6 +3,8 @@ import { MessageType } from './modules/chat/message/enums';
 export enum OtpAction {
   Signup = 'signup',
   ForgotPassword = 'forgot-password',
+  EditEmail = 'edit-email',
+  DeleteProfile = 'delete-profile',
 }
 
 export enum GenderEnum {

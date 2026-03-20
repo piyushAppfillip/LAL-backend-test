@@ -9,6 +9,7 @@ export interface NotificationPayload {
   data: {
     title: string;
     body: string;
+    [key: string]: any;
   };
 }
 

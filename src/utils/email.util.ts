@@ -9,17 +9,29 @@ export class EmailUtil {
     console.log(`Sending OTP ${otp} to email: ${email}`);
 
     const signupExpirySeconds = ENV.OTP.SIGNUP_EXPIRY_SECONDS;
-    const forgotExpirySeconds = ENV.OTP.FORGOT_PASSWORD_EXPIRY_SECONDS;
+    const forgotPasswordExpirySeconds = ENV.OTP.FORGOT_PASSWORD_EXPIRY_SECONDS;
+    const editEmailExpirySeconds = ENV.OTP.EDIT_EMAIL_EXPIRY_SECONDS;
+    const deleteProfileExpirySeconds = ENV.OTP.DELETE_PROFILE_EXPIRY_SECONDS;
 
-    const expirySeconds =
-      action === OtpAction.ForgotPassword ? forgotExpirySeconds : signupExpirySeconds;
+    const expiryMap: Record<OtpAction, number> = {
+      [OtpAction.Signup]: signupExpirySeconds,
+      [OtpAction.ForgotPassword]: forgotPasswordExpirySeconds,
+      [OtpAction.EditEmail]: editEmailExpirySeconds,
+      [OtpAction.DeleteProfile]: deleteProfileExpirySeconds,
+    };
+
+    const expirySeconds = expiryMap[action];
 
     const expiryMinutes = Math.floor(expirySeconds / 60);
 
-    const subject =
-      action === OtpAction.ForgotPassword
-        ? `${this.APP_NAME} – Password Reset OTP`
-        : `${this.APP_NAME} – Verify Your Email`;
+    const subjectMap: Record<OtpAction, string> = {
+      [OtpAction.Signup]: `${this.APP_NAME} – Verify Your Email`,
+      [OtpAction.ForgotPassword]: `${this.APP_NAME} – Password Reset OTP`,
+      [OtpAction.EditEmail]: `${this.APP_NAME} – Verify Your New Email`,
+      [OtpAction.DeleteProfile]: `${this.APP_NAME} – Account Deletion Confirmation`,
+    };
+
+    const subject = subjectMap[action];
 
     const mailOptions = {
       from: `${this.APP_NAME} <${ENV.SMTP.USER}>`,

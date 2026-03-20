@@ -6,6 +6,7 @@ import userRoutes from '@/modules/user/route';
 import authRoutes from '@/modules/auth/route';
 import adminRoutes from '@/modules/admin/route';
 import promptRoutes from '@/modules/prompt/route';
+import reportRoutes from '@/modules/reports/route';
 import reactionRoutes from '@/modules/reaction/route';
 import messageRoutes from '@/modules/chat/message/route';
 import blockUserRoutes from '@/modules/blocked-user/route';
@@ -20,6 +21,7 @@ import { globalErrorHandler } from '@/middlewares/global.middleware';
 import datingPreferenceRoutes from '@/modules/dating-preference/route';
 import { authenticate, authorize } from '@/middlewares/auth.middleware';
 import lifestylePreferenceRoutes from '@/modules/lifestyle-preference/route';
+import notificationTokenRoutes from '@/modules/user/notification-tokens/route';
 
 const app = express();
 
@@ -48,6 +50,7 @@ app.use('/auth', authRoutes);
 app.use('/user', userRoutes);
 app.use('/admin', adminRoutes);
 app.use('/otp', otpRoutes);
+app.use('/report', reportRoutes);
 app.use('/prompt', promptRoutes);
 app.use('/message', messageRoutes);
 app.use('/reaction', reactionRoutes);
@@ -60,6 +63,7 @@ app.use('/notification', notificationRoutes);
 app.use('/subscription', subscriptionRoutes);
 app.use('/dating-preference', datingPreferenceRoutes);
 app.use('/lifestyle-preference', lifestylePreferenceRoutes);
+app.use('/notification-token', notificationTokenRoutes);
 
 /* *****   Global Error   ***** */
 app.use(globalErrorHandler);

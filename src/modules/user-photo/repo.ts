@@ -22,6 +22,11 @@ class UserPhotoRepository {
     return this.repository.save(photos);
   }
 
+  async saveNewPhotos(data: Partial<UserPhoto>[]): Promise<UserPhoto[]> {
+    const photos = this.repository.create(data);
+    return this.repository.save(photos);
+  }
+
   async saveVerifiedPhoto(data: Partial<UserPhoto>, manager: EntityManager): Promise<UserPhoto> {
     const repo = manager.getRepository(UserPhoto);
 
@@ -60,6 +65,16 @@ class UserPhotoRepository {
     const verifiedPicture = photos.find((photo) => photo.isVerified) || null;
 
     return { profilePicture, verifiedPicture };
+  }
+
+  async updateProfilePictureS3Key(
+    userId: string,
+    s3Key: string,
+    manager: EntityManager,
+  ): Promise<void> {
+    await manager
+      .getRepository(UserPhoto)
+      .update({ user: { id: userId }, isPrimary: true }, { s3Key });
   }
 
   async delete(userId: string, s3Key: string): Promise<void> {

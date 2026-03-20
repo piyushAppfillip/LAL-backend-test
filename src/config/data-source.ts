@@ -23,6 +23,8 @@ import { Subscription } from '@/modules/subscription/model';
 import { Conversation } from '@/modules/chat/conversation/model';
 import { DatingPreference } from '@/modules/dating-preference/model';
 import { LifestylePreference } from '@/modules/lifestyle-preference/model';
+import { NotificationToken } from '@/modules/user/notification-tokens/model';
+import { Report } from '@/modules/reports/model';
 
 const isProd = ENV.APP.ENVIRONMENT === 'production';
 
@@ -50,9 +52,11 @@ export const AppDataSource = new DataSource({
     Conversation,
     Message,
     Notification,
+    NotificationToken,
     BlockedUser,
     RemovedUser,
     Announcement,
+    Report,
     Subscription,
   ],
   poolSize: 20,

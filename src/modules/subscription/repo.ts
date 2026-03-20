@@ -1,6 +1,6 @@
 import { Subscription } from './model';
 import { AppDataSource } from '@/config/data-source';
-import { DeepPartial, EntityManager, Like, Repository } from 'typeorm';
+import { DeepPartial, EntityManager, ILike, Repository } from 'typeorm';
 
 class SubscriptionRepository {
   private repository: Repository<Subscription>;
@@ -24,7 +24,7 @@ class SubscriptionRepository {
 
     return repository.findOne({
       where: {
-        originalTransactionId: Like(`${originalTransactionId}%`),
+        originalTransactionId: ILike(`${originalTransactionId.split('..')[0]}%`),
       },
     });
   }
@@ -41,6 +41,17 @@ class SubscriptionRepository {
       { user: { id: userId } as DeepPartial<any> },
       { isTrialModalShown: data.isFreeTrialModalShown },
     );
+  }
+
+  async hasActiveSubscription(userId: string): Promise<boolean> {
+    const result = await this.repository
+      .createQueryBuilder('s')
+      .where('s.user_id = :userId', { userId })
+      .andWhere('s.status IN (:...statuses)', { statuses: ['active', 'cancelled'] })
+      .andWhere('s.current_period_end > NOW()')
+      .getOne();
+
+    return !!result;
   }
 }
 

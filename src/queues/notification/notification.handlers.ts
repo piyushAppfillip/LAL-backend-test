@@ -2,6 +2,7 @@ import admin from '@/config/firebase.config';
 import { userService } from '@/modules/user/service';
 import { NotificationPayload } from './notification.producer';
 import { notificationService } from '@/modules/notification/service';
+import { notificationTokenService } from '@/modules/user/notification-tokens/service';
 
 export interface INotificationHandler {
   handle(payload: NotificationPayload): Promise<void>;
@@ -11,18 +12,21 @@ export class PushNotificationHandler implements INotificationHandler {
   async handle(payload: NotificationPayload): Promise<void> {
     const { recipientId, data } = payload;
 
-    const receiver = await userService.getFcmTokenByUserId(recipientId);
+    const tokens = await notificationTokenService.findTokensByUserId(recipientId);
 
-    if (!receiver?.fcmToken) {
-      console.log(`⚠️ No FCM token for user ${recipientId}, skipping push`);
+    if (!tokens.length) {
+      console.log(`⚠️ No FCM tokens for user ${recipientId}, skipping push`);
       return;
     }
 
-    await admin.messaging().send({
-      token: receiver.fcmToken,
+    await admin.messaging().sendEachForMulticast({
+      tokens,
       notification: {
         title: data.title,
         body: data.body,
+      },
+      data: {
+        ...(data.conversationId && { conversationId: data.conversationId }),
       },
     });
 

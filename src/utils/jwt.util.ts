@@ -10,7 +10,6 @@ interface User {
   id: string;
   name: string;
   email: string;
-  fcmToken: string | null;
   isMatchNotificationEnabled: boolean;
   isProfileViewNotificationEnabled: boolean;
 }
@@ -42,7 +41,6 @@ export class JwtUtil {
         userId: user.id,
         name: user.name,
         email: user.email,
-        fcmToken: user.fcmToken,
         isMatchNotificationEnabled: user.isMatchNotificationEnabled,
         isProfileViewNotificationEnabled: user.isProfileViewNotificationEnabled,
         role,

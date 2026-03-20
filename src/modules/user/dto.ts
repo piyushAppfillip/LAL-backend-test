@@ -14,6 +14,11 @@ import {
   MinLength,
   IsOptional,
   IsEmail,
+  ValidateIf,
+  IsNumber,
+  Min,
+  Max,
+  IsBoolean,
 } from 'class-validator';
 
 class LocationDTO {
@@ -73,16 +78,70 @@ export class OnboardingDTO {
 export class EditUserDetailsDto {
   @Transform(({ value }) => value?.trim())
   @IsString({ message: 'Full name must be a string' })
-  @IsNotEmpty({ message: 'Full name is required' })
+  @IsOptional()
   fullName!: string;
 
   @Transform(({ value }) => value?.trim().toLowerCase())
   @IsEmail({}, { message: 'Please provide a valid email address' })
   @IsNotEmpty({ message: 'Email is required' })
   email!: string;
+}
 
-  @IsDefined({ message: 'Location is required' })
-  @ValidateNested()
-  @Type(() => LocationDTO)
-  location!: LocationDTO;
+export class EditEmailDto {
+  @Transform(({ value }) => value?.trim().toLowerCase())
+  @IsEmail({}, { message: 'Please provide a valid email address' })
+  @IsNotEmpty({ message: 'Email is required' })
+  email!: string;
+
+  @IsNumber({}, { message: 'OTP must be a number' })
+  @IsNotEmpty({ message: 'OTP is required' })
+  @Min(100000, { message: 'OTP must be a 6-digit number' })
+  @Max(999999, { message: 'OTP must be a 6-digit number' })
+  otp!: number;
+}
+
+export class ChangePasswordDto {
+  @IsString({ message: 'Old Password must be a string' })
+  @IsNotEmpty({ message: 'Old Password is required' })
+  oldPassword!: string;
+
+  @IsString({ message: 'New Password must be a string' })
+  @IsNotEmpty({ message: 'New Password is required' })
+  newPassword!: string;
+}
+
+export class NotificationSettingsDto {
+  @IsBoolean({ message: 'isProfileViewNotificationEnabled must be a boolean' })
+  @IsNotEmpty({ message: 'isProfileViewNotificationEnabled is required' })
+  isProfileViewNotificationEnabled!: boolean;
+
+  @IsBoolean({ message: 'isLikeNotificationEnabled must be a boolean' })
+  @IsNotEmpty({ message: 'isLikeNotificationEnabled is required' })
+  isLikeNotificationEnabled!: boolean;
+
+  @IsBoolean({ message: 'isMatchNotificationEnabled must be a boolean' })
+  @IsNotEmpty({ message: 'isMatchNotificationEnabled is required' })
+  isMatchNotificationEnabled!: boolean;
+
+  @IsBoolean({ message: 'isMessageNotificationEnabled must be a boolean' })
+  @IsNotEmpty({ message: 'isMessageNotificationEnabled is required' })
+  isMessageNotificationEnabled!: boolean;
+
+  @IsBoolean({ message: 'isSubscriptionNotificationEnabled must be a boolean' })
+  @IsNotEmpty({ message: 'isSubscriptionNotificationEnabled is required' })
+  isSubscriptionNotificationEnabled!: boolean;
+}
+
+export class DeletePictureDto {
+  @IsString({ message: 'imageUrl must be a string' })
+  @IsNotEmpty({ message: 'imageUrl is required' })
+  imageUrl!: string;
+}
+
+export class DeleteProfileDto {
+  @IsNumber({}, { message: 'OTP must be a number' })
+  @IsNotEmpty({ message: 'OTP is required' })
+  @Min(100000, { message: 'OTP must be a 6-digit number' })
+  @Max(999999, { message: 'OTP must be a 6-digit number' })
+  otp!: number;
 }

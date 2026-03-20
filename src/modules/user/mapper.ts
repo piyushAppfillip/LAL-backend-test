@@ -11,12 +11,14 @@ export const transformUserResponse = (result: any, includePasswordHash: boolean 
     state: result.state,
     city: result.city,
     authType: result.authType,
-    fcmToken: result.fcmToken,
     isVerified: result.isVerified,
     isOnboarded: result.isOnboarded,
     isSuspended: result.isSuspended,
-    isMatchNotificationEnabled: result.isMatchNotificationEnabled,
     isProfileViewNotificationEnabled: result.isProfileViewNotificationEnabled,
+    isLikeNotificationEnabled: result.isLikeNotificationEnabled,
+    isMatchNotificationEnabled: result.isMatchNotificationEnabled,
+    isMessageNotificationEnabled: result.isMessageNotificationEnabled,
+    isSubscriptionNotificationEnabled: result.isSubscriptionNotificationEnabled,
 
     profile:
       result.bio === null
@@ -75,5 +77,7 @@ export const transformUserResponse = (result: any, includePasswordHash: boolean 
     isFreeTrialTaken: result.isFreeTrialTaken,
     isFreeTrialModalShown: result.isFreeTrialModalShown,
     hasSubscription: result.hasSubscription,
+    subscriptionStatus: result.subscriptionStatus,
+    subscriptionValidUntil: result.billingCycleEnd,
   };
 };

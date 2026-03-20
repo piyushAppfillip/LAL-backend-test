@@ -1,8 +1,8 @@
-import { Repository, EntityManager, UpdateResult, Not } from 'typeorm';
 import { User } from './model';
+import { Category } from './enums';
 import { ENV } from '@/config/env.config';
 import { AppDataSource } from '@/config/data-source';
-import { Category } from './enums';
+import { Repository, EntityManager, UpdateResult } from 'typeorm';
 
 class UserRepository {
   private repository: Repository<User>;
@@ -16,38 +16,78 @@ class UserRepository {
     isVerified?: boolean;
     isSuspended?: boolean;
     search?: string;
-  }): Promise<any[]> {
+  }): Promise<any> {
     const { page, isVerified, isSuspended, search } = filters;
 
     const limit = 10;
     const offset = (Number(page) - 1) * limit;
 
+    const params: any[] = [
+      ENV.AWS.CLOUDFRONT.URL, // $1
+      isVerified ?? null, // $2
+      isSuspended ?? null, // $3
+      search ?? null, // $4
+      limit, // $5
+      offset, // $6
+    ];
+
     const query = `
-        SELECT
-          u.id AS "userId",
-          u.full_name AS "fullName",
-          u.email AS "email",
-          up.gender AS "gender",
-          up.occupation AS "occupation",
-          DATE_PART('year', AGE(up.date_of_birth)) AS "age",
-          COUNT(*) OVER() AS "total_count"
-        FROM users u
-        LEFT JOIN user_profiles up ON up.user_id = u.id
-        WHERE u.role_id = 2
-          AND ($1::boolean IS NULL OR u.is_verified = $1)
-          AND ($2::boolean IS NULL OR u.is_suspended = $2)
-          AND ($3::text IS NULL OR u.full_name ILIKE '%' || $3 || '%')
-        LIMIT $4
-        OFFSET $5
+    SELECT
+      COUNT(*) OVER() AS "total_count",
+
+      u.id             AS "userId",
+      u.full_name      AS "fullName",
+      u.email          AS "email",
+      up.gender        AS "gender",
+      up.occupation    AS "occupation",
+      DATE_PART('year', AGE(up.date_of_birth)) AS "age",
+      $1 || '/' || dp.s3_key AS "profilePicture",
+
+      jsonb_build_object(
+        'id',           r.id,
+        'reason',       r.reason,
+        'description',  r.description,
+        'reportedAt',   r.reported_at,
+        'reporter', jsonb_build_object(
+          'id',       reporter.id,
+          'fullName', reporter.full_name,
+          'image',    $1 || '/' || rp.s3_key
+        ),
+        'reported', jsonb_build_object(
+          'id',       u.id,
+          'fullName', u.full_name,
+          'image',    $1 || '/' || dp.s3_key
+        )
+      ) AS "report"
+
+    FROM users u
+    LEFT JOIN user_profiles up ON up.user_id = u.id
+    LEFT JOIN reports r ON r.reported_id = u.id
+    LEFT JOIN users reporter ON reporter.id = r.reporter_id
+    LEFT JOIN user_photos rp ON rp.user_id = reporter.id AND rp.is_primary = true
+    LEFT JOIN user_photos dp ON dp.user_id = u.id AND dp.is_primary = true
+
+    WHERE u.role_id = 2
+      AND ($2::boolean IS NULL OR u.is_verified = $2)
+      AND ($3::boolean IS NULL OR u.is_suspended = $3)
+      AND ($4::text IS NULL OR u.full_name ILIKE '%' || $4 || '%' OR u.email ILIKE '%' || $4 || '%' OR r.reason ILIKE '%' || $4 || '%')
+
+    LIMIT $5
+    OFFSET $6
   `;
 
-    return AppDataSource.query(query, [
-      isVerified ?? null, // $1
-      isSuspended ?? null, // $2
-      search ?? null, // $3
-      limit, // $4
-      offset, // $5
-    ]);
+    const rows = await AppDataSource.query(query, params);
+
+    const total = rows.length > 0 ? parseInt(rows[0].total_count, 10) : 0;
+
+    return {
+      data: rows.map(
+        ({ total_count, ...rest }: { total_count: string; [key: string]: any }) => rest,
+      ),
+      total,
+      page,
+      totalPages: Math.ceil(total / limit),
+    };
   }
 
   async findDashboardStats(filter: 'monthly' | 'annually'): Promise<any> {
@@ -218,8 +258,11 @@ class UserRepository {
         u.is_verified AS "isVerified",
         u.is_onboarded AS "isOnboarded",
         u.is_suspended AS "isSuspended",
-        u.is_match_notification_enabled AS "isMatchNotificationEnabled",
         u.is_profile_view_notification_enabled AS "isProfileViewNotificationEnabled",
+        u.is_like_notification_enabled AS "isLikeNotificationEnabled",
+        u.is_match_notification_enabled AS "isMatchNotificationEnabled",
+        u.is_message_notification_enabled AS "isMessageNotificationEnabled",
+        u.is_subscription_notification_enabled AS "isSubscriptionNotificationEnabled",
 
         /* ---------- PROFILE ---------- */
         up.bio AS "bio",
@@ -282,14 +325,20 @@ class UserRepository {
 
         /* ---------- PHOTOS ---------- */
         COALESCE(
-          json_agg(
-            DISTINCT jsonb_build_object(
-              'id', uph.id,
-              'image', $2 || '/' || uph.s3_key,
-              'isPrimary', uph.is_primary
-            )
-          ) FILTER (WHERE uph.id IS NOT NULL),
-          '[]'
+          (
+            SELECT json_agg(photo_data ORDER BY photo_data->>'isPrimary' DESC)
+            FROM (
+              SELECT DISTINCT jsonb_build_object(
+                'id', uph2.id,
+                'image', $2 || '/' || uph2.s3_key,
+                'isPrimary', uph2.is_primary
+              ) AS photo_data
+              FROM user_photos uph2
+              WHERE uph2.user_id = u.id
+                AND (uph2.is_verified = false OR uph2.is_verified IS NULL)
+            ) AS photos_subquery
+          ),
+          '[]'::json
         ) AS "photos",
 
       /* ---------- TOTAL UNREAD MESSAGES OF CURRENT USER ---------- */
@@ -334,7 +383,25 @@ class UserRepository {
         WHERE s.user_id = u.id
           AND s.status IN ('active', 'cancelled')
           AND s.current_period_end > NOW()
-      ) AS "hasSubscription"
+      ) AS "hasSubscription",
+
+      (
+        SELECT s.status
+        FROM subscriptions s
+        WHERE s.user_id = u.id
+        ORDER BY s.current_period_end DESC
+        LIMIT 1
+      ) AS "subscriptionStatus",
+
+      (
+        SELECT s.current_period_end
+        FROM subscriptions s
+        WHERE s.user_id = u.id
+          AND s.status IN ('active', 'cancelled')
+          AND s.current_period_end > NOW()
+        ORDER BY s.current_period_end DESC
+        LIMIT 1
+      ) AS "billingCycleEnd"
 
       FROM users u
       INNER JOIN roles r ON r.id = u.role_id
@@ -347,11 +414,20 @@ class UserRepository {
       LEFT JOIN dating_preferences dp ON dp.user_id = u.id
       LEFT JOIN user_prompts upm ON upm.user_id = u.id
       LEFT JOIN prompts p ON p.id = upm.prompt_id
-      LEFT JOIN user_photos uph ON uph.user_id = u.id
-                AND (uph.is_verified = false OR uph.is_verified IS NULL)
+      LEFT JOIN removed_users ru ON (
+          (ru.remover_id = $1 AND ru.removed_id = u.id)
+          OR (ru.remover_id = u.id AND ru.removed_id = $1)
+        )
+      LEFT JOIN blocked_users bu ON (
+        (bu.blocker_id = $1 AND bu.blocked_id = u.id)
+        OR (bu.blocker_id = u.id AND bu.blocked_id = $1)
+      )
+      AND bu.is_active = true
 
       WHERE u.role_id = 2
         AND u.id = $1
+        AND ru.id IS NULL
+        AND bu.id IS NULL 
 
       GROUP BY u.id, r.id, up.id, lp.id, dp.id
       LIMIT 1
@@ -462,15 +538,21 @@ class UserRepository {
       ) AS "prompts",
 
       COALESCE(
-        json_agg(
-          DISTINCT jsonb_build_object(
-            'id', uph.id,
-            'image', $1 || '/' || uph.s3_key,
-            'isPrimary', uph.is_primary
-          )
-        ) FILTER (WHERE uph.id IS NOT NULL),
-        '[]'
-      ) AS "photos"
+          (
+            SELECT json_agg(photo_data ORDER BY photo_data->>'isPrimary' DESC)
+            FROM (
+              SELECT DISTINCT jsonb_build_object(
+                'id', uph2.id,
+                'image', $1 || '/' || uph2.s3_key,
+                'isPrimary', uph2.is_primary
+              ) AS photo_data
+              FROM user_photos uph2
+              WHERE uph2.user_id = u.id
+                AND (uph2.is_verified = false OR uph2.is_verified IS NULL)
+            ) AS photos_subquery
+          ),
+          '[]'::json
+        ) AS "photos"
 
     FROM users u
     INNER JOIN roles r ON r.id = u.role_id
@@ -482,20 +564,24 @@ class UserRepository {
     LEFT JOIN lifestyle_preferences lp ON lp.user_id = u.id
     LEFT JOIN user_prompts upm ON upm.user_id = u.id
     LEFT JOIN prompts p ON p.id = upm.prompt_id
-    LEFT JOIN user_photos uph ON uph.user_id = u.id
-      AND (uph.is_verified = false OR uph.is_verified IS NULL)
     LEFT JOIN reactions reac ON reac.reaction_giver_id = $2
       AND reac.reaction_receiver_id = u.id
     LEFT JOIN removed_users ru ON (
              (ru.remover_id = $2 AND ru.removed_id = u.id)
              OR (ru.remover_id = u.id AND ru.removed_id = $2)
          )
+    LEFT JOIN blocked_users bu ON (
+          (bu.blocker_id = $2 AND bu.blocked_id = u.id)
+          OR (bu.blocker_id = u.id AND bu.blocked_id = $2)
+        )
+        AND bu.is_active = true
 
     WHERE u.role_id = 2
       AND u.is_suspended = false
       AND u.is_verified = true
       AND u.id = ANY($3)
       AND reac.id IS NULL
+      AND bu.id IS NULL
       AND ru.id IS NULL
 
       -- Filter by gender (interestedIn)
@@ -562,8 +648,44 @@ class UserRepository {
       .getRawOne();
   }
 
-  async findByEmail(email: string): Promise<User | null> {
-    return this.repository.findOne({ where: { email } });
+  async findByEmail(email: string): Promise<any | null> {
+    const result = await this.repository.query(
+      `
+        SELECT 
+          u.id,
+          u.email,
+          p.s3_key AS "profilePicture"
+        FROM users u
+        LEFT JOIN user_photos p 
+          ON p.user_id = u.id 
+          AND p.is_primary = true
+        WHERE u.email = $1
+        LIMIT 1
+    `,
+      [email],
+    );
+
+    return result[0] ?? null;
+  }
+
+  async findById(userId: string): Promise<any | null> {
+    const result = await this.repository.query(
+      `
+        SELECT 
+          u.id,
+          u.email,
+          p.s3_key AS "profilePicture"
+        FROM users u
+        LEFT JOIN user_photos p 
+          ON p.user_id = u.id 
+          AND p.is_primary = true
+        WHERE u.id = $1
+        LIMIT 1
+    `,
+      [userId],
+    );
+
+    return result[0] ?? null;
   }
 
   async findActiveUserByEmail(email: string): Promise<User | null> {
@@ -577,99 +699,164 @@ class UserRepository {
 
   async findActiveUserByEmailAndRole(email: string, role: string): Promise<any> {
     const query = `
-      SELECT
-        /* ---------- USER ---------- */
-        u.id AS "userId",
-        u.full_name AS "fullName",
-        u.email AS "email",
-        u.password_hash AS "passwordHash",
-        u.country AS "country",
-        u.state AS "state",
-        u.city AS "city",
-        u.auth_type AS "authType",
-        u.fcm_token AS "fcmToken",
-        u.is_verified AS "isVerified",
-        u.is_onboarded AS "isOnboarded",
-        u.is_suspended AS "isSuspended",
-        u.is_match_notification_enabled AS "isMatchNotificationEnabled",
-        u.is_profile_view_notification_enabled AS "isProfileViewNotificationEnabled",
+    SELECT
+      /* ---------- USER ---------- */
+      u.id AS "userId",
+      u.full_name AS "fullName",
+      u.email AS "email",
+      u.password_hash AS "passwordHash",
+      u.country AS "country",
+      u.state AS "state",
+      u.city AS "city",
+      u.auth_type AS "authType",
+      u.is_verified AS "isVerified",
+      u.is_onboarded AS "isOnboarded",
+      u.is_suspended AS "isSuspended",
+      u.is_profile_view_notification_enabled AS "isProfileViewNotificationEnabled",
+      u.is_like_notification_enabled AS "isLikeNotificationEnabled",
+      u.is_match_notification_enabled AS "isMatchNotificationEnabled",
+      u.is_message_notification_enabled AS "isMessageNotificationEnabled",
+      u.is_subscription_notification_enabled AS "isSubscriptionNotificationEnabled",
 
-        /* ---------- PROFILE ---------- */
-        up.bio AS "bio",
-        up.height AS "height",
-        up.unit AS "unit",
-        up.date_of_birth AS "dateOfBirth",
-        up.occupation AS "occupation",
-        up.gender AS "gender",
-        up.body_type AS "bodyType",
-        up.relationship_status AS "relationshipStatus",
-        up.children_preference AS "childrenPreference",
 
-        /* ---------- INTERESTS ---------- */
-        COALESCE(
-          json_agg(
-            DISTINCT jsonb_build_object(
-              'id', i.id,
-              'name', i.name
-            )
-          ) FILTER (WHERE i.id IS NOT NULL),
-          '[]'
-        ) AS "interests",
+      /* ---------- PROFILE ---------- */
+      up.bio AS "bio",
+      up.height AS "height",
+      up.unit AS "unit",
+      up.date_of_birth AS "dateOfBirth",
+      up.occupation AS "occupation",
+      up.gender AS "gender",
+      up.body_type AS "bodyType",
+      up.relationship_status AS "relationshipStatus",
+      up.children_preference AS "childrenPreference",
 
-        /* ---------- LIFESTYLE ---------- */
-        lp.smoking AS "smoking",
-        lp.political_views AS "politicalViews",
-        lp.diet AS "diet",
-        lp.workout_routine AS "workoutRoutine",
+      /* ---------- INTERESTS ---------- */
+      COALESCE(
+        json_agg(
+          DISTINCT jsonb_build_object(
+            'id', i.id,
+            'name', i.name
+          )
+        ) FILTER (WHERE i.id IS NOT NULL),
+        '[]'
+      ) AS "interests",
 
-        /* ---------- DATING ---------- */
-        dp.min_age AS "minAge",
-        dp.max_age AS "maxAge",
-        dp.interested_in AS "interestedIn",
-        dp.looking_for AS "lookingFor",
+      /* ---------- LIFESTYLE ---------- */
+      lp.smoking AS "smoking",
+      lp.political_views AS "politicalViews",
+      lp.diet AS "diet",
+      lp.workout_routine AS "workoutRoutine",
 
-        /* ---------- PROMPTS ---------- */
-        COALESCE(
-          json_agg(
-            DISTINCT jsonb_build_object(
-              'id', p.id,
-              'question', p.question_en,
-              'answer', upm.answer
-            )
-          ) FILTER (WHERE p.id IS NOT NULL),
-          '[]'
-        ) AS "prompts",
+      /* ---------- DATING ---------- */
+      dp.min_age AS "minAge",
+      dp.max_age AS "maxAge",
+      dp.interested_in AS "interestedIn",
+      dp.looking_for AS "lookingFor",
 
-        /* ---------- PHOTOS ---------- */
-        COALESCE(
-          json_agg(
-            DISTINCT jsonb_build_object(
-              'id', uph.id,
-              'image', $3 || '/' || uph.s3_key,
-              'isPrimary', uph.is_primary
-            )
-          ) FILTER (WHERE uph.id IS NOT NULL),
-          '[]'
-        ) AS "photos"
+      /* ---------- PROMPTS ---------- */
+      COALESCE(
+        json_agg(
+          DISTINCT jsonb_build_object(
+            'id', p.id,
+            'question', p.question_en,
+            'answer', upm.answer
+          )
+        ) FILTER (WHERE p.id IS NOT NULL),
+        '[]'
+      ) AS "prompts",
 
-      FROM users u
-      INNER JOIN roles r ON r.id = u.role_id
-      LEFT JOIN user_profiles up ON up.user_id = u.id
-      LEFT JOIN user_interests ui ON ui.user_id = u.id
-      LEFT JOIN interests i ON i.id = ui.interest_id
-      LEFT JOIN lifestyle_preferences lp ON lp.user_id = u.id
-      LEFT JOIN dating_preferences dp ON dp.user_id = u.id
-      LEFT JOIN user_prompts upm ON upm.user_id = u.id
-      LEFT JOIN prompts p ON p.id = upm.prompt_id
-      LEFT JOIN user_photos uph ON uph.user_id = u.id
-                AND (uph.is_verified = false OR uph.is_verified IS NULL)
+      /* ---------- PHOTOS ---------- */
+      COALESCE(
+        json_agg(
+          DISTINCT jsonb_build_object(
+            'id', uph.id,
+            'image', $3 || '/' || uph.s3_key,
+            'isPrimary', uph.is_primary
+          )
+        ) FILTER (WHERE uph.id IS NOT NULL),
+        '[]'
+      ) AS "photos",
 
-      WHERE u.email = $1
-        AND r.name = $2
+      /* ---------- TOTAL UNREAD MESSAGES OF CURRENT USER ---------- */
+      (
+        SELECT COUNT(*)
+        FROM messages
+        WHERE receiver_id = u.id
+        AND status != 'seen'
+      ) AS "totalUnreadMessages",
 
-      GROUP BY u.id, r.id, up.id, lp.id, dp.id
-      LIMIT 1
-    `;
+      EXISTS (
+        SELECT 1
+        FROM notifications
+        WHERE recipient_id = u.id
+        AND is_read = false
+      ) AS "hasUnreadNotifications",
+
+      EXISTS (
+        SELECT 1
+        FROM subscriptions s
+        WHERE s.user_id = u.id
+          AND s.is_trial_taken = true
+      ) AS "isFreeTrialTaken",
+
+      EXISTS (
+      SELECT 1
+      FROM subscriptions s
+      WHERE s.user_id = u.id
+      AND s.is_trial_modal_shown = true
+    ) AS "isFreeTrialModalShown",
+
+      EXISTS (
+        SELECT 1
+        FROM subscriptions s
+        WHERE s.user_id = u.id
+          AND s.is_trial = true
+      ) AS "hasFreeTrial",
+
+      EXISTS (
+        SELECT 1
+        FROM subscriptions s
+        WHERE s.user_id = u.id
+          AND s.status IN ('active', 'cancelled')
+          AND s.current_period_end > NOW()
+      ) AS "hasSubscription",
+
+      (
+        SELECT s.status
+        FROM subscriptions s
+        WHERE s.user_id = u.id
+        ORDER BY s.current_period_end DESC
+        LIMIT 1
+      ) AS "subscriptionStatus",
+
+      (
+        SELECT s.current_period_end
+        FROM subscriptions s
+        WHERE s.user_id = u.id
+          AND s.status IN ('active', 'cancelled')
+          AND s.current_period_end > NOW()
+        ORDER BY s.current_period_end DESC
+        LIMIT 1
+      ) AS "billingCycleEnd"
+
+    FROM users u
+    INNER JOIN roles r ON r.id = u.role_id
+    LEFT JOIN user_profiles up ON up.user_id = u.id
+    LEFT JOIN user_interests ui ON ui.user_id = u.id
+    LEFT JOIN interests i ON i.id = ui.interest_id
+    LEFT JOIN lifestyle_preferences lp ON lp.user_id = u.id
+    LEFT JOIN dating_preferences dp ON dp.user_id = u.id
+    LEFT JOIN user_prompts upm ON upm.user_id = u.id
+    LEFT JOIN prompts p ON p.id = upm.prompt_id
+    LEFT JOIN user_photos uph ON uph.user_id = u.id
+              AND (uph.is_verified = false OR uph.is_verified IS NULL)
+
+    WHERE u.email = $1
+      AND r.name = $2
+
+    GROUP BY u.id, r.id, up.id, lp.id, dp.id
+    LIMIT 1
+  `;
 
     const result = await AppDataSource.query(query, [
       email,
@@ -694,149 +881,178 @@ class UserRepository {
     const category = filters.category || 'all';
 
     const query = `
-    WITH filtered_reactions AS (
-      SELECT DISTINCT ON (u.id)
-        /* ---------- CATEGORY ---------- */
-        $4::text AS "category",
-        
-        /* ---------- MATCH/REACTION ---------- */
-        m.id IS NOT NULL AS "isMatch",
-        r.match_score AS "matchScore",
-        CASE
-          WHEN m.id IS NOT NULL THEN m.id
-          ELSE r.id
-        END AS "id",
-        CASE
-          WHEN m.id IS NOT NULL THEN m.matched_at
-          ELSE r.created_at
-        END AS "createdAt",
-        
-        /* ---------- OTHER USER ---------- */
-        u.id AS "userId",
-        u.full_name AS "fullName",
-        up.bio AS "bio",
-        up.occupation AS "occupation",
-        DATE_PART('year', AGE(up.date_of_birth)) AS "age",
-        
-        /* ---------- INTERESTS ---------- */
-        COALESCE(
-          json_agg(
-            DISTINCT jsonb_build_object(
-              'id', i.id,
-              'name', i.name
-            )
-          ) FILTER (WHERE i.id IS NOT NULL),
-          '[]'
-        ) AS "interests",
-        
-        /* ---------- PROFILE PHOTO ---------- */
-        MAX(
-          CASE 
-            WHEN uph.is_primary = true 
-            THEN $2 || '/' || uph.s3_key 
+        WITH filtered_reactions AS (
+          SELECT DISTINCT ON (u.id)
+            /* ---------- CATEGORY ---------- */
+            $4::text AS "category",
+            
+            /* ---------- MATCH/REACTION ---------- */
+            m.id IS NOT NULL AS "isMatch",
+            r.match_score AS "matchScore",
+            CASE
+              WHEN m.id IS NOT NULL THEN m.id
+              ELSE r.id
+            END AS "id",
+            CASE
+              WHEN m.id IS NOT NULL THEN m.matched_at
+              ELSE r.created_at
+            END AS "createdAt",
+            
+            /* ---------- OTHER USER ---------- */
+            u.id AS "userId",
+            u.full_name AS "fullName",
+            up.bio AS "bio",
+            up.occupation AS "occupation",
+            DATE_PART('year', AGE(up.date_of_birth)) AS "age",
+            
+            /* ---------- INTERESTS ---------- */
+            COALESCE(
+              json_agg(
+                DISTINCT jsonb_build_object(
+                  'id', i.id,
+                  'name', i.name
+                )
+              ) FILTER (WHERE i.id IS NOT NULL),
+              '[]'
+            ) AS "interests",
+            
+            /* ---------- PROFILE PHOTO ---------- */
+            MAX(
+              CASE 
+                WHEN uph.is_primary = true 
+                THEN $2 || '/' || uph.s3_key 
+              END
+            ) AS "profilePic"
+            
+          FROM reactions r
+          
+          /* Get the other user based on whether I'm giver or receiver */
+          INNER JOIN users u ON u.id = CASE
+            WHEN r.reaction_giver_id = $1 THEN r.reaction_receiver_id
+            WHEN r.reaction_receiver_id = $1 THEN r.reaction_giver_id
           END
-        ) AS "profilePic"
-        
-      FROM reactions r
-      
-      /* Get the other user based on whether I'm giver or receiver */
-      INNER JOIN users u ON u.id = CASE
-        WHEN r.reaction_giver_id = $1 THEN r.reaction_receiver_id
-        WHEN r.reaction_receiver_id = $1 THEN r.reaction_giver_id
-      END
-      
-      /* Check if this reaction is part of a match */
-      LEFT JOIN matches m ON (
-        (m.user1_id = $1 AND m.user2_id = u.id)
-        OR
-        (m.user2_id = $1 AND m.user1_id = u.id)
-      )
-      
-      LEFT JOIN user_profiles up ON up.user_id = u.id
-      LEFT JOIN user_interests ui ON ui.user_id = u.id
-      LEFT JOIN interests i ON i.id = ui.interest_id
-      LEFT JOIN user_photos uph ON uph.user_id = u.id
-      LEFT JOIN removed_users ru ON (
-             (ru.remover_id = $1 AND ru.removed_id = r.reaction_receiver_id)
-             OR (ru.remover_id = r.reaction_receiver_id AND ru.removed_id = $1)
-         )
-      
-      WHERE 
-        (r.reaction_giver_id = $1 OR r.reaction_receiver_id = $1)
-        AND r.reaction_type = 'like'
-        AND ru.id IS NULL
-        AND ($3::text IS NULL OR u.full_name ILIKE '%' || $3 || '%')
-        AND (
-          -- For 'all': if no match exists, status must be pending
-          ($4::text = 'all' AND (m.id IS NOT NULL OR (m.id IS NULL AND r.status = 'pending')))
-          OR ($4 = 'matches' AND m.id IS NOT NULL)
-          OR ($4 = 'liked' AND r.reaction_giver_id = $1 AND r.status = 'pending' AND m.id IS NULL)
-          OR ($4 = 'like_me' AND r.reaction_receiver_id = $1 AND r.status = 'pending' AND m.id IS NULL)
+          
+          /* Check if this reaction is part of a match */
+          LEFT JOIN matches m ON (
+            (m.user1_id = $1 AND m.user2_id = u.id)
+            OR
+            (m.user2_id = $1 AND m.user1_id = u.id)
+          )
+          
+          LEFT JOIN user_profiles up ON up.user_id = u.id
+          LEFT JOIN user_interests ui ON ui.user_id = u.id
+          LEFT JOIN interests i ON i.id = ui.interest_id
+          LEFT JOIN user_photos uph ON uph.user_id = u.id
+          LEFT JOIN removed_users ru ON (
+            (ru.remover_id = $1 AND ru.removed_id = r.reaction_receiver_id)
+            OR (ru.remover_id = r.reaction_receiver_id AND ru.removed_id = $1)
+          )
+          LEFT JOIN blocked_users bu ON (
+            (bu.blocker_id = $1 AND bu.blocked_id = u.id)
+            OR (bu.blocker_id = u.id AND bu.blocked_id = $1)
+          )
+          AND bu.is_active = true
+          
+          WHERE 
+            (r.reaction_giver_id = $1 OR r.reaction_receiver_id = $1)
+            AND r.reaction_type = 'like'
+            AND ru.id IS NULL
+            AND bu.id IS NULL
+            AND ($3::text IS NULL OR u.full_name ILIKE '%' || $3 || '%')
+            AND (
+              ($4::text = 'all' AND (m.id IS NOT NULL OR (m.id IS NULL AND r.status = 'pending')))
+              OR ($4 = 'matches' AND m.id IS NOT NULL)
+              OR ($4 = 'liked' AND r.reaction_giver_id = $1 AND r.status = 'pending' AND m.id IS NULL)
+              OR ($4 = 'like_me' AND r.reaction_receiver_id = $1 AND r.status = 'pending' AND m.id IS NULL)
+            )
+            
+          GROUP BY 
+            m.id,
+            m.matched_at,
+            r.id,
+            r.created_at,
+            r.reaction_giver_id,
+            r.reaction_receiver_id,
+            u.id,
+            up.id
+            
+          ORDER BY 
+            u.id,
+            CASE
+              WHEN m.id IS NOT NULL THEN m.matched_at
+              ELSE r.created_at
+            END DESC
+        ),
+        counts AS (
+          SELECT
+            -- Matches count
+            (SELECT COUNT(*) 
+            FROM matches m
+            LEFT JOIN removed_users ru ON (
+              (ru.remover_id = $1 AND ru.removed_id = CASE WHEN m.user1_id = $1 THEN m.user2_id ELSE m.user1_id END)
+              OR (ru.remover_id = CASE WHEN m.user1_id = $1 THEN m.user2_id ELSE m.user1_id END AND ru.removed_id = $1)
+            )
+            LEFT JOIN blocked_users bu ON (
+              (bu.blocker_id = $1 AND bu.blocked_id = CASE WHEN m.user1_id = $1 THEN m.user2_id ELSE m.user1_id END)
+              OR (bu.blocker_id = CASE WHEN m.user1_id = $1 THEN m.user2_id ELSE m.user1_id END AND bu.blocked_id = $1)
+            )
+            AND bu.is_active = true
+            
+            WHERE $1 IN (m.user1_id, m.user2_id)
+              AND ru.id IS NULL
+              AND bu.id IS NULL
+            ) AS "matchesCount",
+            
+            -- Liked count (users I liked)
+            (SELECT COUNT(DISTINCT r.reaction_receiver_id)
+            FROM reactions r
+            LEFT JOIN removed_users ru ON (
+              (ru.remover_id = $1 AND ru.removed_id = r.reaction_receiver_id)
+              OR (ru.remover_id = r.reaction_receiver_id AND ru.removed_id = $1)
+            )
+            LEFT JOIN blocked_users bu ON (
+              (bu.blocker_id = $1 AND bu.blocked_id = r.reaction_receiver_id)
+              OR (bu.blocker_id = r.reaction_receiver_id AND bu.blocked_id = $1)
+            )
+            AND bu.is_active = true
+            WHERE r.reaction_giver_id = $1
+              AND r.reaction_type = 'like'
+              AND r.status = 'pending'
+              AND ru.id IS NULL
+              AND bu.id IS NULL
+            ) AS "likedCount",
+            
+            -- Liked me count (users who liked me)
+            (SELECT COUNT(DISTINCT r.reaction_giver_id)
+            FROM reactions r
+            LEFT JOIN removed_users ru ON (
+              (ru.remover_id = $1 AND ru.removed_id = r.reaction_giver_id)
+              OR (ru.remover_id = r.reaction_giver_id AND ru.removed_id = $1)
+            )
+            LEFT JOIN blocked_users bu ON (
+              (bu.blocker_id = $1 AND bu.blocked_id = r.reaction_giver_id)
+              OR (bu.blocker_id = r.reaction_giver_id AND bu.blocked_id = $1)
+            )
+            AND bu.is_active = true
+            WHERE r.reaction_receiver_id = $1
+              AND r.reaction_type = 'like'
+              AND r.status = 'pending'
+              AND ru.id IS NULL
+              AND bu.id IS NULL
+            ) AS "likeMeCount"
         )
-        
-      GROUP BY 
-        m.id,
-        m.matched_at,
-        r.id,
-        r.created_at,
-        r.reaction_giver_id,
-        r.reaction_receiver_id,
-        u.id,
-        up.id
-        
-      ORDER BY 
-        u.id,
-        CASE
-          WHEN m.id IS NOT NULL THEN m.matched_at
-          ELSE r.created_at
-        END DESC
-    ),
-    counts AS (
-      SELECT
-        -- Matches count
-        (SELECT COUNT(*) 
-         FROM matches m
-         WHERE $1 IN (m.user1_id, m.user2_id)
-        ) AS "matchesCount",
-        
-        -- Liked count (users I liked)
-        (SELECT COUNT(DISTINCT r.reaction_receiver_id)
-         FROM reactions r
-         LEFT JOIN removed_users ru ON (
-             (ru.remover_id = $1 AND ru.removed_id = r.reaction_receiver_id)
-             OR (ru.remover_id = r.reaction_receiver_id AND ru.removed_id = $1)
-         )
-         WHERE r.reaction_giver_id = $1
-           AND r.reaction_type = 'like'
-           AND r.status = 'pending'
-           AND ru.id IS NULL
-        ) AS "likedCount",
-        
-        -- Liked me count (users who liked me)
-        (SELECT COUNT(DISTINCT r.reaction_giver_id)
-         FROM reactions r
-         LEFT JOIN removed_users ru ON (
-             (ru.remover_id = $1 AND ru.removed_id = r.reaction_giver_id)
-             OR (ru.remover_id = r.reaction_giver_id AND ru.removed_id = $1)
-         )
-         WHERE r.reaction_receiver_id = $1
-           AND r.reaction_type = 'like'
-           AND r.status = 'pending'
-           AND ru.id IS NULL
-        ) AS "likeMeCount"
-    )
-    SELECT 
-      COUNT(*) OVER() AS "totalCount",
-      c."matchesCount",
-      c."likedCount",
-      c."likeMeCount",
-      fr.*
-    FROM counts c
-    LEFT JOIN filtered_reactions fr ON true
-    ORDER BY fr."createdAt" DESC NULLS LAST
-    LIMIT $5
-    OFFSET $6
-  `;
+        SELECT 
+          COUNT(*) OVER() AS "totalCount",
+          c."matchesCount",
+          c."likedCount",
+          c."likeMeCount",
+          fr.*
+        FROM counts c
+        LEFT JOIN filtered_reactions fr ON true
+        ORDER BY fr."createdAt" DESC NULLS LAST
+        LIMIT $5
+        OFFSET $6
+`;
 
     return AppDataSource.query(query, [
       userId, // $1
@@ -848,28 +1064,12 @@ class UserRepository {
     ]);
   }
 
-  async findFcmTokenByUserId(userId: string) {
-    // const selectFields: (keyof User)[] = [
-    //   'fcmToken',
-    //   type === 'match' ? 'isMatchNotificationEnabled',
-    // ];
-
-    return this.repository.findOne({
+  async isUserSuspended(userId: string): Promise<boolean> {
+    const user = await this.repository.findOne({
       where: { id: userId },
-      select: ['fcmToken'],
+      select: ['isSuspended'],
     });
-  }
-
-  async findUsersWithFcmToken(batchSize: number, offset: number) {
-    return AppDataSource.query(
-      `SELECT id, fcm_token
-         FROM users
-         WHERE role_id = 2
-           AND is_suspended = false
-           AND fcm_token IS NOT NULL
-         LIMIT $1 OFFSET $2`,
-      [batchSize, offset],
-    );
+    return user?.isSuspended ?? false;
   }
 
   async save(userData: Partial<User>): Promise<User> {
@@ -900,9 +1100,14 @@ class UserRepository {
 
   async updateUserDetailsById(
     userId: string,
-    userDetails: { fullName: string; country: string; city: string; state: string },
+    userDetails: { fullName: string },
+    manager: EntityManager,
   ): Promise<UpdateResult> {
-    return this.repository.update({ id: userId }, userDetails);
+    return manager.getRepository(User).update({ id: userId }, userDetails);
+  }
+
+  async updateEmailById(userId: string, email: string): Promise<UpdateResult> {
+    return this.repository.update({ id: userId }, { email });
   }
 
   async updateIsVerifiedById(userId: string, manager: EntityManager): Promise<UpdateResult> {
@@ -915,14 +1120,112 @@ class UserRepository {
     return repo.update({ id: userId }, { isOnboarded: true });
   }
 
-  async updateFcmTokenByEmail(email: string, fcmToken: string): Promise<UpdateResult> {
-    await this.repository.update({ fcmToken, email: Not(email) }, { fcmToken: null });
-    return this.repository.update({ email }, { fcmToken });
+  async updateIsSuspendedById(
+    userId: string,
+    isSuspended: boolean,
+    manager?: EntityManager,
+  ): Promise<UpdateResult> {
+    const repo = manager ? manager.getRepository(User) : this.repository;
+    return repo.update({ id: userId }, { isSuspended });
   }
 
   async deleteUserById(userId: string): Promise<boolean> {
     const result = await this.repository.delete({ id: userId });
     return result.affected ? true : false;
+  }
+
+  async findPasswordById(userId: string): Promise<string> {
+    const user = await this.repository.findOne({
+      where: { id: userId },
+      select: ['passwordHash'],
+    });
+
+    if (!user) throw new Error('User not found');
+
+    return user.passwordHash;
+  }
+
+  async updatePasswordById(userId: string, hashedPassword: string): Promise<UpdateResult> {
+    return this.repository.update({ id: userId }, { passwordHash: hashedPassword });
+  }
+
+  async updateNotificationSettingsById(
+    userId: string,
+    settings: {
+      isProfileViewNotificationEnabled?: boolean;
+      isLikeNotificationEnabled?: boolean;
+      isMatchNotificationEnabled?: boolean;
+      isMessageNotificationEnabled?: boolean;
+      isSubscriptionNotificationEnabled?: boolean;
+    },
+  ): Promise<UpdateResult> {
+    return this.repository.update({ id: userId }, settings);
+  }
+
+  async findUsersWithTokens(batchSize: number, offset: number) {
+    return AppDataSource.query(
+      `
+    SELECT 
+      u.id AS "userId",
+      array_agg(nt.token) AS "fcmTokens"
+    FROM users u
+    INNER JOIN notification_tokens nt ON nt.user_id = u.id
+    WHERE u.role_id = 2
+      AND u.is_suspended = false
+    GROUP BY u.id
+    LIMIT $1 OFFSET $2
+    `,
+      [batchSize, offset],
+    );
+  }
+
+  async findNotificationSettingsById(
+    userId: string,
+    manager?: EntityManager,
+  ): Promise<{
+    isProfileViewNotificationEnabled: boolean;
+    isLikeNotificationEnabled: boolean;
+    isMatchNotificationEnabled: boolean;
+    isMessageNotificationEnabled: boolean;
+    isSubscriptionNotificationEnabled: boolean;
+  } | null> {
+    const repo = manager ? manager.getRepository(User) : this.repository;
+
+    const result = await repo.findOne({
+      where: { id: userId },
+      select: [
+        'isProfileViewNotificationEnabled',
+        'isLikeNotificationEnabled',
+        'isMatchNotificationEnabled',
+        'isMessageNotificationEnabled',
+        'isSubscriptionNotificationEnabled',
+      ],
+    });
+
+    return result ?? null;
+  }
+
+  async findUserAuthStatus(
+    userId: string,
+  ): Promise<{ isSuspended: boolean; hasSubscription: boolean }> {
+    const result = await this.repository
+      .createQueryBuilder('u')
+      .select('u.is_suspended', 'isSuspended')
+      .addSelect(`CASE WHEN s.id IS NOT NULL THEN true ELSE false END`, 'hasSubscription')
+      .leftJoin(
+        'subscriptions',
+        's',
+        `s.user_id = u.id 
+       AND s.status IN ('active', 'cancelled') 
+       AND s.current_period_end > NOW()`,
+      )
+      .where('u.id = :userId', { userId })
+      .getRawOne();
+
+    return {
+      isSuspended: result?.isSuspended ?? false,
+      hasSubscription: result?.hasSubscription ?? false,
+    };
   }
 }
 

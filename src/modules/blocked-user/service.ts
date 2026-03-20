@@ -36,6 +36,10 @@ class BlockUserService {
     return blockedUserRepository.updateBlockStatus(userId, blockedId);
   }
 
+  async getBlockersList(userId: string, filters: { page?: number }) {
+    return blockedUserRepository.findBlockedUsersWithDetails(userId, filters);
+  }
+
   async isUserBlocked(blockerId: string, blockedId: string): Promise<boolean> {
     const blocked = await blockedUserRepository.findBlockedUserByUserId(blockerId, blockedId);
     return blocked?.isActive === true;

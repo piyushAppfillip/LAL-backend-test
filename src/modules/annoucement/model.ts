@@ -1,4 +1,5 @@
 import { Entity, PrimaryGeneratedColumn, CreateDateColumn, Column } from 'typeorm';
+import { AnnouncementStatus } from './enums';
 
 @Entity('announcements')
 export class Announcement {
@@ -10,6 +11,13 @@ export class Announcement {
 
   @Column({ type: 'text' })
   description: string;
+
+  @Column({
+    type: 'enum',
+    enum: AnnouncementStatus,
+    default: AnnouncementStatus.PENDING,
+  })
+  status: AnnouncementStatus;
 
   @Column({ type: 'timestamptz', name: 'scheduled_time' })
   scheduledTime: Date;

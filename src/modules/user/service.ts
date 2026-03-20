@@ -1,9 +1,8 @@
 import { User } from './model';
 import { Category } from './enums';
-import { EditUserDetailsDto, OnboardingDTO } from './dto';
 import * as UserMapper from './mapper';
 import { userRepository } from './repo';
-import { NotificationType } from '@/constants';
+import { ENV } from '@/config/env.config';
 import { USER_ERROR_MESSAGES } from './message';
 import { BadRequestException } from '@/exceptions';
 import { AppDataSource } from '@/config/data-source';
@@ -11,8 +10,16 @@ import { DeepPartial, EntityManager, Not } from 'typeorm';
 import { interestService } from '@/modules/interest/service';
 import { userPhotoService } from '@/modules/user-photo/service';
 import { userProfileService } from '@/modules/user-profile/service';
-import { S3Util, RekognitionUtil, CacheUtil, MessageUtil } from '@/utils';
+import { GenderEnum, NotificationType, OtpAction } from '@/constants';
 import { NotificationProducer } from '@/queues/notification/notification.producer';
+import { S3Util, RekognitionUtil, CacheUtil, MessageUtil, PasswordUtil, OtpUtil } from '@/utils';
+import {
+  ChangePasswordDto,
+  EditEmailDto,
+  EditUserDetailsDto,
+  NotificationSettingsDto,
+  OnboardingDTO,
+} from './dto';
 
 interface UserHistoryFilters {
   page?: number;
@@ -41,6 +48,11 @@ class UserService {
    *  PUBLIC METHODS - User Queries
    *  --------------------------------------------------------------------------
    */
+
+  /*   --------------------------------------------------------------------------
+   *  FOR ADMIN
+   *  --------------------------------------------------------------------------
+   */
   async getUsers(filters: {
     page?: number;
     search?: string;
@@ -49,18 +61,19 @@ class UserService {
     name?: string;
   }) {
     const result = await userRepository.findUsers(filters);
-
-    const total = result.length > 0 ? Number(result[0].total_count) : 0;
+    const total = result.total ?? 0;
     const page = filters.page || 1;
     const totalPages = Math.ceil(total / 10);
 
-    const data = result.map((r) => ({
+    const data = result.data.map((r: any) => ({
       userId: r.userId,
       name: r.fullName,
       email: r.email,
-      gender: r.gender,
+      gender: r.gender === GenderEnum.PREFER_NOT_TO_SAY ? 'Prefer not to say' : r.gender,
       occupation: r.occupation,
       age: Number(r.age),
+      profilePicture: r.profilePicture,
+      report: r.report,
     }));
 
     return {
@@ -80,6 +93,10 @@ class UserService {
     return userRepository.findDashboardStats(filter);
   }
 
+  /*   --------------------------------------------------------------------------
+   *  FOR USER
+   *  --------------------------------------------------------------------------
+   */
   async getUserDetailsById(userId: string, languageCode: string, currentUser?: any) {
     const result = await userRepository.findActiveUserById(userId, languageCode);
 
@@ -158,6 +175,10 @@ class UserService {
     return this.formatSimilarUsersResponse(similarUsers, similarUserIds, filters);
   }
 
+  /*   --------------------------------------------------------------------------
+   *  USER HISTORY
+   *  --------------------------------------------------------------------------
+   */
   async getHistory(userId: string, filters: UserHistoryFilters) {
     const userHistory = await userRepository.findUserHistory(userId, filters);
 
@@ -205,7 +226,7 @@ class UserService {
     files: UploadedFiles | undefined,
     languageCode: string,
   ) {
-    this.validateUploadedFiles(files, languageCode);
+    await this.validateUploadedFiles(files, languageCode);
 
     const { profilePicture, images } = files!;
 
@@ -217,14 +238,14 @@ class UserService {
   }
 
   async verifyUser(userId: string, file: Express.Multer.File | undefined, languageCode: string) {
-    this.validateVerificationFile(file, languageCode);
+    await this.validateVerificationFile(file, languageCode);
 
     const verificationImageBuffer = file!.buffer;
 
     const { profilePicture, verifiedPicture } =
       await userPhotoService.getProfileAndVerifiedPicturesByUserId(userId);
 
-    this.validateVerificationEligibility(profilePicture, verifiedPicture, languageCode);
+    await this.validateVerificationEligibility(profilePicture, verifiedPicture, languageCode);
 
     await this.validateVerificationImageHasFace(verificationImageBuffer, languageCode);
 
@@ -237,67 +258,170 @@ class UserService {
       languageCode,
     );
 
-    return this.executeTransaction(async (manager) => {
-      const s3Key = await S3Util.uploadFile(
-        `users/${userId}/verification`,
-        verificationImageBuffer,
-        file!.mimetype,
-      );
+    const s3Key = await S3Util.uploadFile(
+      `users/${userId}/verification`,
+      verificationImageBuffer,
+      file!.mimetype,
+    );
 
-      await userPhotoService.saveVerifiedPicture(
-        {
-          user: { id: userId } as DeepPartial<any>,
-          s3Key,
-          isVerified: true,
-        },
-        manager,
-      );
+    try {
+      await this.executeTransaction(async (manager) => {
+        await userPhotoService.saveVerifiedPicture(
+          { user: { id: userId } as DeepPartial<any>, s3Key, isVerified: true },
+          manager,
+        );
 
-      await this.markUserAsVerifiedById(userId, manager);
-
-      await CacheUtil.invalidateAll();
-
-      return {
-        similarity: response.FaceMatches[0].Similarity,
-      };
-    });
-  }
-
-  async editUserDetails(user: any, data: EditUserDetailsDto) {
-    const userDetails = await userRepository.findByEmail(user.email);
-
-    if (userDetails?.id !== user.userId) throw new BadRequestException('Email is already taken');
-
-    if (userDetails?.email !== user.email) {
-      console.log('Send Email');
+        await this.markUserAsVerifiedById(userId, manager);
+        await CacheUtil.invalidateAll();
+      });
+    } catch (error) {
+      /* ***** Compensate: clean up the orphaned S3 file ***** */
+      await S3Util.deleteFile(s3Key);
+      throw error;
     }
 
-    return userRepository.updateUserDetailsById(user.userId, {
-      fullName: data.fullName,
-      city: data.location.city,
-      state: data.location.state,
-      country: data.location.country,
+    return { similarity: response.FaceMatches[0].Similarity };
+  }
+
+  /*   --------------------------------------------------------------------------
+   *  FOR SETTINGS
+   *  --------------------------------------------------------------------------
+   */
+  async editUserDetails(
+    user: any,
+    data: EditUserDetailsDto,
+    profilePicture: Express.MulterS3.File | undefined,
+    languageCode: string,
+  ) {
+    const { email, fullName } = data;
+
+    const userDetails = await this.validateUserAvailability(user, languageCode);
+
+    const isEmailChanged = email !== userDetails.email;
+
+    if (isEmailChanged) {
+      await OtpUtil.send(email, OtpAction.EditEmail);
+    }
+
+    const updatedUser = await this.executeTransaction(async (manager) => {
+      const [updated] = await Promise.all([
+        this.updateUserProfile(userDetails.id, { fullName }, manager),
+        this.updateProfilePictureIfProvided(userDetails, profilePicture, manager),
+      ]);
+
+      return updated;
     });
+
+    return { userDetails: updatedUser, isEmailChanged };
+  }
+
+  async updateEmail(userId: string, data: EditEmailDto, languageCode: string) {
+    const { email, otp } = data;
+
+    await OtpUtil.verify({
+      email,
+      action: OtpAction.EditEmail,
+      otp,
+      languageCode,
+    });
+
+    return userRepository.updateEmailById(userId, email);
+  }
+
+  async editPicture(userId: string, images: Express.MulterS3.File[], languageCode: string) {
+    if (!images || images.length === 0) {
+      throw new BadRequestException(
+        MessageUtil.getLocalizedMessage(USER_ERROR_MESSAGES.NO_FILES_UPLOADED, languageCode),
+      );
+    }
+
+    const photos = images.map((image) => ({
+      user: { id: userId } as DeepPartial<any>,
+      s3Key: image.key,
+    }));
+
+    const result = await userPhotoService.addPhotos(photos);
+
+    return result.map((photo: any) => ({
+      ...photo,
+      s3Key: `${ENV.AWS.CLOUDFRONT.URL}/${photo.s3Key}`,
+    }));
+  }
+
+  async changePassword(userId: string, data: ChangePasswordDto, languageCode: string) {
+    const passwordHash = await userRepository.findPasswordById(userId);
+
+    await this.validatePassword(data.oldPassword, passwordHash, languageCode);
+    await this.validatePasswordNotSame(data.newPassword, passwordHash, languageCode);
+
+    const hashedPassword = await PasswordUtil.hashPassword(data.newPassword);
+
+    return userRepository.updatePasswordById(userId, hashedPassword);
   }
 
   async deletePicture(userId: string, s3Key: string) {
     await Promise.all([S3Util.deleteFile(s3Key), userPhotoService.deletePicture(userId, s3Key)]);
   }
 
-  async getFcmTokenByUserId(userId: string) {
-    return userRepository.findFcmTokenByUserId(userId);
+  async updateNotificationSettings(userId: string, data: NotificationSettingsDto) {
+    return userRepository.updateNotificationSettingsById(userId, data);
   }
 
-  async updateFcmTokenByEmail(email: string, fcmToken: string) {
-    return userRepository.updateFcmTokenByEmail(email, fcmToken);
+  async deleteUserProfile(userId: string, languageCode: string) {
+    const userDetails = await userRepository.findActiveUserById(userId, languageCode);
+
+    return OtpUtil.send(userDetails.email, OtpAction.DeleteProfile);
   }
 
-  async deleteUserProfileById(userId: string) {
+  async confirmDeleteProfile(user: any, otp: number, languageCode: string) {
+    const { email, userId } = user;
+
+    await OtpUtil.verify({
+      email,
+      otp,
+      action: OtpAction.DeleteProfile,
+      languageCode,
+    });
+
     return userRepository.deleteUserById(userId);
   }
 
-  async getUsersWithFcmToken(batchSize: number, offset: number) {
-    return userRepository.findUsersWithFcmToken(batchSize, offset);
+  async deleteAccount(userId: string) {
+    return userRepository.deleteUserById(userId);
+  }
+
+  /*   --------------------------------------------------------------------------
+   *  FOR MIDDLEWARE
+   *  --------------------------------------------------------------------------
+   */
+  async getUserAuthStatus(
+    userId: string,
+  ): Promise<{ isSuspended: boolean; hasSubscription: boolean }> {
+    return userRepository.findUserAuthStatus(userId);
+  }
+
+  /*   --------------------------------------------------------------------------
+   *  FOR ADMINS
+   *  --------------------------------------------------------------------------
+   */
+  async updateSuspendStatus(userId: string, isSuspended: boolean, manager?: EntityManager) {
+    return userRepository.updateIsSuspendedById(userId, isSuspended, manager);
+  }
+
+  async isUserSuspended(userId: string) {
+    return userRepository.isUserSuspended(userId);
+  }
+
+  /*   --------------------------------------------------------------------------
+   *  FOR NOTIFICATION CONSUMER
+   *  --------------------------------------------------------------------------
+   */
+  async getUsersWithTokens(batchSize: number, offset: number) {
+    return userRepository.findUsersWithTokens(batchSize, offset);
+  }
+
+  async getNotificationSettingsOfUser(userId: string, manager?: EntityManager) {
+    return userRepository.findNotificationSettingsById(userId, manager);
   }
 
   /*   --------------------------------------------------------------------------
@@ -408,6 +532,47 @@ class UserService {
         MessageUtil.getLocalizedMessage(USER_ERROR_MESSAGES.NO_FACE_DETECTED, languageCode),
       );
     }
+  }
+
+  private async validatePassword(
+    password: string,
+    passwordHash: string,
+    languageCode: string,
+  ): Promise<void> {
+    const isPasswordValid = await PasswordUtil.comparePassword(password, passwordHash);
+
+    if (!isPasswordValid) {
+      throw new BadRequestException(
+        MessageUtil.getLocalizedMessage(USER_ERROR_MESSAGES.INVALID_CREDENTIALS, languageCode),
+      );
+    }
+  }
+
+  private async validatePasswordNotSame(
+    newPassword: string,
+    currentPasswordHash: string,
+    languageCode: string,
+  ): Promise<void> {
+    const isSameAsOld = await PasswordUtil.comparePassword(newPassword, currentPasswordHash);
+
+    if (isSameAsOld) {
+      throw new BadRequestException(
+        MessageUtil.getLocalizedMessage(USER_ERROR_MESSAGES.NEW_PASSWORD_SAME_AS_OLD, languageCode),
+      );
+    }
+  }
+
+  private async validateUserAvailability(user: any, languageCode: string) {
+    const existingUser = await userRepository.findById(user.userId);
+    const isEmailTakenByAnotherUser = existingUser && existingUser.id !== user.userId;
+
+    if (isEmailTakenByAnotherUser) {
+      throw new BadRequestException(
+        MessageUtil.getLocalizedMessage(USER_ERROR_MESSAGES.EMAIL_ALREADY_TAKEN, languageCode),
+      );
+    }
+
+    return existingUser;
   }
 
   /*   --------------------------------------------------------------------------
@@ -565,8 +730,20 @@ class UserService {
     return userRepository.updateIsVerifiedById(userId, manager);
   }
 
-  private async markUserAsOnboardedById(userId: string, manager: EntityManager) {
-    return userRepository.updateIsOnboardedById(userId, manager);
+  private async updateUserProfile(userId: string, profileData: any, manager: EntityManager) {
+    if (profileData && profileData.fullName)
+      return userRepository.updateUserDetailsById(userId, profileData, manager);
+  }
+
+  private async updateProfilePictureIfProvided(
+    userDetails: any,
+    profilePicture: Express.MulterS3.File | undefined,
+    manager: EntityManager,
+  ): Promise<void> {
+    if (!profilePicture) return;
+
+    await S3Util.deleteFile(`users/${userDetails.id}/images/${userDetails.profilePicture}`);
+    await userPhotoService.updateProfilePicture(userDetails.id, profilePicture.key, manager);
   }
 
   /*   --------------------------------------------------------------------------

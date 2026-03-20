@@ -1,11 +1,15 @@
-import { AnnouncementDto, PromptDto } from './dto';
-import { userService } from '@/modules/user/service';
-import { promptService } from '@/modules/prompt/service';
-import { announcementQueue } from '@/queues/announcement/announcement.queue';
-import { announcementService } from '../annoucement/service';
-import { AnnouncementFilters } from '../annoucement/types';
-import { reportsService } from '../reports/service';
+import { EntityManager } from 'typeorm';
 import { ReportsFilters } from '../reports/types';
+import { AnnouncementDto, PromptDto } from './dto';
+import { BadRequestException } from '@/exceptions';
+import { reportsService } from '../reports/service';
+import { userService } from '@/modules/user/service';
+import { AppDataSource } from '@/config/data-source';
+import { promptService } from '@/modules/prompt/service';
+import { AnnouncementFilters } from '../annoucement/types';
+import { announcementService } from '../annoucement/service';
+import { announcementQueue } from '@/queues/announcement/announcement.queue';
+import { randomUUID } from 'node:crypto';
 
 class AdminService {
   async getDashboardStats(filter: 'monthly' | 'annually') {
@@ -19,6 +23,21 @@ class AdminService {
     isSuspended?: boolean;
   }) {
     return userService.getUsers(filters);
+  }
+
+  async suspendUser(userId: string) {
+    const isUserSuspended = await userService.isUserSuspended(userId);
+
+    if (isUserSuspended) throw new BadRequestException('You have already suspended this user');
+
+    return userService.updateSuspendStatus(userId, true);
+  }
+
+  async unsuspendUser(userId: string, reportId: string) {
+    return this.executeTransaction(async (manager) => {
+      await userService.updateSuspendStatus(userId, false, manager);
+      await reportsService.deleteReport(reportId, manager);
+    });
   }
 
   async savePrompt(data: PromptDto) {
@@ -40,18 +59,33 @@ class AdminService {
     return promptService.getPrompts(languageCode, filters);
   }
 
+  async updatePrompt(promptId: string, data: PromptDto) {
+    return promptService.updatePrompt(promptId, {
+      questionEn: data.question,
+      questionFr: data.question,
+      questionEs: data.question,
+      questionAr: data.question,
+    });
+  }
+
   async addAnnouncement(data: AnnouncementDto) {
+    const announcementId = randomUUID();
+
+    const announcement = await announcementService.save({
+      id: announcementId,
+      name: data.title,
+      description: data.description,
+      scheduledTime: new Date(data.scheduledTime),
+    });
+
     await announcementQueue.add('announcement', {
+      announcementId,
       title: data.title,
       body: data.description,
       scheduledTime: data.scheduledTime,
     });
 
-    return announcementService.save({
-      name: data.title,
-      description: data.description,
-      scheduledTime: new Date(data.scheduledTime),
-    });
+    return announcement;
   }
 
   async getAnnouncements(filters: AnnouncementFilters) {
@@ -64,6 +98,33 @@ class AdminService {
 
   async deletePrompt(promptId: string) {
     return promptService.deletePrompt(promptId);
+  }
+
+  async deleteAnnouncement(announcementId: string) {
+    return announcementService.deleteAnnouncement(announcementId);
+  }
+
+  /*   --------------------------------------------------------------------------
+   *  PRIVATE METHODS - Transactional Helper
+   *  --------------------------------------------------------------------------
+   */
+  private async executeTransaction<T>(
+    callback: (manager: EntityManager) => Promise<T>,
+  ): Promise<T> {
+    const queryRunner = AppDataSource.createQueryRunner();
+    await queryRunner.connect();
+    await queryRunner.startTransaction();
+
+    try {
+      const result = await callback(queryRunner.manager);
+      await queryRunner.commitTransaction();
+      return result;
+    } catch (error) {
+      await queryRunner.rollbackTransaction();
+      throw error;
+    } finally {
+      await queryRunner.release();
+    }
   }
 }
 

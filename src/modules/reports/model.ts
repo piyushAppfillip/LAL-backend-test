@@ -10,31 +10,34 @@ import {
 } from 'typeorm';
 
 @Entity('reports')
-@Unique(['reporterId', 'reportedId'])
-export class Reports {
+@Unique(['reporter', 'reported'])
+export class Report {
   @PrimaryGeneratedColumn('uuid')
   id: string;
 
-  @ManyToOne(() => User)
+  @ManyToOne(() => User, { onDelete: 'CASCADE' })
   @JoinColumn({ name: 'reporter_id' })
-  reporterId: User;
+  reporter: User;
 
-  @ManyToOne(() => User)
+  @ManyToOne(() => User, { onDelete: 'CASCADE' })
   @JoinColumn({ name: 'reported_id' })
-  reportedId: User;
+  reported: User;
 
   @Column({
-    type: 'text',
+    type: 'varchar',
     name: 'reason',
+    length: 32,
   })
   reason: string;
 
   @Column({
-    type: 'varchar',
-    name: 'media_url',
-    nullable: true,
+    type: 'text',
+    name: 'description',
   })
-  mediaUrl: string | null;
+  description: string;
+
+  @Column({ type: 'jsonb', name: 'media', default: [] })
+  media: string[];
 
   @CreateDateColumn({ type: 'timestamptz', name: 'reported_at' })
   reportedAt: Date;

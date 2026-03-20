@@ -1,4 +1,11 @@
-import { SignupDto, ForgotPasswordDto, ResetPasswordDto, LoginDto, CompleteSignupDto } from './dto';
+import {
+  SignupDto,
+  ForgotPasswordDto,
+  ResetPasswordDto,
+  LoginDto,
+  CompleteSignupDto,
+  LogoutDto,
+} from './dto';
 import {
   AuthResponse,
   EmailResponse,
@@ -30,6 +37,11 @@ class AuthService {
   /* ***** Login operations ***** */
   async login(data: LoginDto, languageCode: string): Promise<AuthResponse> {
     return this.loginService.login(data, languageCode);
+  }
+
+  /* ***** Logout operations ***** */
+  async logout(userId: string, data: LogoutDto): Promise<any> {
+    return this.loginService.logout(userId, data);
   }
 
   /* ***** Password reset operations ***** */

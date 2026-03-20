@@ -11,11 +11,11 @@ export const BLOCKED_USER_SUCCESS_MESSAGES = {
     es: 'Usuario desbloqueado con éxito.',
     ar: 'تم إلغاء حظر المستخدم بنجاح.',
   },
-  FETCHED: {
-    en: 'Blocked users fetched successfully.',
-    fr: 'Utilisateurs bloqués récupérés avec succès.',
-    es: 'Usuarios bloqueados obtenidos con éxito.',
-    ar: 'تم جلب المستخدمين المحظورين بنجاح.',
+  BLOCKERS_FETCHED: {
+    en: 'Blockers list fetched successfully.',
+    fr: 'Liste des bloqueurs récupérée avec succès.',
+    es: 'Lista de bloqueadores obtenida con éxito.',
+    ar: 'تم جلب قائمة المحظورين بنجاح.',
   },
 };
 

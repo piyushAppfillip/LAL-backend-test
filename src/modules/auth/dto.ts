@@ -139,3 +139,8 @@ export class ResetPasswordDto {
   @Max(999999, { message: 'OTP must be a 6-digit number' })
   otp!: number;
 }
+
+export class LogoutDto {
+  @IsOptional()
+  fcmToken!: string;
+}

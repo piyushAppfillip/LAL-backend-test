@@ -84,6 +84,23 @@ class AuthController {
       throw error;
     }
   }
+
+  async logout(req: Request, res: Response): Promise<void> {
+    try {
+      const userId = (req as any).user?.userId;
+      const languageCode = HeaderUtil.getLanguageCode(req);
+      await authService.logout(userId, req.body);
+
+      res.status(200).json({
+        message: MessageUtil.getLocalizedMessage(
+          AUTH_SUCCESS_MESSAGES.LOGOUT_SUCCESSFUL,
+          languageCode,
+        ),
+      });
+    } catch (error) {
+      throw error;
+    }
+  }
 }
 
 export const authController = new AuthController();

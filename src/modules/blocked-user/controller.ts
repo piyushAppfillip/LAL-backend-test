@@ -38,6 +38,31 @@ export class BlockUserController {
       throw error;
     }
   }
+
+  async getBlockersList(req: Request, res: Response): Promise<void> {
+    try {
+      const userId = (req as any).user?.userId;
+      const languageCode = HeaderUtil.getLanguageCode(req);
+
+      const { page = '1' } = req.query;
+
+      const filters = {
+        page: Number(page),
+      };
+
+      const result = await blockUserService.getBlockersList(userId, filters);
+
+      res.status(200).json({
+        message: MessageUtil.getLocalizedMessage(
+          BLOCKED_USER_SUCCESS_MESSAGES.BLOCKERS_FETCHED,
+          languageCode,
+        ),
+        result: result,
+      });
+    } catch (error) {
+      throw error;
+    }
+  }
 }
 
 export const blockUserController = new BlockUserController();

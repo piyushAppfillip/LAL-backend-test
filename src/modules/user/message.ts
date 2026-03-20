@@ -35,11 +35,47 @@ export const USER_SUCCESS_MESSAGES = {
     es: 'Historial de usuario obtenido con éxito.',
     ar: 'تم جلب سجل المستخدم بنجاح.',
   },
+  OTP_SENT_TO_DELETE_PROFILE: {
+    en: 'An OTP has been sent to your email to delete your profile.',
+    fr: 'Un code OTP a été envoyé à votre adresse e-mail pour supprimer votre profil.',
+    es: 'Se ha enviado un OTP a su correo electrónico para eliminar su perfil.',
+    ar: 'تم إرسال رمز OTP إلى بريدك الإلكتروني لحذف ملفك الشخصي',
+  },
   USER_PROFILE_DELETED: {
     en: 'User profile deleted successfully.',
     fr: "Le profil de l'utilisateur a été supprimé avec succès.",
     es: 'El perfil del usuario fue eliminado con éxito.',
     ar: 'تم حذف ملف المستخدم بنجاح',
+  },
+  USER_DETAILS_UPDATED: {
+    en: 'User details updated successfully.',
+    fr: "Les détails de l'utilisateur ont été mis à jour avec succès.",
+    es: 'Los detalles del usuario se actualizaron con éxito.',
+    ar: 'تم تحديث تفاصيل المستخدم بنجاح.',
+  },
+  USER_EMAIL_UPDATED: {
+    en: 'User email updated successfully.',
+    fr: "L'adresse e-mail de l'utilisateur a été mise à jour avec succès.",
+    es: 'El correo electrónico del usuario se actualizó con éxito.',
+    ar: 'تم تحديث البريد الإلكتروني للمستخدم بنجاح.',
+  },
+  PASSWORD_CHANGED: {
+    en: 'Password changed successfully.',
+    fr: 'Mot de passe modifié avec succès.',
+    es: 'Contraseña cambiada con éxito.',
+    ar: 'تم تغيير كلمة المرور بنجاح.',
+  },
+  IMAGE_DELETED: {
+    en: 'Image deleted successfully.',
+    fr: 'Image supprimée avec succès.',
+    es: 'Imagen eliminada con éxito.',
+    ar: 'تم حذف الصورة بنجاح.',
+  },
+  NOTIFICATION_SETTINGS_UPDATED: {
+    en: 'Notification settings updated successfully.',
+    fr: 'Paramètres de notification mis à jour avec succès.',
+    es: 'Configuración de notificaciones actualizada con éxito.',
+    ar: 'تم تحديث إعدادات الإشعارات بنجاح.',
   },
 };
 
@@ -103,5 +139,23 @@ export const USER_ERROR_MESSAGES = {
     fr: "Aucun visage n'a été détecté dans l'image de profil",
     es: 'No se detectó ningún rostro en la imagen de perfil',
     ar: 'لم يتم اكتشاف أي وجه في صورة الملف الشخصي',
+  },
+  INVALID_CREDENTIALS: {
+    en: 'Invalid credentials',
+    fr: 'Identifiants invalides',
+    es: 'Credenciales inválidas',
+    ar: 'بيانات اعتماد غير صالحة',
+  },
+  NEW_PASSWORD_SAME_AS_OLD: {
+    en: 'New password cannot be the same as the old password',
+    fr: 'Le nouveau mot de passe ne peut pas être le même que l’ancien',
+    es: 'La nueva contraseña no puede ser igual a la antigua',
+    ar: 'لا يمكن أن تكون كلمة المرور الجديدة هي نفسها القديمة',
+  },
+  EMAIL_ALREADY_TAKEN: {
+    en: 'Email is already taken',
+    fr: 'Cette adresse e-mail est déjà utilisée',
+    es: 'El correo electrónico ya está en uso',
+    ar: 'البريد الإلكتروني مستخدم بالفعل',
   },
 };

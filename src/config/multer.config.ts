@@ -14,7 +14,8 @@ export const upload = multer({
     bucket: ENV.AWS.S3.BUCKET_NAME as string,
     key: (req: any, _: any, cb: any) => {
       const userId = req.user.userId;
-      const key = `users/${userId}/images/${crypto.randomUUID()}`;
+      const folder = req.s3Folder ?? 'images';
+      const key = `users/${userId}/${folder}/${crypto.randomUUID()}`;
       cb(null, key);
     },
   }),

@@ -17,6 +17,12 @@ export const AUTH_SUCCESS_MESSAGES = {
     es: 'Inicio de sesión exitoso',
     ar: 'تم تسجيل الدخول بنجاح',
   },
+  LOGOUT_SUCCESSFUL: {
+    en: 'Logout successful',
+    fr: 'Déconnexion réussie',
+    es: 'Cierre de sesión exitoso',
+    ar: 'تم تسجيل الخروج بنجاح',
+  },
   PASSWORD_RESET_OTP_SENT: {
     en: 'A One-Time Password (OTP) has been sent to your email. Please enter it to proceed with the password reset.',
     fr: 'Un mot de passe à usage unique (OTP) a été envoyé à votre adresse e-mail. Veuillez le saisir pour procéder à la réinitialisation du mot de passe.',

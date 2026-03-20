@@ -40,6 +40,30 @@ class AdminController {
     }
   }
 
+  async suspendUser(req: Request, res: Response) {
+    try {
+      await adminService.suspendUser(req.params.userId as string);
+
+      res.status(200).json({
+        message: `User with id ${req.params.userId} has been suspended`,
+      });
+    } catch (err: any) {
+      throw err;
+    }
+  }
+
+  async unsuspendUser(req: Request, res: Response) {
+    try {
+      await adminService.unsuspendUser(req.params.userId as string, req.params.reportId as string);
+
+      res.status(200).json({
+        message: `User with id ${req.params.userId} has been unsuspended`,
+      });
+    } catch (err: any) {
+      throw err;
+    }
+  }
+
   async addAnnouncement(req: Request, res: Response) {
     try {
       const result = await adminService.addAnnouncement(req.body);
@@ -108,6 +132,18 @@ class AdminController {
     }
   }
 
+  async updatePrompt(req: Request, res: Response) {
+    try {
+      await adminService.updatePrompt(req.params.id as string, req.body);
+
+      res.status(200).json({
+        message: 'Prompt has been updated successfully',
+      });
+    } catch (err: any) {
+      throw err;
+    }
+  }
+
   async getReports(req: Request, res: Response) {
     try {
       const { page = '1', search } = req.query;
@@ -134,6 +170,18 @@ class AdminController {
 
       res.status(200).json({
         message: 'Prompt has been deleted successfully',
+      });
+    } catch (err: any) {
+      throw err;
+    }
+  }
+
+  async deleteAnnouncement(req: Request, res: Response) {
+    try {
+      await adminService.deleteAnnouncement(req.params.id as string);
+
+      res.status(200).json({
+        message: 'Announcement has been deleted successfully',
       });
     } catch (err: any) {
       throw err;

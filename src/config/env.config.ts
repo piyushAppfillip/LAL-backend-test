@@ -121,6 +121,8 @@ export const ENV = Object.freeze({
   OTP: {
     SIGNUP_EXPIRY_SECONDS: Number(process.env.SIGNUP_OTP_EXPIRY_SECONDS || 300),
     FORGOT_PASSWORD_EXPIRY_SECONDS: Number(process.env.FORGOT_PASSWORD_OTP_EXPIRY_SECONDS || 3600),
+    EDIT_EMAIL_EXPIRY_SECONDS: Number(process.env.EDIT_EMAIL_OTP_EXPIRY_SECONDS || 3600),
+    DELETE_PROFILE_EXPIRY_SECONDS: Number(process.env.DELETE_PROFILE_OTP_EXPIRY_SECONDS || 3600),
   },
 
   /* ------------------------------- OAUTH --------------------------------- */
@@ -148,6 +150,10 @@ export const ENV = Object.freeze({
     CLOUDFRONT: {
       URL: process.env.AWS_CLOUDFRONT_URL || '',
     },
+  },
+
+  ENCRYPTION: {
+    KEY: process.env.ENCRYPTION_KEY || '',
   },
 
   SENTRY: {

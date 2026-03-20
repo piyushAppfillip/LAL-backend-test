@@ -1,9 +1,11 @@
+import { AnnouncementStatus } from './enums';
 import { Announcement } from './model';
 import { announcementRepository } from './repo';
 import { AnnouncementFilters } from './types';
 
 class AnnouncementService {
   async save(data: {
+    id: string;
     name: string;
     description: string;
     scheduledTime: Date;
@@ -29,6 +31,15 @@ class AnnouncementService {
         hasPrevPage: page > 1,
       },
     };
+  }
+
+  async updateStatus(id: string, status: AnnouncementStatus) {
+    console.log(id);
+    return announcementRepository.updateStatus(id, status);
+  }
+
+  async deleteAnnouncement(announcementId: string) {
+    return announcementRepository.deleteById(announcementId);
   }
 }
 

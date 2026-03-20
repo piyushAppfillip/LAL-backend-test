@@ -1,3 +1,4 @@
+import { conversationService } from '../conversation/service';
 import { messageService } from '../message/service';
 import { JoinConversationPayload } from '../types';
 
@@ -8,6 +9,10 @@ export class ConversationEvent {
     }
 
     const { conversationId } = payload;
+
+    const isUserParticipant = await conversationService.isUserParticipant(userId, conversationId);
+
+    if (!isUserParticipant) throw new Error('You are not a participant');
 
     /* ***** Update status of all messages as seen in database ***** */
     messageService.markAllMessagesAsSeenOfConversation(conversationId, userId);
