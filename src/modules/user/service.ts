@@ -3,7 +3,7 @@ import { Category } from './enums';
 import * as UserMapper from './mapper';
 import { userRepository } from './repo';
 import { ENV } from '@/config/env.config';
-import { USER_ERROR_MESSAGES } from './message';
+import { USER_ERROR_MESSAGES, USER_NOTIFICATIONS } from './message';
 import { BadRequestException } from '@/exceptions';
 import { AppDataSource } from '@/config/data-source';
 import { DeepPartial, EntityManager, Not } from 'typeorm';
@@ -111,12 +111,20 @@ class UserService {
         channel: 'list',
         data: {
           title: `${currentUser.name}`,
-          body: `${currentUser.name} viewed your profile`,
+          body: `${currentUser.name} ${MessageUtil.getLocalizedMessage(USER_NOTIFICATIONS.PROFILE_VIEWED_NOTIFICATION.BODY, languageCode)}`,
         },
       });
     }
 
     return UserMapper.transformUserResponse(result);
+  }
+
+  async getUserByAppleSub(appleSub: string): Promise<any> {
+    const result = await userRepository.findByAppleSub(appleSub);
+
+    if (!result) return null;
+
+    return UserMapper.transformUserResponse(result, true);
   }
 
   async getUserByEmail(email: string): Promise<User | null> {
@@ -539,6 +547,11 @@ class UserService {
     passwordHash: string,
     languageCode: string,
   ): Promise<void> {
+    if (!passwordHash)
+      throw new BadRequestException(
+        MessageUtil.getLocalizedMessage(USER_ERROR_MESSAGES.INVALID_CREDENTIALS, languageCode),
+      );
+
     const isPasswordValid = await PasswordUtil.comparePassword(password, passwordHash);
 
     if (!isPasswordValid) {
@@ -553,6 +566,11 @@ class UserService {
     currentPasswordHash: string,
     languageCode: string,
   ): Promise<void> {
+    if (!currentPasswordHash)
+      throw new BadRequestException(
+        MessageUtil.getLocalizedMessage(USER_ERROR_MESSAGES.INVALID_CREDENTIALS, languageCode),
+      );
+
     const isSameAsOld = await PasswordUtil.comparePassword(newPassword, currentPasswordHash);
 
     if (isSameAsOld) {

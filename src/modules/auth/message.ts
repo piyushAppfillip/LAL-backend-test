@@ -107,4 +107,10 @@ export const RESET_PASSWORD_ERROR_MESSAGES = {
     es: 'La nueva contraseña no puede ser igual a la antigua',
     ar: 'لا يمكن أن تكون كلمة المرور الجديدة هي نفسها القديمة',
   },
+  INVALID_CREDENTIALS: {
+    en: 'Invalid credentials',
+    fr: 'Identifiants invalides',
+    es: 'Credenciales inválidas',
+    ar: 'بيانات اعتماد غير صالحة',
+  },
 };

@@ -63,6 +63,7 @@ router.delete(
   validateDTO(DeleteProfileDto),
   userController.confirmDeleteProfile,
 );
+router.delete('/v2/profile', userController.deleteAccount);
 
 router.delete('/v2/profile', userController.deleteAccount);
 

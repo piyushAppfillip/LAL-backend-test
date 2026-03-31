@@ -1,16 +1,22 @@
+import { MessageUtil } from '@/utils';
 import { Subscription } from './model';
 import { userRepository } from '../user/repo';
+import { userService } from '../user/service';
 import { NotificationType } from '@/constants';
 import { subscriptionRepository } from './repo';
 import { BadRequestException } from '@/exceptions';
 import { AppDataSource } from '@/config/data-source';
 import { DeepPartial, EntityManager } from 'typeorm';
 import { Platform, SubscriptionStatus } from './enums';
+import {
+  SUBSCRIPTION_ERROR_MESSAGES,
+  SUBSCRIPTION_NOTIFICATION_MESSAGES,
+  SUBSCRIPTION_SUCCESS_MESSAGES,
+} from './message';
 import { SubscriptionWebhookFactory } from './webhooks/factory';
 import { InAppPurchaseFactory } from './in-app-purchase/factory';
 import { CancelSubscriptionDto, UpdateIsFreeTrialModalShownDto } from './dto';
 import { NotificationProducer } from '@/queues/notification/notification.producer';
-import { userService } from '../user/service';
 
 interface PurchaseInput {
   platform: Platform;
@@ -20,7 +26,7 @@ interface PurchaseInput {
 }
 
 class SubscriptionService {
-  async purchase(userId: string, data: PurchaseInput): Promise<Subscription> {
+  async purchase(userId: string, data: PurchaseInput, languageCode: string): Promise<Subscription> {
     return this.executeTransaction(async (manager: EntityManager) => {
       const inAppPurchase = InAppPurchaseFactory.get(data.platform);
 
@@ -45,7 +51,10 @@ class SubscriptionService {
         /* ***** Different user trying to use same Google Play purchase ***** */
         if (existingUserId !== userId) {
           throw new BadRequestException(
-            'This purchase is already linked to a different account. Each Google Play account can only be linked to one app account.',
+            MessageUtil.getLocalizedMessage(
+              SUBSCRIPTION_ERROR_MESSAGES.DUPLICATE_GOOGLE_PLAY_PURCHASE,
+              languageCode,
+            ),
           );
         }
 
@@ -57,7 +66,12 @@ class SubscriptionService {
           existing.billingCycleEnd >= now;
 
         if (isActiveInCurrentPeriod) {
-          throw new BadRequestException('You already have an active subscription for this period.');
+          throw new BadRequestException(
+            MessageUtil.getLocalizedMessage(
+              SUBSCRIPTION_ERROR_MESSAGES.ACTIVE_SUBSCRIPTION_EXISTS,
+              languageCode,
+            ),
+          );
         }
 
         if (notificationSettings?.isSubscriptionNotificationEnabled)
@@ -66,8 +80,14 @@ class SubscriptionService {
             type: NotificationType.SUBSCRIPTION,
             channel: 'list',
             data: {
-              title: 'Subscription renewed',
-              body: 'Your subscription has been renewed',
+              title: MessageUtil.getLocalizedMessage(
+                SUBSCRIPTION_NOTIFICATION_MESSAGES.SUBSCRIPTION_RENEWED.TITLE,
+                languageCode,
+              ),
+              body: MessageUtil.getLocalizedMessage(
+                SUBSCRIPTION_NOTIFICATION_MESSAGES.SUBSCRIPTION_RENEWED.BODY,
+                languageCode,
+              ),
             },
           });
 
@@ -90,8 +110,14 @@ class SubscriptionService {
         type: NotificationType.SUBSCRIPTION,
         channel: 'list',
         data: {
-          title: 'Subscription started',
-          body: 'Your subscription has been started',
+          title: MessageUtil.getLocalizedMessage(
+            SUBSCRIPTION_NOTIFICATION_MESSAGES.SUBSCRIPTION_STARTED.TITLE,
+            languageCode,
+          ),
+          body: MessageUtil.getLocalizedMessage(
+            SUBSCRIPTION_NOTIFICATION_MESSAGES.SUBSCRIPTION_STARTED.BODY,
+            languageCode,
+          ),
         },
       });
 

@@ -47,3 +47,36 @@ export const REACTION_ERROR_MESSAGES = {
     ar: 'قام هذا المستخدم بإزالتك.',
   },
 };
+
+export const REACTION_NOTIFICATION_MESSAGES = {
+  LIKED_PROFILE: {
+    BODY: {
+      en: 'liked your profile.',
+      fr: 'a aimé votre profil.',
+      es: 'le gustó tu perfil.',
+      ar: 'أعجب بملفك الشخصي.',
+    },
+  },
+  MATCH: {
+    TITLE: {
+      en: `It's a Match!`,
+      fr: `C'est un match !`,
+      es: `¡Es un match!`,
+      ar: `إنه تطابق!`,
+    },
+    BODY: {
+      PART_1: {
+        en: `You and`,
+        fr: `Vous et`,
+        es: `Tú y`,
+        ar: `أنت و`,
+      },
+      PART_2: {
+        en: `just matched`,
+        fr: `venez de matcher`,
+        es: `acaban de hacer match`,
+        ar: `تطابقتما للتو`,
+      },
+    },
+  },
+};

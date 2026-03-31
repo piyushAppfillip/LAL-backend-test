@@ -20,8 +20,11 @@ class MessageRepository {
     await this.repository.insert(data);
   }
 
-  async updateMessageStatusByMessageId(messageId: string, status: MessageStatus): Promise<void> {
-    await this.repository.update({ id: messageId }, { status });
+  async updateMessageStatusByMessageId(messageId: string, status: MessageStatus) {
+    const result = await this.repository.update({ id: messageId }, { status });
+    console.log(`DB update result for ${messageId}:`, result);
+
+    return result;
   }
 
   async updateAllMessagesStatusByConversationId(

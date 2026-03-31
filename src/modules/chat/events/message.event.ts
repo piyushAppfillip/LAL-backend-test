@@ -18,6 +18,7 @@ import {
   MessageDeletePayload,
 } from '../types';
 import { EncryptionUtil } from '@/utils/encryption.util';
+import { MessageStatus } from '../message/enums';
 
 export class MessageEvent {
   constructor(private io: Server) {}
@@ -124,11 +125,14 @@ export class MessageEvent {
       mediaKey,
     });
 
+    const isReceiverPresent = SocketRoomUtil.isUserInRoom(this.io, conversationId, receiverId);
+
     /* ***** Produce message in Bull MQ ***** */
     MessageProducer.produce({
       ...messageData,
       message: {
         ...messageData.message,
+        status: isReceiverPresent ? MessageStatus.SEEN : MessageStatus.SENT,
         content: EncryptionUtil.encrypt(messageData.message.content as string),
       },
     });
@@ -136,7 +140,7 @@ export class MessageEvent {
     return {
       messageData,
       shouldDeliver: !isSenderBlockedByReceiver,
-      isReceiverPresent: SocketRoomUtil.isUserInRoom(this.io, conversationId, receiverId),
+      isReceiverPresent,
     };
   }
 
@@ -156,7 +160,8 @@ export class MessageEvent {
     const { messageId } = payload;
 
     /* ***** Update status of a message as seen in database ***** */
-    messageService.markMessageAsSeen(messageId);
+    console.log(`MESSAGE SEEN: ${messageId}`);
+    await messageService.markMessageAsSeen(messageId);
 
     return { messageId };
   }

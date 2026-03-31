@@ -1,16 +1,21 @@
 import { Request, Response } from 'express';
 import { subscriptionService } from './service';
-import { GoogleWebhookService } from './webhooks/google-webhook';
+import { HeaderUtil, MessageUtil } from '@/utils';
+import { SUBSCRIPTION_SUCCESS_MESSAGES } from './message';
 
 class SubscriptionController {
   async purchase(req: Request, res: Response) {
     const userId = (req as any).user?.userId;
+    const languageCode = HeaderUtil.getLanguageCode(req);
 
     try {
-      const subscription = await subscriptionService.purchase(userId, req.body);
+      const subscription = await subscriptionService.purchase(userId, req.body, languageCode);
 
       res.status(200).json({
-        message: 'Subscription purchase successful',
+        message: MessageUtil.getLocalizedMessage(
+          SUBSCRIPTION_SUCCESS_MESSAGES.SUBSCRIPTION_STARTED,
+          languageCode,
+        ),
         subscription,
       });
     } catch (err) {

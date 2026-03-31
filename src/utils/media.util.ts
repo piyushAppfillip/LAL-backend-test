@@ -16,23 +16,12 @@ export class MediaUtil {
       };
     }
 
-    /* ***** Get message type from first file ***** */
-    const firstMimeType = this.getMimeType(media[0].name);
-    const messageType = this.getMessageType(firstMimeType);
-
-    /* ***** Upload all files in parallel ***** */
-    const uploadPromises = media.map(async (file) => {
-      const buffer = this.convertMediaToBuffer(file.data);
-      const mimeType = this.getMimeType(file.name);
-      const key = await this.uploadToS3(conversationId, buffer, mimeType);
-      return key;
-    });
-
-    const mediaKeys = await Promise.all(uploadPromises);
+    /* *****  ***** */
+    const mediaKeys = media.map((m) => m.key);
 
     return {
       mediaKey: JSON.stringify(mediaKeys),
-      messageType,
+      messageType: this.getMessageType(media[0].type),
     };
   }
 

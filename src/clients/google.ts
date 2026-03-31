@@ -3,13 +3,13 @@ import { ENV } from '@/config/env.config';
 import { BadRequestException } from '@/exceptions/bad-request.exception';
 
 export class GoogleAuthService {
-  static async verifyToken(accessToken: string) {
+  static async verifyToken(idToken: string) {
     try {
       const response = await axios({
-        method: 'GET',
-        url: ENV.OAUTH.GOOGLE_API_URL,
-        headers: {
-          Authorization: `Bearer ${accessToken}`,
+        method: 'POST',
+        url: ENV.OAUTH.GOOGLE.API_URL,
+        params: {
+          id_token: idToken,
         },
       });
 

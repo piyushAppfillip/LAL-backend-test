@@ -29,9 +29,9 @@ export interface JoinConversationPayload {
  * ============================================================================
  */
 
-export interface MediaFile {
-  name: string;
-  data: Buffer | ArrayBuffer;
+export interface Media {
+  key: string;
+  type: string;
 }
 
 export interface SendMessagePayload {
@@ -39,7 +39,7 @@ export interface SendMessagePayload {
   senderId: string;
   receiverId: string;
   message: string;
-  media?: MediaFile[];
+  media?: Media[];
 }
 
 export interface MessageDeliveredPayload {
@@ -100,7 +100,7 @@ export interface MessageData {
 
 export interface ProcessedMedia {
   mediaKey?: string | undefined;
-  messageType: MessageType;
+  messageType: string;
 }
 
 /* ============================================================================

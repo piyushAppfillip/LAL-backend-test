@@ -1,5 +1,5 @@
 import { DeepPartial } from 'typeorm';
-import { OtpCache } from '@/cache/otp.cache';
+import { AppleAuthService } from '@/clients/apple';
 import { GoogleAuthService } from '@/clients/google';
 import { userService } from '@/modules/user/service';
 import { OtpAction, sanitizeUser } from '@/constants';
@@ -179,6 +179,11 @@ class EmailLoginStrategy implements ILoginStrategy {
     passwordHash: string,
     languageCode: string,
   ): Promise<void> {
+    if (!passwordHash)
+      throw new BadRequestException(
+        MessageUtil.getLocalizedMessage(LOGIN_ERROR_MESSAGES.INVALID_CREDENTIALS, languageCode),
+      );
+
     const isPasswordValid = await PasswordUtil.comparePassword(password, passwordHash);
 
     if (!isPasswordValid) {
@@ -191,13 +196,15 @@ class EmailLoginStrategy implements ILoginStrategy {
 
 class GoogleLoginStrategy implements ILoginStrategy {
   async login(
-    data: { accessToken: string; fcmToken: string },
+    data: { idToken: string; fcmToken: string },
     languageCode: string,
   ): Promise<AuthResponse> {
-    const { accessToken, fcmToken } = data;
+    const { idToken, fcmToken } = data;
 
-    const googleUserData = await this.verifyGoogleToken(accessToken, languageCode);
-    const user = await this.getOrCreateUser(googleUserData, fcmToken, languageCode);
+    const googleUserData = await this.verifyGoogleToken(idToken, languageCode);
+    const user = await this.getOrCreateUser(googleUserData, languageCode);
+
+    if (fcmToken) await notificationTokenService.updateToken(user.id, fcmToken);
 
     const token = JwtUtil.generateToken(
       {
@@ -220,8 +227,8 @@ class GoogleLoginStrategy implements ILoginStrategy {
    *  PRIVATE METHODS - Validations
    *  --------------------------------------------------------------------------
    */
-  private async verifyGoogleToken(accessToken: string, languageCode: string): Promise<any> {
-    const response = await GoogleAuthService.verifyToken(accessToken);
+  private async verifyGoogleToken(idToken: string, languageCode: string): Promise<any> {
+    const response = await GoogleAuthService.verifyToken(idToken);
 
     if (response.status === 400) {
       throw new BadRequestException(
@@ -232,12 +239,8 @@ class GoogleLoginStrategy implements ILoginStrategy {
     return response.data;
   }
 
-  private async getOrCreateUser(
-    googleUserData: any,
-    fcmToken: string,
-    languageCode: string,
-  ): Promise<any> {
-    const { email, name } = googleUserData;
+  private async getOrCreateUser(googleUserData: any, languageCode: string): Promise<any> {
+    const { email, given_name, family_name } = googleUserData;
 
     const existingUser = await userService.getActiveUserByEmailAndRole(email, Role.User);
 
@@ -246,9 +249,9 @@ class GoogleLoginStrategy implements ILoginStrategy {
       return existingUser;
     }
 
-    return await userService.saveUser({
+    return userService.saveUser({
       email,
-      fullName: name,
+      fullName: `${given_name} ${family_name}`,
       authType: AuthType.Social,
       role: { id: 2 } as DeepPartial<any>,
     });
@@ -264,8 +267,78 @@ class GoogleLoginStrategy implements ILoginStrategy {
 }
 
 class AppleLoginStrategy implements ILoginStrategy {
-  async login(_data: any, _languageCode: string): Promise<AuthResponse> {
-    throw new BadRequestException('Apple login not implemented');
+  async login(
+    data: { idToken: string; fcmToken: string },
+    languageCode: string,
+  ): Promise<AuthResponse> {
+    const { idToken, fcmToken } = data;
+
+    const appleUserData = await this.verifyAppleToken(idToken, languageCode);
+    const user = await this.getOrCreateUser(appleUserData, languageCode);
+
+    if (fcmToken) await notificationTokenService.updateToken(user.id, fcmToken);
+
+    const token = JwtUtil.generateToken(
+      {
+        id: user.id,
+        name: user.fullName,
+        email: user.email,
+        isMatchNotificationEnabled: user.isProfileViewNotificationEnabled,
+        isProfileViewNotificationEnabled: user.isProfileViewNotificationEnabled,
+      },
+      Role.User,
+    );
+
+    return {
+      user: sanitizeUser(user),
+      token,
+    };
+  }
+
+  /*   --------------------------------------------------------------------------
+   *  PRIVATE METHODS
+   *  --------------------------------------------------------------------------
+   */
+  private async verifyAppleToken(code: string, languageCode: string): Promise<any> {
+    try {
+      return await AppleAuthService.verifyToken(code);
+    } catch {
+      throw new BadRequestException(
+        MessageUtil.getLocalizedMessage(LOGIN_ERROR_MESSAGES.INVALID_CREDENTIALS, languageCode),
+      );
+    }
+  }
+
+  private async getOrCreateUser(
+    appleUserData: { sub: string; email?: string; fullName?: string },
+    languageCode: string,
+  ): Promise<any> {
+    const { sub, email, fullName } = appleUserData;
+
+    /* ***** Primary lookup by sub, works on every login including re-installs ***** */
+    const existingUser = await userService.getUserByAppleSub(sub);
+
+    if (existingUser) {
+      this.validateAccountStatus(existingUser, languageCode);
+      return existingUser;
+    }
+
+    /* ***** New user, save with sub; email/fullName only present on first authorization ***** */
+    return userService.saveUser({
+      email,
+      fullName,
+      appleSub: sub,
+      authType: AuthType.Social,
+      role: { id: 2 } as DeepPartial<any>,
+    });
+  }
+
+  private validateAccountStatus(user: any, languageCode: string): void {
+    if (user.isSuspended) {
+      throw new BadRequestException(
+        MessageUtil.getLocalizedMessage(LOGIN_ERROR_MESSAGES.ACCOUNT_SUSPENDED, languageCode),
+      );
+    }
   }
 }
 
@@ -333,7 +406,7 @@ export class LoginService {
       throw new BadRequestException('Unsupported provider');
     }
 
-    return strategy.login({ accessToken: socialToken, fcmToken }, languageCode);
+    return strategy.login({ idToken: socialToken, fcmToken }, languageCode);
   }
 }
 
@@ -397,6 +470,14 @@ export class PasswordResetService {
     currentPasswordHash: string,
     languageCode: string,
   ): Promise<void> {
+    if (!currentPasswordHash)
+      throw new BadRequestException(
+        MessageUtil.getLocalizedMessage(
+          RESET_PASSWORD_ERROR_MESSAGES.INVALID_CREDENTIALS,
+          languageCode,
+        ),
+      );
+
     const isSameAsOld = await PasswordUtil.comparePassword(newPassword, currentPasswordHash);
 
     if (isSameAsOld) {

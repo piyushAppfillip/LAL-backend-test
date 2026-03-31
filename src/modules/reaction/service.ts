@@ -1,9 +1,14 @@
 import { MessageUtil } from '@/utils';
 import { ReactionPair } from './types';
 import { reactionRepository } from './repo';
+import { userService } from '../user/service';
 import { NotificationType } from '@/constants';
 import { BadRequestException } from '@/exceptions';
-import { REACTION_ERROR_MESSAGES } from './message';
+import {
+  REACTION_ERROR_MESSAGES,
+  REACTION_NOTIFICATION_MESSAGES,
+  REACTION_SUCCESS_MESSAGES,
+} from './message';
 import { SaveDislikeDto, SaveLikeDto } from './dto';
 import { DeepPartial, EntityManager } from 'typeorm';
 import { AppDataSource } from '@/config/data-source';
@@ -11,7 +16,6 @@ import { matchService } from '@/modules/match/service';
 import { removeUserService } from '../removed-user/service';
 import { ReactionStatus, ReactionType, Variant } from './enums';
 import { NotificationProducer } from '@/queues/notification/notification.producer';
-import { userService } from '../user/service';
 
 interface ReactionGiver {
   id: string;
@@ -49,6 +53,7 @@ class ReactionService {
             pair,
             notificationSettings?.isMatchNotificationEnabled,
             manager,
+            languageCode,
           )
         : null;
 
@@ -60,7 +65,7 @@ class ReactionService {
           channel: 'list',
           data: {
             title: `${giver.name}`,
-            body: `${giver.name} liked your profile`,
+            body: `${giver.name} ${MessageUtil.getLocalizedMessage(REACTION_NOTIFICATION_MESSAGES.LIKED_PROFILE.BODY, languageCode)}`,
           },
         });
 
@@ -173,6 +178,7 @@ class ReactionService {
     pair: ReactionPair,
     isMatchNotificationEnabled = false,
     manager: EntityManager,
+    languageCode: string,
   ) {
     await reactionRepository.updateReactionStatusToAccepted(pair, manager);
     await reactionRepository.updateReactionStatusToAccepted(
@@ -191,8 +197,8 @@ class ReactionService {
         type: NotificationType.MATCH,
         channel: 'both',
         data: {
-          title: "It's a Match!",
-          body: `You and ${pair.giverName} Just Matched`,
+          title: `${MessageUtil.getLocalizedMessage(REACTION_NOTIFICATION_MESSAGES.MATCH.TITLE, languageCode)}`,
+          body: `${MessageUtil.getLocalizedMessage(REACTION_NOTIFICATION_MESSAGES.MATCH.BODY.PART_1, languageCode)} ${pair.giverName} ${MessageUtil.getLocalizedMessage(REACTION_NOTIFICATION_MESSAGES.MATCH.BODY.PART_2, languageCode)}`,
         },
       });
 

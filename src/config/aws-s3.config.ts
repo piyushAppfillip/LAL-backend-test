@@ -7,4 +7,5 @@ export const s3 = new S3Client({
     accessKeyId: ENV.AWS.IAM.ACCESS_KEY_ID,
     secretAccessKey: ENV.AWS.IAM.SECRET_ACCESS_KEY,
   },
+  requestChecksumCalculation: 'WHEN_REQUIRED',
 });

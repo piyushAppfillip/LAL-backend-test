@@ -159,3 +159,14 @@ export const USER_ERROR_MESSAGES = {
     ar: 'البريد الإلكتروني مستخدم بالفعل',
   },
 };
+
+export const USER_NOTIFICATIONS = {
+  PROFILE_VIEWED_NOTIFICATION: {
+    BODY: {
+      en: 'viewed your profile.',
+      fr: 'a consulté votre profil.',
+      es: 'vio tu perfil.',
+      ar: 'شاهد ملفك الشخصي.',
+    },
+  },
+};

@@ -11,6 +11,7 @@ interface CreateMessageData {
   message: {
     id: string;
     type: MessageType;
+    status: MessageStatus;
     content?: string;
     createdAt: Date;
   };
@@ -98,6 +99,7 @@ class MessageService {
       sender: { id: data.senderId } as DeepPartial<any>,
       receiver: { id: data.receiverId } as DeepPartial<any>,
       message: data.message.content,
+      status: data.message.status,
       type: data.message.type,
       media: data.media,
       createdAt: data.message.createdAt,
@@ -112,6 +114,7 @@ class MessageService {
         sender: { id: d.senderId } as DeepPartial<any>,
         receiver: { id: d.receiverId } as DeepPartial<any>,
         message: d.message.content,
+        status: d.message.status,
         type: d.message.type,
         media: d.media,
         createdAt: d.message.createdAt,

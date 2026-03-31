@@ -438,6 +438,74 @@ class UserRepository {
     return result[0] ?? null;
   }
 
+  async findByAppleSub(appleSub: string): Promise<any> {
+    const query = `
+    SELECT
+      u.id AS "userId",
+      u.full_name AS "fullName",
+      u.email AS "email",
+      u.password_hash AS "passwordHash",
+      u.country AS "country",
+      u.state AS "state",
+      u.city AS "city",
+      u.auth_type AS "authType",
+      u.apple_sub AS "appleSub",
+      u.is_verified AS "isVerified",
+      u.is_onboarded AS "isOnboarded",
+      u.is_suspended AS "isSuspended",
+      u.is_profile_view_notification_enabled AS "isProfileViewNotificationEnabled",
+      u.is_like_notification_enabled AS "isLikeNotificationEnabled",
+      u.is_match_notification_enabled AS "isMatchNotificationEnabled",
+      u.is_message_notification_enabled AS "isMessageNotificationEnabled",
+      u.is_subscription_notification_enabled AS "isSubscriptionNotificationEnabled",
+ 
+      up.bio AS "bio",
+      up.height AS "height",
+      up.unit AS "unit",
+      up.date_of_birth AS "dateOfBirth",
+      up.occupation AS "occupation",
+      up.gender AS "gender",
+      up.body_type AS "bodyType",
+      up.relationship_status AS "relationshipStatus",
+      up.children_preference AS "childrenPreference",
+ 
+      COALESCE(
+        json_agg(
+          DISTINCT jsonb_build_object('id', i.id, 'name', i.name)
+        ) FILTER (WHERE i.id IS NOT NULL),
+        '[]'
+      ) AS "interests",
+ 
+      COALESCE(
+        json_agg(
+          DISTINCT jsonb_build_object(
+            'id', uph.id,
+            'image', $2 || '/' || uph.s3_key,
+            'isPrimary', uph.is_primary
+          )
+        ) FILTER (WHERE uph.id IS NOT NULL),
+        '[]'
+      ) AS "photos"
+ 
+    FROM users u
+    INNER JOIN roles r ON r.id = u.role_id
+    LEFT JOIN user_profiles up ON up.user_id = u.id
+    LEFT JOIN user_interests ui ON ui.user_id = u.id
+    LEFT JOIN interests i ON i.id = ui.interest_id
+    LEFT JOIN user_photos uph ON uph.user_id = u.id
+      AND (uph.is_verified = false OR uph.is_verified IS NULL)
+ 
+    WHERE u.apple_sub = $1
+ 
+    GROUP BY u.id, r.id, up.id
+    LIMIT 1
+  `;
+
+    const result = await AppDataSource.query(query, [appleSub, ENV.AWS.CLOUDFRONT.URL]);
+
+    return result[0] ?? null;
+  }
+
   async findUserAndVerifiedPictureById(userId: string): Promise<any> {
     return this.repository
       .createQueryBuilder('user')

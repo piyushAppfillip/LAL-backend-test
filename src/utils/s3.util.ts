@@ -7,6 +7,7 @@ import {
   DeleteObjectsCommand,
   PutObjectCommand,
 } from '@aws-sdk/client-s3';
+import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 
 export class S3Util {
   private static s3Client = s3;
@@ -109,5 +110,22 @@ export class S3Util {
     await this.s3Client.send(command);
 
     return key;
+  }
+
+  /**
+   * Get Presigned URLS
+   */
+  static async getPresignedPutUrl(
+    key: string,
+    contentType: string,
+    expiresIn = 300,
+  ): Promise<string> {
+    const command = new PutObjectCommand({
+      Bucket: this.bucketName,
+      Key: key,
+      ContentType: contentType,
+    });
+
+    return getSignedUrl(this.s3Client, command, { expiresIn });
   }
 }

@@ -80,6 +80,7 @@ const PUBLIC_ROUTES = [
   /(?:\/api)?\/auth\/reset-password/,
   /(?:\/api)?\/otp\/verify/,
   /(?:\/api)?\/otp\/resend/,
+  /(?:\/api)?\/customer-support(\/.*)?/,
 ];
 
 const SUBSCRIPTION_EXEMPT_ROUTES = [
@@ -87,8 +88,8 @@ const SUBSCRIPTION_EXEMPT_ROUTES = [
   /(?:\/api)?\/auth\/.*/,
   /(?:\/api)?\/otp\/.*/,
   /(?:\/api)?\/subscription\/.*/,
-  /(?:\/api)?\/onboarding\/.*/,
   /(?:\/api)?\/user\/onboarding/,
+  /(?:\/api)?\/customer-support(\/.*)?/,
   /(?:\/api)?\/user-profile\/personal-details/,
   /(?:\/api)?\/lifestyle-preference/,
   /(?:\/api)?\/dating-preference/,

@@ -4,6 +4,8 @@ import { conversationRepository } from './repo';
 import { BlockCache } from '@/cache/block.cache';
 import { RemovedCache } from '@/cache/remove.cache';
 import { EncryptionUtil } from '@/utils/encryption.util';
+import { blockUserService } from '@/modules/blocked-user/service';
+import { removeUserService } from '@/modules/removed-user/service';
 
 class ConversationService {
   async getConversationIdsByUserId(userId: string) {
@@ -22,19 +24,45 @@ class ConversationService {
       recipientId,
     );
 
-    const isBlocked = (await BlockCache.hasBlocked(userId, recipientId)) === true;
-    const isBlockedByReceiver = (await BlockCache.isBlockedBy(userId, recipientId)) === true;
+    /* ***** Block status -> cache first, fallback to DB ***** */
+    let isBlocked = await BlockCache.hasBlocked(userId, recipientId);
+    if (isBlocked === null || isBlocked === undefined) {
+      isBlocked = await blockUserService.isUserBlocked(userId, recipientId);
+    }
 
-    const isRemoved = (await RemovedCache.hasRemoved(userId, recipientId)) === true;
-    const isRemovedByReceiver = (await RemovedCache.isRemovedBy(userId, recipientId)) === true;
+    let isBlockedByReceiver = await BlockCache.isBlockedBy(userId, recipientId);
+    if (isBlockedByReceiver === null || isBlockedByReceiver === undefined) {
+      isBlockedByReceiver = await blockUserService.isUserBlocked(recipientId, userId);
+    }
+
+    /* ***** Remove status -> cache first, fallback to DB ***** */
+    let isRemoved = await RemovedCache.hasRemoved(userId, recipientId);
+    let isRemovedByReceiver = await RemovedCache.isRemovedBy(userId, recipientId);
+
+    if (
+      isRemoved === null ||
+      isRemoved === undefined ||
+      isRemovedByReceiver === null ||
+      isRemovedByReceiver === undefined
+    ) {
+      const { isRemovedByMe, isRemovedByUser } = await removeUserService.isUserRemoved(
+        userId,
+        recipientId,
+      );
+      if (isRemoved === null || isRemoved === undefined) isRemoved = isRemovedByMe;
+      if (isRemovedByReceiver === null || isRemovedByReceiver === undefined)
+        isRemovedByReceiver = isRemovedByUser;
+    }
+
+    const response = {
+      isBlocked: isBlocked === true,
+      isBlockedByReceiver: isBlockedByReceiver === true,
+      isRemoved: isRemoved === true,
+      isRemovedByReceiver: isRemovedByReceiver === true,
+    };
 
     if (existingConversation) {
-      return this.buildConversationResponse(existingConversation, {
-        isBlocked,
-        isBlockedByReceiver,
-        isRemoved,
-        isRemovedByReceiver,
-      });
+      return this.buildConversationResponse(existingConversation, response);
     }
 
     await conversationRepository.save(userId, recipientId);
@@ -43,12 +71,7 @@ class ConversationService {
       recipientId,
     );
 
-    return this.buildConversationResponse(newConversation, {
-      isBlocked,
-      isBlockedByReceiver,
-      isRemoved,
-      isRemovedByReceiver,
-    });
+    return this.buildConversationResponse(newConversation, response);
   }
 
   async getConversationsByUserId(userId: string, filters: ConversationFilters) {

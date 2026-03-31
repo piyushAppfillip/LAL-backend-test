@@ -1,6 +1,8 @@
 services:
   app:
     build: .
+    image: look-a-like-match:latest
+    container_name: look-a-like-match
     ports:
       - '3000:3000'
     env_file:
