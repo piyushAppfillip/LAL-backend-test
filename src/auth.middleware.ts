@@ -1,7 +1,7 @@
 import { ENV } from '@/config/env.config';
 import jwt, { JwtPayload } from 'jsonwebtoken';
-import * as HeaderUtil from '@/utils/header.util';
-import * as MessageUtil from '@/utils/message.util';
+import { HeaderUtil } from '@/utils/header.util';
+import { MessageUtil } from '@/utils/message.util';
 import { Request, Response, NextFunction } from 'express';
 
 export interface AuthRequest extends Request {
