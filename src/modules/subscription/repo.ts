@@ -22,9 +22,13 @@ class SubscriptionRepository {
   ): Promise<Subscription | null> {
     const repository = manager ? manager.getRepository(Subscription) : this.repository;
 
+    const baseId = originalTransactionId.includes('..')
+      ? originalTransactionId.split('..')[0]
+      : originalTransactionId;
+
     return repository.findOne({
       where: {
-        originalTransactionId: ILike(`${originalTransactionId.split('..')[0]}%`),
+        originalTransactionId: ILike(`${baseId}%`),
       },
     });
   }
