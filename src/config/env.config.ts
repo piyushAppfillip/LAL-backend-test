@@ -13,7 +13,6 @@ const REQUIRED_ENVS = [
   'NODE_ENV',
 
   // Database
-  'DATABASE_URL',
   'DB_HOST',
   'DB_PORT',
   'DB_USERNAME',
@@ -115,7 +114,6 @@ export const ENV = Object.freeze({
 
   /* ------------------------------ DATABASE -------------------------------- */
   DATABASE: {
-    URL: process.env.DATABASE_URL!,
     HOST: process.env.DB_HOST!,
     PORT: Number(process.env.DB_PORT!),
     USERNAME: process.env.DB_USERNAME!,

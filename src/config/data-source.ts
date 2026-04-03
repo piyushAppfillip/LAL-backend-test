@@ -30,7 +30,6 @@ const isProd = ENV.APP.ENVIRONMENT === 'production';
 
 export const AppDataSource = new DataSource({
   type: 'postgres',
-  // url: ENV.DATABASE.URL,
   host: ENV.DATABASE.HOST,
   port: ENV.DATABASE.PORT,
   username: ENV.DATABASE.USERNAME,
@@ -70,6 +69,9 @@ export const AppDataSource = new DataSource({
   synchronize: true,
   ssl: {
     rejectUnauthorized: false,
+  },
+  extra: {
+    ssl: false,
   },
 
   migrations: [path.join(__dirname, isProd ? '../migrations/*.js' : '../../migrations/*.ts')],
