@@ -91,6 +91,10 @@ class ConversationService {
     return conversationRepository.isUserParticipant(userId, conversationId);
   }
 
+  async findOtherParticipantId(userId: string, conversationId: string) {
+    return conversationRepository.findOtherParticipantId(userId, conversationId);
+  }
+
   /* --------------------------------------------------------------------------
    * PRIVATE METHODS - Response Builders
    * --------------------------------------------------------------------------

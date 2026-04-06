@@ -276,6 +276,25 @@ class ConversationRepository {
 
     return !!result;
   }
+
+  async findOtherParticipantId(userId: string, conversationId: string): Promise<string> {
+    const result = await AppDataSource.query(
+      `
+    SELECT
+      CASE
+        WHEN c.user_1_id = $1 THEN c.user_2_id
+        ELSE c.user_1_id
+      END AS other_participant_id
+    FROM conversations c
+    WHERE c.id = $2
+      AND (c.user_1_id = $1 OR c.user_2_id = $1)
+    LIMIT 1;
+    `,
+      [userId, conversationId],
+    );
+
+    return result[0]?.other_participant_id ?? '';
+  }
 }
 
 export const conversationRepository = new ConversationRepository();

@@ -3,6 +3,7 @@ import { messageRepository } from './repo';
 import { MessageStatus, MessageType } from './enums';
 import { EncryptionUtil } from '@/utils/encryption.util';
 import { UserActivityStatusCache } from '@/cache/user-activity-status.cache';
+import { conversationService } from '../conversation/service';
 
 interface CreateMessageData {
   conversationId: string;
@@ -26,8 +27,12 @@ class MessageService {
     );
 
     const firstMessage = messages[0];
-    const otherParticipantId =
+
+    let otherParticipantId =
       userId === firstMessage?.sender_id ? firstMessage?.receiver_id : firstMessage?.sender_id;
+
+    if (!otherParticipantId)
+      otherParticipantId = await conversationService.findOtherParticipantId(userId, conversationId);
 
     const isReceiverOnline =
       (await UserActivityStatusCache.isUserOnline(otherParticipantId)) === true;
