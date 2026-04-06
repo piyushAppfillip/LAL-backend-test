@@ -2,8 +2,8 @@ import { DeepPartial } from 'typeorm';
 import { messageRepository } from './repo';
 import { MessageStatus, MessageType } from './enums';
 import { EncryptionUtil } from '@/utils/encryption.util';
-import { UserActivityStatusCache } from '@/cache/user-activity-status.cache';
 import { conversationService } from '../conversation/service';
+import { UserActivityStatusCache } from '@/cache/user-activity-status.cache';
 
 interface CreateMessageData {
   conversationId: string;

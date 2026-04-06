@@ -8,14 +8,6 @@ import { blockUserService } from '@/modules/blocked-user/service';
 import { removeUserService } from '@/modules/removed-user/service';
 
 class ConversationService {
-  async getConversationIdsByUserId(userId: string) {
-    return conversationRepository.findConversationIdsByUserId(userId);
-  }
-
-  async getConversationByUserIds(user1Id: string, user2Id: string) {
-    return conversationRepository.findConversationByUserIds(user1Id, user2Id);
-  }
-
   async createConversation(userId: string, data: CreateConversationDto) {
     const { recipientId } = data;
 
