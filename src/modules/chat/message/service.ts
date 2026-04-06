@@ -25,8 +25,12 @@ class MessageService {
       conversationId,
     );
 
+    const firstMessage = messages[0];
+    const otherParticipantId =
+      userId === firstMessage?.sender_id ? firstMessage?.receiver_id : firstMessage?.sender_id;
+
     const isReceiverOnline =
-      (await UserActivityStatusCache.isUserOnline(messages[0]?.receiver_id)) === true;
+      (await UserActivityStatusCache.isUserOnline(otherParticipantId)) === true;
 
     /* ***** Group messages by date ***** */
     const groupedMessages: Record<string, any[]> = {};
