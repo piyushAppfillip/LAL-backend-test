@@ -2,21 +2,23 @@
 
 <cite>
 **Referenced Files in This Document**
-- [controller.ts](file://src/modules/user/controller.ts)
-- [service.ts](file://src/modules/user/service.ts)
-- [repo.ts](file://src/modules/user/repo.ts)
-- [model.ts](file://src/modules/user/model.ts)
-- [dto.ts](file://src/modules/user/dto.ts)
-- [route.ts](file://src/modules/user/route.ts)
-- [enums.ts](file://src/modules/user/enums.ts)
-- [message.ts](file://src/modules/user/message.ts)
-- [middleware.ts](file://src/modules/user/middleware.ts)
-- [mapper.ts](file://src/modules/user/mapper.ts)
-- [constants.ts](file://src/constants.ts)
-- [openapi.yaml](file://openapi.yaml)
+- [controller.ts](../../../src/modules/user/controller.ts)
+- [service.ts](../../../src/modules/user/service.ts)
+- [model.ts](../../../src/modules/user/model.ts)
+- [dto.ts](../../../src/modules/user/dto.ts)
+- [route.ts](../../../src/modules/user/route.ts)
+- [repo.ts](../../../src/modules/user/repo.ts)
+- [mapper.ts](../../../src/modules/user/mapper.ts)
+- [message.ts](../../../src/modules/user/message.ts)
+- [enums.ts](../../../src/modules/user/enums.ts)
+- [middleware.ts](../../../src/modules/user/middleware.ts)
+- [user-photo/service.ts](../../../src/modules/user-photo/service.ts)
+- [user-profile/service.ts](../../../src/modules/user-profile/service.ts)
+- [interest/service.ts](../../../src/modules/interest/service.ts)
 </cite>
 
 ## Table of Contents
+
 1. [Introduction](#introduction)
 2. [Project Structure](#project-structure)
 3. [Core Components](#core-components)
@@ -29,486 +31,568 @@
 10. [Appendices](#appendices)
 
 ## Introduction
-This document describes the core user operations in the Look-A-Like Match platform. It focuses on user registration, profile retrieval, user history tracking, and onboarding completion. It explains the controller-service-repository pattern, data validation processes, business logic flow, API specifications, authentication requirements, user entity structure, field definitions, validation rules, pagination patterns, error handling strategies, and internationalization support.
+
+This document explains the core user operations in the LAL platform, covering user registration, authentication, profile management, and account lifecycle operations. It documents the user controller’s HTTP endpoints, the user service layer business logic, the user model and relationships, and practical examples of CRUD operations, API request/response patterns, error handling, privacy/security considerations, and performance optimization techniques.
 
 ## Project Structure
-The user module follows a layered architecture:
-- Routes define HTTP endpoints and bind them to controllers.
-- Controllers handle HTTP requests, extract parameters, and delegate to services.
-- Services encapsulate business logic, orchestrate repositories, and coordinate external integrations.
-- Repositories manage database queries and transactions.
-- DTOs validate and transform request payloads.
-- Enums, messages, and mappers standardize behavior and responses.
-- Middleware handles cross-cutting concerns like file uploads and S3 cleanup.
+
+The user domain is organized by feature with clear separation of concerns:
+
+- Controller: HTTP endpoints and request/response handling
+- Service: Business logic, validations, transactions, and integrations
+- Model: TypeORM entity definition and relationships
+- DTO: Validation schemas for request bodies
+- Repo: Database queries and aggregations
+- Mapper: Response transformation
+- Routes: Endpoint routing and middleware composition
+- Enums: Domain enumerations
+- Message: Localized success/error/notification texts
+- Middleware: Pre-processing for uploads and deletions
+- Supporting services: user-photo, user-profile, interest
 
 ```mermaid
 graph TB
-subgraph "HTTP Layer"
-R["Routes<br/>route.ts"]
-C["Controllers<br/>controller.ts"]
-end
-subgraph "Business Layer"
-S["Services<br/>service.ts"]
-M["Mappers<br/>mapper.ts"]
-end
-subgraph "Persistence Layer"
-Repo["Repositories<br/>repo.ts"]
-Model["Model<br/>model.ts"]
-end
-subgraph "Validation & Config"
-DTO["DTOs<br/>dto.ts"]
-Enums["Enums<br/>enums.ts"]
-Msg["Messages<br/>message.ts"]
-Const["Constants<br/>constants.ts"]
-end
-R --> C
-C --> S
-S --> Repo
-S --> M
-Repo --> Model
-C --> DTO
-S --> DTO
-S --> Enums
-S --> Msg
-S --> Const
+Client["Client"] --> Router["Express Router<br/>src/modules/user/route.ts"]
+Router --> Controller["UserController<br/>src/modules/user/controller.ts"]
+Controller --> Service["UserService<br/>src/modules/user/service.ts"]
+Service --> Repo["UserRepository<br/>src/modules/user/repo.ts"]
+Service --> PhotoSvc["UserPhotoService<br/>src/modules/user-photo/service.ts"]
+Service --> ProfileSvc["UserProfileService<br/>src/modules/user-profile/service.ts"]
+Service --> InterestSvc["InterestService<br/>src/modules/interest/service.ts"]
+Service --> Utils["AWS S3 / Rekognition / OTP / JWT / Cache"]
+Repo --> DB["PostgreSQL"]
+PhotoSvc --> DB
+ProfileSvc --> DB
+InterestSvc --> DB
 ```
 
 **Diagram sources**
-- [route.ts](file://src/modules/user/route.ts#L1-L35)
-- [controller.ts](file://src/modules/user/controller.ts#L1-L180)
-- [service.ts](file://src/modules/user/service.ts#L1-L561)
-- [repo.ts](file://src/modules/user/repo.ts#L1-L866)
-- [model.ts](file://src/modules/user/model.ts#L1-L86)
-- [dto.ts](file://src/modules/user/dto.ts#L1-L79)
-- [enums.ts](file://src/modules/user/enums.ts#L1-L6)
-- [message.ts](file://src/modules/user/message.ts#L1-L102)
-- [constants.ts](file://src/constants.ts#L1-L107)
+
+- [route.ts:1-71](../../../src/modules/user/route.ts#L1-L71)
+- [controller.ts:1-373](../../../src/modules/user/controller.ts#L1-L373)
+- [service.ts:1-793](../../../src/modules/user/service.ts#L1-L793)
+- [repo.ts:1-800](../../../src/modules/user/repo.ts#L1-L800)
+- [user-photo/service.ts:1-42](../../../src/modules/user-photo/service.ts#L1-L42)
+- [user-profile/service.ts:1-86](../../../src/modules/user-profile/service.ts#L1-L86)
+- [interest/service.ts:1-17](../../../src/modules/interest/service.ts#L1-L17)
 
 **Section sources**
-- [route.ts](file://src/modules/user/route.ts#L1-L35)
-- [controller.ts](file://src/modules/user/controller.ts#L1-L180)
-- [service.ts](file://src/modules/user/service.ts#L1-L561)
-- [repo.ts](file://src/modules/user/repo.ts#L1-L866)
-- [model.ts](file://src/modules/user/model.ts#L1-L86)
-- [dto.ts](file://src/modules/user/dto.ts#L1-L79)
-- [enums.ts](file://src/modules/user/enums.ts#L1-L6)
-- [message.ts](file://src/modules/user/message.ts#L1-L102)
-- [constants.ts](file://src/constants.ts#L1-L107)
+
+- [route.ts:1-71](../../../src/modules/user/route.ts#L1-L71)
+- [controller.ts:1-373](../../../src/modules/user/controller.ts#L1-L373)
+- [service.ts:1-793](../../../src/modules/user/service.ts#L1-L793)
+- [repo.ts:1-800](../../../src/modules/user/repo.ts#L1-L800)
+- [mapper.ts:1-84](../../../src/modules/user/mapper.ts#L1-L84)
+- [dto.ts:1-148](../../../src/modules/user/dto.ts#L1-L148)
+- [enums.ts:1-6](../../../src/modules/user/enums.ts#L1-L6)
+- [message.ts:1-173](../../../src/modules/user/message.ts#L1-L173)
+- [middleware.ts:1-21](../../../src/modules/user/middleware.ts#L1-L21)
 
 ## Core Components
-- Controller: Exposes endpoints for user details retrieval, user history, onboarding, profile picture upload, and identity verification. It extracts language preferences, validates inputs, and delegates to the service layer.
-- Service: Implements business logic, orchestrates validations, coordinates external services (AWS Rekognition, S3), manages transactions, and formats responses.
-- Repository: Encapsulates SQL queries and transactions for user-related persistence operations.
-- DTO: Validates incoming payloads for onboarding and other operations.
-- Mapper: Transforms raw database results into standardized user response objects.
-- Enums: Defines categories for history filtering.
-- Messages: Provides localized success and error messages.
-- Constants: Supplies shared utilities like gender enums and unit conversions.
+
+- User entity with fields for identity, authentication, location, verification, onboard status, and notification preferences; many-to-many relationships with interests and languages.
+- DTOs define strict validation rules for onboarding, profile editing, email updates, password changes, and notification settings.
+- Controller exposes endpoints for user details retrieval, onboarding completion, profile picture upload/verification, email/password updates, picture edits/deletions, notification settings, and profile/account deletion.
+- Service orchestrates validations, transactions, external integrations (S3, Rekognition), and cross-service calls (user-photo, user-profile, interest).
+- Repo encapsulates complex SQL queries and aggregations for user data, photos, and dashboard statistics.
+- Mapper transforms database results into normalized response shapes.
+- Routes bind endpoints to controller methods with appropriate middleware and DTO validation.
 
 **Section sources**
-- [controller.ts](file://src/modules/user/controller.ts#L9-L180)
-- [service.ts](file://src/modules/user/service.ts#L40-L561)
-- [repo.ts](file://src/modules/user/repo.ts#L7-L866)
-- [dto.ts](file://src/modules/user/dto.ts#L1-L79)
-- [mapper.ts](file://src/modules/user/mapper.ts#L1-L76)
-- [enums.ts](file://src/modules/user/enums.ts#L1-L6)
-- [message.ts](file://src/modules/user/message.ts#L1-L102)
-- [constants.ts](file://src/constants.ts#L8-L14)
+
+- [model.ts:1-94](../../../src/modules/user/model.ts#L1-L94)
+- [dto.ts:1-148](../../../src/modules/user/dto.ts#L1-L148)
+- [controller.ts:1-373](../../../src/modules/user/controller.ts#L1-L373)
+- [service.ts:1-793](../../../src/modules/user/service.ts#L1-L793)
+- [repo.ts:1-800](../../../src/modules/user/repo.ts#L1-L800)
+- [mapper.ts:1-84](../../../src/modules/user/mapper.ts#L1-L84)
+- [route.ts:1-71](../../../src/modules/user/route.ts#L1-L71)
+- [enums.ts:1-6](../../../src/modules/user/enums.ts#L1-L6)
+- [message.ts:1-173](../../../src/modules/user/message.ts#L1-L173)
+- [middleware.ts:1-21](../../../src/modules/user/middleware.ts#L1-L21)
 
 ## Architecture Overview
-The user operations follow a clean controller-service-repository pattern with explicit separation of concerns. Controllers handle HTTP concerns, services encapsulate business logic, and repositories manage persistence. Validation occurs via DTOs and service-level checks. Internationalization is supported through localized messages and dynamic query language selection.
+
+The user module follows layered architecture:
+
+- Presentation: Express routes and controller handle HTTP requests/responses
+- Application: Service coordinates business rules, validations, transactions, and external services
+- Persistence: Repository executes SQL queries and maintains normalized data
+- Integrations: S3 for storage, AWS Rekognition for face detection/comparison, OTP/email for verification, JWT for auth, Redis cache for performance
 
 ```mermaid
 sequenceDiagram
-participant Client as "Client"
-participant Route as "Route"
-participant Ctrl as "UserController"
-participant Svc as "UserService"
-participant Repo as "UserRepository"
-participant Ext as "External Services"
-Client->>Route : HTTP Request
-Route->>Ctrl : Invoke handler
-Ctrl->>Svc : Call business method
-Svc->>Repo : Execute query/transaction
-Svc->>Ext : Optional external calls (e.g., Rekognition)
-Repo-->>Svc : Raw data
-Svc-->>Ctrl : Business result
-Ctrl-->>Client : JSON response with localized message
+participant C as "Client"
+participant R as "Router<br/>route.ts"
+participant Uc as "UserController<br/>controller.ts"
+participant Us as "UserService<br/>service.ts"
+participant Up as "UserPhotoService<br/>user-photo/service.ts"
+participant Ur as "UserRepository<br/>repo.ts"
+participant Db as "DB"
+C->>R : "PUT /user/pictures/upload"
+R->>Uc : "uploadProfilePictures(req,res)"
+Uc->>Us : "uploadProfilePictures(userId, files, lang)"
+Us->>Us : "validateUploadedFiles()"
+Us->>Us : "validateProfilePictureHasFace()"
+Us->>Up : "savePhotos(photos)"
+Up->>Db : "INSERT user_photos"
+Us-->>Uc : "result"
+Uc-->>C : "{ message, result }"
 ```
 
 **Diagram sources**
-- [route.ts](file://src/modules/user/route.ts#L10-L33)
-- [controller.ts](file://src/modules/user/controller.ts#L10-L176)
-- [service.ts](file://src/modules/user/service.ts#L77-L256)
-- [repo.ts](file://src/modules/user/repo.ts#L197-L324)
+
+- [route.ts:28-37](../../../src/modules/user/route.ts#L28-L37)
+- [controller.ts:129-155](../../../src/modules/user/controller.ts#L129-L155)
+- [service.ts:232-246](../../../src/modules/user/service.ts#L232-L246)
+- [user-photo/service.ts:6-8](../../../src/modules/user-photo/service.ts#L6-L8)
+- [repo.ts:1-800](../../../src/modules/user/repo.ts#L1-L800)
 
 ## Detailed Component Analysis
 
-### Controller Responsibilities
-- getUserDetails: Retrieves the authenticated user’s profile and sends a localized success message.
-- getUserDetailsById: Retrieves another user’s profile with optional notification logic when enabled.
-- getUsersWithSimilarFaces: Filters and paginates users based on facial similarity and preferences.
-- getHistory: Aggregates user interaction history with counts and pagination.
-- onboarding: Completes onboarding by updating location, saving profile, and interests.
-- uploadProfilePictures: Validates and uploads profile and additional images.
-- verifyUser: Verifies identity using facial comparison and marks user as verified and onboarded.
+### User Controller Endpoints
 
-Key behaviors:
-- Language detection via headers for localized messages.
-- Pagination defaults to page 1 with fixed page size.
-- File upload middleware deletes old images before new uploads.
-- Specific error handling for external processing failures.
+Key endpoints and responsibilities:
 
-**Section sources**
-- [controller.ts](file://src/modules/user/controller.ts#L10-L176)
-- [middleware.ts](file://src/modules/user/middleware.ts#L6-L20)
+- GET /user/details: Retrieve current user details with localized messaging
+- GET /user/details/:id: Retrieve another user’s details with optional profile-view notification
+- GET /user/similar-faces: Find users with similar faces using Rekognition and filters
+- GET /user/history: Paginated user activity history with counts
+- POST /user/onboarding: Complete onboarding (location, profile, interests) in a transaction
+- PUT /user/pictures/upload: Upload profile and gallery images with S3 cleanup middleware
+- POST /user/verify: Verify user identity via face comparison with Rekognition
+- PUT /user/details: Update profile and optionally change email (with OTP)
+- PUT /user/email: Confirm email change via OTP
+- PUT /user/picture: Add more pictures
+- PUT /user/password: Change password after validating old/new passwords
+- PUT /user/notification-settings: Toggle notification preferences
+- DELETE /user/picture: Remove a specific picture by URL
+- DELETE /user/profile: Send OTP to delete profile
+- DELETE /user/profile/confirm: Confirm deletion via OTP
+- DELETE /user/v2/profile: Hard delete account
 
-### Service Layer Logic
-- getUserDetailsById: Validates existence and suspension status, optionally triggers profile view notifications, and transforms the result.
-- getUsersWithSimilarFaces: Requires verified profile picture, performs face search, filters by preferences, and formats results with pagination.
-- getHistory: Builds counts for matches, likes, and liked-me, aggregates history items, and paginates.
-- completeOnboarding: Executes a transaction to update location, save profile, and interests.
-- uploadProfilePictures: Validates files, ensures face presence in profile picture, prepares photo data, and saves photos.
-- verifyUser: Validates eligibility, detects faces, compares faces via Rekognition, persists verified image, updates statuses, invalidates caches, and returns similarity score.
-
-Validation and error handling:
-- Throws BadRequestException for missing or invalid inputs.
-- Converts specific external errors into user-friendly messages.
-- Uses localized messages for success and error responses.
-
-Pagination:
-- Fixed page size of 10 across all paginated endpoints.
-- Calculates total pages and hasNextPage/hasPrevPage flags.
-
-**Section sources**
-- [service.ts](file://src/modules/user/service.ts#L77-L256)
-- [service.ts](file://src/modules/user/service.ts#L408-L489)
-- [service.ts](file://src/modules/user/service.ts#L263-L366)
-
-### Repository Queries
-- findActiveUserById: Joins users with profiles, interests, languages, lifestyle preferences, dating preferences, prompts, and photos; supports language-specific prompt questions; includes unread counters.
-- findActiveUsersById: Filters users by gender, age, and height; excludes blocked users and reactions; orders by provided similarity order.
-- findUserHistory: Aggregates reactions and matches, computes counts, and paginates results.
-- findUserAndProfilePictureById/findUserAndVerifiedPictureById: Fetches user with primary or verified photo metadata.
-- findFcmTokenByUserId/updateFcmTokenByEmail/updatePasswordByEmail/save/updateLocationById/updateIsVerifiedById/updateIsOnboardedById: Standard persistence operations.
-
-SQL features:
-- Dynamic language selection for prompt questions.
-- Window functions for pagination totals.
-- JSON aggregation for collections (interests, languages, photos, prompts).
-- Conditional joins and filters for privacy and preferences.
-
-**Section sources**
-- [repo.ts](file://src/modules/user/repo.ts#L197-L324)
-- [repo.ts](file://src/modules/user/repo.ts#L341-L509)
-- [repo.ts](file://src/modules/user/repo.ts#L644-L810)
-- [repo.ts](file://src/modules/user/repo.ts#L812-L862)
-
-### DTOs and Validation
-- OnboardingDTO: Enforces nested LocationDTO and ProfileDTO, validates interests array, trims and normalizes interest strings.
-- ProfileDTO: Bio length constraints, date of birth validation, occupation and gender requirements.
-- LocationDTO: Country required and trimmed; city/state optional but present in payload.
-- CreateLivenessSessionDto: Optional client request token with length limits.
-
-Validation pipeline:
-- DTOs validated via middleware before reaching controllers/services.
-- Additional runtime validations in services (e.g., face detection, eligibility checks).
-
-**Section sources**
-- [dto.ts](file://src/modules/user/dto.ts#L18-L70)
-- [route.ts](file://src/modules/user/route.ts#L17-L29)
-
-### User Entity Structure
-- Columns include identifiers, credentials, authentication type, location, onboarding/verification flags, notification preferences, creation timestamp, and foreign keys.
-- Associations: Role (many-to-one), Interests (many-to-many), Languages (many-to-many).
-
-Constraints and defaults:
-- Unique email, UUID primary key.
-- Boolean flags default to false except notification preferences default to true.
-- Role association required.
-
-**Section sources**
-- [model.ts](file://src/modules/user/model.ts#L20-L85)
-
-### API Specifications
-
-#### Authentication
-- Security scheme: Bearer JWT.
-- All user endpoints require authentication except public auth endpoints.
-
-**Section sources**
-- [openapi.yaml](file://openapi.yaml#L11-L12)
-- [openapi.yaml](file://openapi.yaml#L217-L235)
-
-#### Endpoints
-
-- GET /user/details
-  - Description: Retrieve authenticated user’s profile.
-  - Responses: 200 with user object.
-  - Notes: Uses language header for localized messages.
-
-- GET /user/details/{id}
-  - Description: Retrieve another user’s profile.
-  - Path parameters: id (string, required).
-  - Responses: 200 with user object.
-
-- GET /user/history
-  - Description: Retrieve user history with counts and pagination.
-  - Query parameters:
-    - page (integer, default 1)
-    - name (string)
-    - category (string enum: liked, like_me, matches)
-  - Responses: 200 with history data and pagination.
-
-- GET /user/similar-faces
-  - Description: Find users with similar faces.
-  - Query parameters:
-    - page (integer, default 1)
-    - interestedIn (string)
-    - minAge/maxAge (integers)
-    - minHeight/maxHeight (integers)
-  - Responses: 200 with similar users and pagination.
-
-- POST /user/onboarding
-  - Description: Complete onboarding with location, profile, and interests.
-  - Request body: OnboardingDTO.
-  - Responses: 200 with message and result.
-
-- PUT /user/pictures/upload
-  - Description: Upload profile picture and additional images.
-  - Form fields:
-    - profilePicture (single file)
-    - images (multiple files)
-  - Responses: 200 with message and result.
-
-- POST /user/verify
-  - Description: Verify identity via uploaded image.
-  - Form field: image (single file).
-  - Responses: 200 with similarity score.
-
-**Section sources**
-- [openapi.yaml](file://openapi.yaml#L236-L333)
-- [route.ts](file://src/modules/user/route.ts#L10-L33)
-
-#### Request/Response Schemas
-
-- OnboardingDTO
-  - location: { country, city, state }
-  - profile: { bio, dateOfBirth, occupation, gender }
-  - interests: string[]
-  - Validation: Nested DTOs, array not empty, interest normalization.
-
-- User Details Response
-  - Fields include user identity, profile, personal details, interests, languages, lifestyle preferences, dating preferences, prompts, photos, and counters.
-  - Nullability: Some fields may be null depending on data availability.
-
-- History Response
-  - data.history: Array of items with category, id, createdAt, isMatch, matchScore, and user details.
-  - data.counts: { likedCount, likeMeCount, matchesCount }
-  - pagination: { page, pageSize, total, totalPages, hasNextPage, hasPrevPage }
-
-- Similar Faces Response
-  - data: Array of users with matchScore and standard user fields.
-  - pagination: Same structure as history.
-
-- Verification Response
-  - similarity: Number indicating face match confidence.
-
-**Section sources**
-- [dto.ts](file://src/modules/user/dto.ts#L53-L70)
-- [mapper.ts](file://src/modules/user/mapper.ts#L4-L75)
-- [service.ts](file://src/modules/user/service.ts#L440-L489)
-- [service.ts](file://src/modules/user/service.ts#L408-L438)
-
-### Business Logic Flow
-
-#### Onboarding Completion
-```mermaid
-sequenceDiagram
-participant Client as "Client"
-participant Route as "Route"
-participant Ctrl as "UserController"
-participant Svc as "UserService"
-participant Prof as "UserProfileService"
-participant Int as "InterestService"
-participant Repo as "UserRepository"
-Client->>Route : POST /user/onboarding
-Route->>Ctrl : validateDTO(OnboardingDTO)
-Ctrl->>Svc : completeOnboarding(userId, data)
-Svc->>Repo : updateLocationById(userId, location)
-Svc->>Prof : saveUserProfile({userId, ...profile})
-Svc->>Int : saveInterests({userId, interests})
-Svc-->>Ctrl : {user, profile}
-Ctrl-->>Client : 200 with localized message
-```
-
-**Diagram sources**
-- [route.ts](file://src/modules/user/route.ts#L17-L17)
-- [controller.ts](file://src/modules/user/controller.ts#L107-L123)
-- [service.ts](file://src/modules/user/service.ts#L174-L192)
-
-#### Similar Faces Discovery
 ```mermaid
 flowchart TD
-Start(["Start"]) --> LoadUser["Load user with verified picture"]
-LoadUser --> ValidateVerified{"Has verified picture?"}
-ValidateVerified --> |No| Error["Throw validation error"]
-ValidateVerified --> |Yes| Detect["Rekognition search similar faces"]
-Detect --> FetchUsers["Fetch active users by IDs with filters"]
-FetchUsers --> Format["Format response with pagination"]
-Format --> End(["End"])
-Error --> End
+Start(["Request Received"]) --> Parse["Parse Path & Method"]
+Parse --> RouteMap{"Route Mapped?"}
+RouteMap --> |Yes| Validate["Validate DTO (if any)"]
+RouteMap --> |No| NotFound["404 Not Found"]
+Validate --> CallCtrl["Call Controller Handler"]
+CallCtrl --> TryExec["Try/Catch Block"]
+TryExec --> Success["2xx Response"]
+TryExec --> CatchErr["Throw Exception"]
+CatchErr --> HandleErr["Global/Error Middleware"]
+HandleErr --> Respond["JSON Response"]
+Success --> Respond
 ```
 
 **Diagram sources**
-- [service.ts](file://src/modules/user/service.ts#L132-L150)
-- [repo.ts](file://src/modules/user/repo.ts#L341-L509)
 
-#### Identity Verification
+- [route.ts:1-71](../../../src/modules/user/route.ts#L1-L71)
+- [controller.ts:1-373](../../../src/modules/user/controller.ts#L1-L373)
+
+**Section sources**
+
+- [controller.ts:10-373](../../../src/modules/user/controller.ts#L10-L373)
+- [route.ts:18-71](../../../src/modules/user/route.ts#L18-L71)
+
+### User Service Layer
+
+Responsibilities:
+
+- Query user details by ID, email, Apple subscription
+- Onboarding: Save location, user profile, and interests in a single transaction
+- Image operations: Validate files, detect faces, upload to S3, persist metadata
+- Verification: Compare face images via Rekognition, mark user verified, invalidate caches
+- Settings: Update profile, email (with OTP), password (with validation), notification settings
+- History: Aggregate paginated history with counts
+- Deletion: OTP-based profile deletion and hard account removal
+
+Validation and error handling:
+
+- Throws localized errors for missing files, verification failures, invalid credentials, and duplicate emails
+- Uses OTP utilities for sensitive operations (email change, profile deletion)
+- Uses password utilities for hashing and comparison
+
+Transactions:
+
+- Wraps multi-step operations (onboarding, verification) in TypeORM transactions to maintain consistency
+
+External integrations:
+
+- S3: Upload/delete files and folders
+- Rekognition: Detect faces and compare faces
+- Notifications: Producer for profile-view events
+
 ```mermaid
-sequenceDiagram
-participant Client as "Client"
-participant Route as "Route"
-participant Ctrl as "UserController"
-participant Svc as "UserService"
-participant Photo as "UserPhotoService"
-participant Rek as "RekognitionUtil"
-participant S3 as "S3Util"
-participant Repo as "UserRepository"
-Client->>Route : POST /user/verify
-Route->>Ctrl : uploadMemory.single("image")
-Ctrl->>Svc : verifyUser(userId, file)
-Svc->>Photo : getProfileAndVerifiedPicturesByUserId(userId)
-Svc->>Svc : validateVerificationEligibility
-Svc->>Svc : validateVerificationImageHasFace
-Svc->>Rek : compareFace(sourceImageKey, verificationImageBuffer)
-Svc->>S3 : uploadFile(users/{userId}/verification)
-Svc->>Photo : saveVerifiedPicture({isVerified : true})
-Svc->>Repo : updateIsVerifiedById(userId)
-Svc->>Repo : updateIsOnboardedById(userId)
-Svc-->>Ctrl : {similarity}
-Ctrl-->>Client : 200 with localized message
+classDiagram
+class UserService {
++getUserDetailsById(userId, lang, currentUser?)
++completeOnboarding(userId, data)
++uploadProfilePictures(userId, files, lang)
++verifyUser(userId, file, lang)
++editUserDetails(user, data, profilePicture, lang)
++updateEmail(userId, data, lang)
++editPicture(userId, images, lang)
++changePassword(userId, data, lang)
++deletePicture(userId, s3Key)
++updateNotificationSettings(userId, data)
++deleteUserProfile(userId, lang)
++confirmDeleteProfile(user, otp, lang)
++deleteAccount(userId)
+-executeTransaction(cb)
+}
+class UserPhotoService {
++savePhotos(data[])
++addPhotos(data[])
++saveVerifiedPicture(data, manager)
++getProfileAndVerifiedPicturesByUserId(userId)
++updateProfilePicture(userId, s3key, manager)
++deletePicture(userId, s3Key)
+}
+class UserProfileService {
++saveUserProfile(data, manager)
++updatePersonalDetails(userId, data)
+}
+class InterestService {
++saveInterests(data, manager)
+}
+UserService --> UserPhotoService : "uses"
+UserService --> UserProfileService : "uses"
+UserService --> InterestService : "uses"
 ```
 
 **Diagram sources**
-- [route.ts](file://src/modules/user/route.ts#L32-L32)
-- [controller.ts](file://src/modules/user/controller.ts#L151-L176)
-- [service.ts](file://src/modules/user/service.ts#L210-L256)
+
+- [service.ts:46-793](../../../src/modules/user/service.ts#L46-L793)
+- [user-photo/service.ts:5-42](../../../src/modules/user-photo/service.ts#L5-L42)
+- [user-profile/service.ts:9-86](../../../src/modules/user-profile/service.ts#L9-L86)
+- [interest/service.ts:4-17](../../../src/modules/interest/service.ts#L4-L17)
+
+**Section sources**
+
+- [service.ts:100-399](../../../src/modules/user/service.ts#L100-L399)
+- [message.ts:82-161](../../../src/modules/user/message.ts#L82-L161)
+
+### User Model and Relationships
+
+The User entity defines:
+
+- Identity: UUID primary key, full name, unique email, optional Apple subscription
+- Authentication: auth type, optional password hash
+- Location: country, state, city
+- Lifecycle: isOnboarded, isVerified, isSuspended
+- Preferences: per-notification toggles
+- Associations: Role (many-to-one), Interests and Languages (many-to-many)
+- Metadata: creation timestamp
+
+```mermaid
+erDiagram
+USERS {
+uuid id PK
+varchar full_name
+text email UK
+text password_hash
+varchar auth_type
+varchar apple_sub UK
+varchar country
+varchar state
+varchar city
+boolean is_onboarded
+boolean is_verified
+boolean is_suspended
+boolean is_profile_view_notification_enabled
+boolean is_like_notification_enabled
+boolean is_match_notification_enabled
+boolean is_message_notification_enabled
+boolean is_subscription_notification_enabled
+timestamp created_at
+}
+ROLES {
+uuid id PK
+}
+INTERESTS {
+uuid id PK
+varchar name
+}
+LANGUAGES {
+uuid id PK
+varchar name
+}
+USERS ||--|| ROLES : "has role"
+USERS ||--o{ USER_INTERESTS : "has"
+USER_INTERESTS }o--|| INTERESTS : "interest"
+USERS ||--o{ USER_LANGUAGES : "has"
+USER_LANGUAGES }o--|| LANGUAGES : "language"
+```
+
+**Diagram sources**
+
+- [model.ts:1-94](../../../src/modules/user/model.ts#L1-L94)
+
+**Section sources**
+
+- [model.ts:1-94](../../../src/modules/user/model.ts#L1-L94)
+
+### DTOs and Validation Rules
+
+- OnboardingDTO: nested LocationDTO and ProfileDTO, array of interests
+- EditUserDetailsDto: optional full name, required email
+- EditEmailDto: email and 6-digit OTP
+- ChangePasswordDto: old/new passwords
+- NotificationSettingsDto: booleans for notification toggles
+- DeletePictureDto: image URL string
+- DeleteProfileDto: 6-digit OTP
+
+Validation ensures:
+
+- Required fields, proper types, lengths, formats
+- Enum constraints for gender
+- Unique constraints enforced at service level (e.g., email uniqueness)
+
+**Section sources**
+
+- [dto.ts:24-148](../../../src/modules/user/dto.ts#L24-L148)
+
+### API Endpoints and Examples
+
+- Get user details
+  - Method: GET
+  - Path: /user/details
+  - Auth: Required
+  - Response: localized success message + user data
+
+- Get user details by ID
+  - Method: GET
+  - Path: /user/details/:id
+  - Auth: Required
+  - Response: localized success message + user data
+
+- Get similar users by face
+  - Method: GET
+  - Path: /user/similar-faces?interestedIn&minAge&maxAge&minHeight&maxHeight&page
+  - Auth: Required
+  - Response: localized success message + paginated results
+
+- Get user history
+  - Method: GET
+  - Path: /user/history?page&name&category
+  - Auth: Required
+  - Response: localized success message + history counts + paginated items
+
+- Onboarding
+  - Method: POST
+  - Path: /user/onboarding
+  - Auth: Required
+  - Body: OnboardingDTO
+  - Response: localized success message + { user, profile }
+
+- Upload profile pictures
+  - Method: PUT
+  - Path: /user/pictures/upload
+  - Auth: Required
+  - Body: multipart/form-data with profilePicture and images
+  - Response: localized success message + saved photos
+
+- Verify user
+  - Method: POST
+  - Path: /user/verify
+  - Auth: Required
+  - Body: single image file
+  - Response: similarity score
+
+- Edit user details
+  - Method: PUT
+  - Path: /user/details
+  - Auth: Required
+  - Body: optional profilePicture + EditUserDetailsDto
+  - Response: localized success message + { isEmailChanged }
+
+- Update email
+  - Method: PUT
+  - Path: /user/email
+  - Auth: Required
+  - Body: EditEmailDto
+  - Response: localized success message
+
+- Edit pictures
+  - Method: PUT
+  - Path: /user/picture
+  - Auth: Required
+  - Body: array of images
+  - Response: localized success message + URLs
+
+- Change password
+  - Method: PUT
+  - Path: /user/password
+  - Auth: Required
+  - Body: ChangePasswordDto
+  - Response: localized success message
+
+- Update notification settings
+  - Method: PUT
+  - Path: /user/notification-settings
+  - Auth: Required
+  - Body: NotificationSettingsDto
+  - Response: localized success message
+
+- Delete picture
+  - Method: DELETE
+  - Path: /user/picture
+  - Auth: Required
+  - Body: DeletePictureDto
+  - Response: localized success message
+
+- Delete profile (initiate)
+  - Method: DELETE
+  - Path: /user/profile
+  - Auth: Required
+  - Response: localized success message + OTP
+
+- Confirm delete profile
+  - Method: DELETE
+  - Path: /user/profile/confirm
+  - Auth: Required
+  - Body: DeleteProfileDto
+  - Response: localized success message
+
+- Delete account (hard)
+  - Method: DELETE
+  - Path: /user/v2/profile
+  - Auth: Required
+  - Response: localized success message
+
+**Section sources**
+
+- [route.ts:18-71](../../../src/modules/user/route.ts#L18-L71)
+- [controller.ts:10-373](../../../src/modules/user/controller.ts#L10-L373)
+- [dto.ts:24-148](../../../src/modules/user/dto.ts#L24-L148)
+- [message.ts:1-173](../../../src/modules/user/message.ts#L1-L173)
+
+### Error Handling Strategies
+
+- Localized messages via message catalog
+- Validation errors thrown as bad requests
+- Verification failures mapped to specific error codes/messages
+- OTP verification failures handled centrally
+- Global error middleware converts exceptions to JSON responses
+
+**Section sources**
+
+- [controller.ts:171-182](../../../src/modules/user/controller.ts#L171-L182)
+- [service.ts:440-594](../../../src/modules/user/service.ts#L440-L594)
+- [message.ts:82-161](../../../src/modules/user/message.ts#L82-L161)
+
+### Data Privacy and Security Considerations
+
+- Password hashing and secure comparison
+- OTP-based sensitive operations (email change, profile deletion)
+- Controlled exposure of fields in response mappers
+- Suspended account checks and user existence validations
+- File deletion safeguards during failures (S3 cleanup)
+- JWT-based auth middleware integration (referenced in controller usage)
+
+**Section sources**
+
+- [service.ts:359-368](../../../src/modules/user/service.ts#L359-L368)
+- [service.ts:326-337](../../../src/modules/user/service.ts#L326-L337)
+- [service.ts:384-394](../../../src/modules/user/service.ts#L384-L394)
+- [mapper.ts:4-83](../../../src/modules/user/mapper.ts#L4-L83)
 
 ## Dependency Analysis
-- Controllers depend on services and utilities for localization and headers.
-- Services depend on repositories, DTOs, mappers, external utilities, and constants.
-- Repositories depend on TypeORM DataSource and SQL queries.
-- DTOs depend on class-validator and class-transformer.
-- Enums and messages are shared across services and controllers.
-- Middleware depends on services and utilities for S3 cleanup.
+
+The user service depends on:
+
+- Repositories and services for related aggregates (user photos, profiles, interests)
+- External utilities for S3, Rekognition, OTP, JWT, caching, and messaging
+- DTOs for validation and request shaping
 
 ```mermaid
 graph LR
-Ctrl["UserController"] --> Svc["UserService"]
-Svc --> Repo["UserRepository"]
-Svc --> DTO["OnboardingDTO"]
-Svc --> M["transformUserResponse"]
-Svc --> Enums["Category"]
-Svc --> Msg["Messages"]
-Svc --> Const["Constants"]
-Ctrl --> DTO
-Ctrl --> Msg
-Repo --> Model["User"]
+Controller["UserController"] --> Service["UserService"]
+Service --> Repo["UserRepository"]
+Service --> PhotoSvc["UserPhotoService"]
+Service --> ProfileSvc["UserProfileService"]
+Service --> InterestSvc["InterestService"]
+Service --> Utils["S3/Rekognition/OTP/Cache/Message"]
+Repo --> DB["PostgreSQL"]
+PhotoSvc --> DB
+ProfileSvc --> DB
+InterestSvc --> DB
 ```
 
 **Diagram sources**
-- [controller.ts](file://src/modules/user/controller.ts#L1-L8)
-- [service.ts](file://src/modules/user/service.ts#L1-L16)
-- [repo.ts](file://src/modules/user/repo.ts#L1-L5)
-- [model.ts](file://src/modules/user/model.ts#L1-L14)
+
+- [controller.ts:1-373](../../../src/modules/user/controller.ts#L1-L373)
+- [service.ts:1-793](../../../src/modules/user/service.ts#L1-L793)
+- [repo.ts:1-800](../../../src/modules/user/repo.ts#L1-L800)
+- [user-photo/service.ts:1-42](../../../src/modules/user-photo/service.ts#L1-L42)
+- [user-profile/service.ts:1-86](../../../src/modules/user-profile/service.ts#L1-L86)
+- [interest/service.ts:1-17](../../../src/modules/interest/service.ts#L1-L17)
 
 **Section sources**
-- [controller.ts](file://src/modules/user/controller.ts#L1-L8)
-- [service.ts](file://src/modules/user/service.ts#L1-L16)
-- [repo.ts](file://src/modules/user/repo.ts#L1-L5)
-- [model.ts](file://src/modules/user/model.ts#L1-L14)
+
+- [service.ts:1-22](../../../src/modules/user/service.ts#L1-L22)
+- [controller.ts:1-8](../../../src/modules/user/controller.ts#L1-L8)
 
 ## Performance Considerations
-- Pagination: Fixed page size of 10 reduces memory overhead and improves response predictability.
-- SQL window functions: COUNT(*) OVER() calculates total counts efficiently in a single pass.
-- JSON aggregation: Coalesces arrays and avoids N+1 queries by aggregating related data in SQL.
-- Transactions: Onboarding and verification wrap multiple writes to ensure consistency and reduce partial states.
-- Caching: Verification invalidates caches to keep downstream reads fresh.
+
+- Pagination: All list-like queries use fixed page sizes and computed totals
+- Aggregation queries: Complex SQL queries in repository minimize round-trips and shape data close to the DB
+- Caching: Cache invalidation after verification and profile updates
+- Transactions: Batch related writes to reduce partial states and retries
+- S3 operations: Parallel deletes and uploads; cleanup on failure
+- Index hints: Comments indicate indexes for optimized lookups
 
 [No sources needed since this section provides general guidance]
 
 ## Troubleshooting Guide
-Common issues and resolutions:
-- User not found or suspended: Validation throws a bad request error with localized message.
-- Missing or invalid files: Upload endpoints validate presence and content; errors are localized.
-- No face detected: Face detection in profile and verification images triggers validation errors.
-- Verification failures: External processing errors are caught and mapped to user-friendly messages.
-- Pagination anomalies: Ensure page parameter is a positive integer; defaults to page 1.
 
-Operational tips:
-- Use language headers to receive localized messages.
-- Verify that profile pictures meet face detection requirements.
-- Confirm that verification images contain clear frontal faces.
+Common issues and resolutions:
+
+- Missing or invalid files during upload/verification: ensure multipart form fields and valid images with detectable faces
+- Verification failures: verify image quality and Rekognition availability; check localized error messages
+- Invalid credentials: confirm password hashing and comparison logic
+- Duplicate email: ensure uniqueness validation passes before update
+- OTP failures: verify OTP delivery and expiration
 
 **Section sources**
-- [service.ts](file://src/modules/user/service.ts#L263-L366)
-- [controller.ts](file://src/modules/user/controller.ts#L164-L175)
-- [message.ts](file://src/modules/user/message.ts#L40-L101)
+
+- [service.ts:464-543](../../../src/modules/user/service.ts#L464-L543)
+- [service.ts:545-581](../../../src/modules/user/service.ts#L545-L581)
+- [message.ts:125-161](../../../src/modules/user/message.ts#L125-L161)
 
 ## Conclusion
-The user module implements robust, localized, and scalable user operations with clear separation of concerns. The controller-service-repository pattern, combined with DTO validation, SQL-driven pagination, and transactional integrity, ensures reliable behavior. Internationalization and consistent response formatting improve user experience across locales.
 
-[No sources needed since this section summarizes without analyzing specific files]
+The user module implements robust, secure, and scalable user operations with clear separation of concerns. Controllers expose intuitive endpoints, services enforce strong validations and manage transactions, repositories optimize data access, and integrations with S3 and Rekognition enable modern features like face matching and verification. Adhering to the documented patterns ensures consistent behavior, strong security, and maintainable extensions.
 
 ## Appendices
 
-### User Entity Field Definitions
-- Identity: id (UUID), fullName, email (unique), authType, fcmToken.
-- Location: country, state, city.
-- Status: isOnboarded, isVerified, isSuspended, isProfileViewNotificationEnabled, isMatchNotificationEnabled.
-- Timestamp: createdAt.
-- Associations: role (many-to-one), interests (many-to-many), languages (many-to-many).
+### API Request/Response Patterns
+
+- Onboarding
+  - Request: OnboardingDTO
+  - Response: { message, result: { user, profile } }
+- Upload Pictures
+  - Request: multipart/form-data (profilePicture, images)
+  - Response: { message, result: [photos] }
+- Verify User
+  - Request: single image file
+  - Response: { message, result: { similarity } }
+- Email Update
+  - Request: EditEmailDto (email, otp)
+  - Response: { message }
+- Password Change
+  - Request: ChangePasswordDto (oldPassword, newPassword)
+  - Response: { message }
+- Profile Deletion Initiation
+  - Response: { message, result: { otpSent: true } }
+- Confirm Profile Deletion
+  - Request: DeleteProfileDto (otp)
+  - Response: { message, result: { deleted: true } }
 
 **Section sources**
-- [model.ts](file://src/modules/user/model.ts#L20-L85)
 
-### Validation Rules Summary
-- OnboardingDTO:
-  - location: country required and trimmed.
-  - profile: bio length 20–500, date of birth valid, occupation required, gender enum.
-  - interests: non-empty array of strings, trimmed and lowercased.
-- Upload Pictures:
-  - profilePicture required, images required.
-  - Face detection enforced for profile picture.
-- Verification:
-  - Single image required.
-  - Eligibility checks and face detection performed.
-
-**Section sources**
-- [dto.ts](file://src/modules/user/dto.ts#L18-L70)
-- [service.ts](file://src/modules/user/service.ts#L287-L366)
-
-### Pagination Patterns
-- Fixed page size: 10 records per page.
-- Total pages computed from window function COUNT(*) OVER().
-- hasNextPage/hasPrevPage flags derived from current page and total pages.
-- Query parameters: page (default 1), plus category/name filters where applicable.
-
-**Section sources**
-- [service.ts](file://src/modules/user/service.ts#L47-L71)
-- [service.ts](file://src/modules/user/service.ts#L408-L489)
-- [repo.ts](file://src/modules/user/repo.ts#L14-L47)
-- [repo.ts](file://src/modules/user/repo.ts#L644-L810)
-
-### Internationalization Support
-- Language detection via request headers.
-- Localized success and error messages for multiple languages.
-- Dynamic prompt question selection based on language code in queries.
-
-**Section sources**
-- [controller.ts](file://src/modules/user/controller.ts#L13-L13)
-- [service.ts](file://src/modules/user/service.ts#L77-L94)
-- [message.ts](file://src/modules/user/message.ts#L1-L38)
-- [repo.ts](file://src/modules/user/repo.ts#L260-L267)
-- [repo.ts](file://src/modules/user/repo.ts#L412-L419)
+- [route.ts:24-68](../../../src/modules/user/route.ts#L24-L68)
+- [dto.ts:59-148](../../../src/modules/user/dto.ts#L59-L148)
+- [message.ts:1-173](../../../src/modules/user/message.ts#L1-L173)

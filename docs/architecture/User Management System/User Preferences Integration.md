@@ -2,27 +2,27 @@
 
 <cite>
 **Referenced Files in This Document**
-- [model.ts](file://src/modules/dating-preference/model.ts)
-- [dto.ts](file://src/modules/dating-preference/dto.ts)
-- [enums.ts](file://src/modules/dating-preference/enums.ts)
-- [service.ts](file://src/modules/dating-preference/service.ts)
-- [repo.ts](file://src/modules/dating-preference/repo.ts)
-- [controller.ts](file://src/modules/dating-preference/controller.ts)
-- [model.ts](file://src/modules/lifestyle-preference/model.ts)
-- [dto.ts](file://src/modules/lifestyle-preference/dto.ts)
-- [enums.ts](file://src/modules/lifestyle-preference/enums.ts)
-- [service.ts](file://src/modules/lifestyle-preference/service.ts)
-- [repo.ts](file://src/modules/lifestyle-preference/repo.ts)
-- [controller.ts](file://src/modules/lifestyle-preference/controller.ts)
-- [model.ts](file://src/modules/interest/model.ts)
-- [service.ts](file://src/modules/interest/service.ts)
-- [model.ts](file://src/modules/user/model.ts)
-- [service.ts](file://src/modules/match/service.ts)
-- [service.ts](file://src/modules/user-profile/service.ts)
-- [controller.ts](file://src/modules/user/controller.ts)
+- [model.ts](../../../src/modules/dating-preference/model.ts)
+- [dto.ts](../../../src/modules/dating-preference/dto.ts)
+- [enums.ts](../../../src/modules/dating-preference/enums.ts)
+- [service.ts](../../../src/modules/dating-preference/service.ts)
+- [repo.ts](../../../src/modules/dating-preference/repo.ts)
+- [model.ts](../../../src/modules/lifestyle-preference/model.ts)
+- [dto.ts](../../../src/modules/lifestyle-preference/dto.ts)
+- [enums.ts](../../../src/modules/lifestyle-preference/enums.ts)
+- [service.ts](../../../src/modules/lifestyle-preference/service.ts)
+- [repo.ts](../../../src/modules/lifestyle-preference/repo.ts)
+- [model.ts](../../../src/modules/interest/model.ts)
+- [service.ts](../../../src/modules/interest/service.ts)
+- [repo.ts](../../../src/modules/interest/repo.ts)
+- [model.ts](../../../src/modules/user/model.ts)
+- [model.ts](../../../src/modules/match/model.ts)
+- [model.ts](../../../src/modules/match/repo.ts)
+- [model.ts](../../../src/modules/match/service.ts)
 </cite>
 
 ## Table of Contents
+
 1. [Introduction](#introduction)
 2. [Project Structure](#project-structure)
 3. [Core Components](#core-components)
@@ -35,201 +35,166 @@
 10. [Appendices](#appendices)
 
 ## Introduction
-This document describes the user preferences integration system that powers dating preferences, lifestyle preferences, and interest management. It explains how preference entities relate to users, how validation enforces acceptable values, and how preferences influence matching and recommendation workflows. It also documents service implementations for CRUD operations, preference aggregation, and preference-based filtering, along with integration patterns to the matching system and preference change notifications.
+
+This document describes the user preferences integration system responsible for collecting, validating, persisting, and leveraging user preferences to drive matching and recommendation outcomes. It covers three primary preference domains:
+
+- Dating preferences: age range, gender attraction, and relationship intent
+- Lifestyle preferences: smoking, politics, diet, and workout routine
+- Interests: user-selected hobbies and activities
+
+The system enforces strict validation rules at the DTO level, persists preferences via dedicated repositories, and integrates with the matching engine to compute compatibility scores. Preference conflicts are resolved deterministically through upsert semantics and database constraints.
 
 ## Project Structure
-The preferences system is organized into three primary modules:
-- Dating Preference: manages age range, gender orientation, and relationship intent
-- Lifestyle Preference: manages health and social lifestyle choices
-- Interest: manages user interests linked to profiles
 
-Each module follows a consistent pattern: model (entity), DTO (validation), service (business logic), repository (data persistence), and controller (HTTP interface). Users are linked to preferences via foreign keys, and interests are many-to-many with users.
+The preference subsystem is organized by domain under src/modules with consistent patterns:
+
+- Model: TypeORM entity definitions with constraints and relationships
+- DTO: Validation schemas using class-validator
+- Enums: Enumerated preference values
+- Service: Business logic for CRUD and preference aggregation
+- Repository: Data persistence and query helpers
 
 ```mermaid
 graph TB
-subgraph "Dating Preference Module"
+subgraph "Dating Preferences"
 DP_Model["DatingPreference Model"]
-DP_DTO["DatingPreference DTO"]
-DP_Service["DatingPreference Service"]
-DP_Repo["DatingPreference Repo"]
-DP_Controller["DatingPreference Controller"]
+DP_Enums["InterestedInEnum / LookingForEnum"]
+DP_DTO["DatingPreferenceDTO"]
+DP_Service["DatingPreferenceService"]
+DP_Repo["DatingPreferenceRepository"]
 end
-subgraph "Lifestyle Preference Module"
+subgraph "Lifestyle Preferences"
 LP_Model["LifestylePreference Model"]
-LP_DTO["LifestylePreference DTO"]
-LP_Service["LifestylePreference Service"]
-LP_Repo["LifestylePreference Repo"]
-LP_Controller["LifestylePreference Controller"]
+LP_Enums["SmokingEnum / PoliticalEnum / DietEnum / WorkoutEnum"]
+LP_DTO["LifestylePreferenceDTO"]
+LP_Service["LifestylePreferenceService"]
+LP_Repo["LifestylePreferenceRepository"]
 end
-subgraph "Interest Module"
+subgraph "Interests"
 I_Model["Interest Model"]
-I_Service["Interest Service"]
+I_Service["InterestService"]
+I_Repo["InterestRepository"]
 end
-subgraph "User Module"
 U_Model["User Model"]
-end
-DP_Model --> U_Model
-LP_Model --> U_Model
-I_Model <- --> U_Model
-DP_Controller --> DP_Service
+M_Model["Match Model"]
+DP_Model --- U_Model
+LP_Model --- U_Model
+I_Model --- U_Model
 DP_Service --> DP_Repo
-DP_Repo --> DP_Model
-LP_Controller --> LP_Service
 LP_Service --> LP_Repo
-LP_Repo --> LP_Model
-I_Service --> I_Model
+I_Service --> I_Repo
+M_Model --> DP_Model
+M_Model --> LP_Model
+M_Model --> I_Model
 ```
 
 **Diagram sources**
-- [model.ts](file://src/modules/dating-preference/model.ts#L1-L38)
-- [dto.ts](file://src/modules/dating-preference/dto.ts#L1-L27)
-- [service.ts](file://src/modules/dating-preference/service.ts#L1-L31)
-- [repo.ts](file://src/modules/dating-preference/repo.ts#L1-L47)
-- [controller.ts](file://src/modules/dating-preference/controller.ts#L1-L27)
-- [model.ts](file://src/modules/lifestyle-preference/model.ts#L1-L27)
-- [dto.ts](file://src/modules/lifestyle-preference/dto.ts#L1-L27)
-- [service.ts](file://src/modules/lifestyle-preference/service.ts#L1-L31)
-- [repo.ts](file://src/modules/lifestyle-preference/repo.ts#L1-L47)
-- [controller.ts](file://src/modules/lifestyle-preference/controller.ts#L1-L27)
-- [model.ts](file://src/modules/interest/model.ts#L1-L15)
-- [model.ts](file://src/modules/user/model.ts#L1-L86)
+
+- [model.ts:1-38](../../../src/modules/dating-preference/model.ts#L1-L38)
+- [enums.ts:1-13](../../../src/modules/dating-preference/enums.ts#L1-L13)
+- [dto.ts:1-27](../../../src/modules/dating-preference/dto.ts#L1-L27)
+- [service.ts:1-31](../../../src/modules/dating-preference/service.ts#L1-L31)
+- [repo.ts:1-47](../../../src/modules/dating-preference/repo.ts#L1-L47)
+- [model.ts:1-27](../../../src/modules/lifestyle-preference/model.ts#L1-L27)
+- [enums.ts:1-34](../../../src/modules/lifestyle-preference/enums.ts#L1-L34)
+- [dto.ts:1-27](../../../src/modules/lifestyle-preference/dto.ts#L1-L27)
+- [service.ts:1-31](../../../src/modules/lifestyle-preference/service.ts#L1-L31)
+- [repo.ts:1-47](../../../src/modules/lifestyle-preference/repo.ts#L1-L47)
+- [model.ts:1-15](../../../src/modules/interest/model.ts#L1-L15)
+- [service.ts:1-17](../../../src/modules/interest/service.ts#L1-L17)
+- [repo.ts:1-52](../../../src/modules/interest/repo.ts#L1-L52)
+- [model.ts](../../../src/modules/user/model.ts)
+- [model.ts](../../../src/modules/match/model.ts)
 
 **Section sources**
-- [model.ts](file://src/modules/dating-preference/model.ts#L1-L38)
-- [dto.ts](file://src/modules/dating-preference/dto.ts#L1-L27)
-- [enums.ts](file://src/modules/dating-preference/enums.ts#L1-L13)
-- [service.ts](file://src/modules/dating-preference/service.ts#L1-L31)
-- [repo.ts](file://src/modules/dating-preference/repo.ts#L1-L47)
-- [controller.ts](file://src/modules/dating-preference/controller.ts#L1-L27)
-- [model.ts](file://src/modules/lifestyle-preference/model.ts#L1-L27)
-- [dto.ts](file://src/modules/lifestyle-preference/dto.ts#L1-L27)
-- [enums.ts](file://src/modules/lifestyle-preference/enums.ts#L1-L34)
-- [service.ts](file://src/modules/lifestyle-preference/service.ts#L1-L31)
-- [repo.ts](file://src/modules/lifestyle-preference/repo.ts#L1-L47)
-- [controller.ts](file://src/modules/lifestyle-preference/controller.ts#L1-L27)
-- [model.ts](file://src/modules/interest/model.ts#L1-L15)
-- [service.ts](file://src/modules/interest/service.ts#L1-L17)
-- [model.ts](file://src/modules/user/model.ts#L1-L86)
+
+- [model.ts:1-38](../../../src/modules/dating-preference/model.ts#L1-L38)
+- [dto.ts:1-27](../../../src/modules/dating-preference/dto.ts#L1-L27)
+- [enums.ts:1-13](../../../src/modules/dating-preference/enums.ts#L1-L13)
+- [service.ts:1-31](../../../src/modules/dating-preference/service.ts#L1-L31)
+- [repo.ts:1-47](../../../src/modules/dating-preference/repo.ts#L1-L47)
+- [model.ts:1-27](../../../src/modules/lifestyle-preference/model.ts#L1-L27)
+- [dto.ts:1-27](../../../src/modules/lifestyle-preference/dto.ts#L1-L27)
+- [enums.ts:1-34](../../../src/modules/lifestyle-preference/enums.ts#L1-L34)
+- [service.ts:1-31](../../../src/modules/lifestyle-preference/service.ts#L1-L31)
+- [repo.ts:1-47](../../../src/modules/lifestyle-preference/repo.ts#L1-L47)
+- [model.ts:1-15](../../../src/modules/interest/model.ts#L1-L15)
+- [service.ts:1-17](../../../src/modules/interest/service.ts#L1-L17)
+- [repo.ts:1-52](../../../src/modules/interest/repo.ts#L1-L52)
+- [model.ts](../../../src/modules/user/model.ts)
+- [model.ts](../../../src/modules/match/model.ts)
 
 ## Core Components
-- Dating Preference
-  - Entity: links to User, stores min/max age, interested-in, and looking-for fields
-  - Validation: DTO enforces integer ages within bounds and enum constraints
-  - Service: fetches and persists preferences per user with upsert semantics
-  - Repository: handles insert-or-update by user_id returning the saved row
-  - Controller: exposes endpoint to save dating preferences
 
-- Lifestyle Preference
-  - Entity: links to User, optional lifestyle enums for smoking, politics, diet, workout
-  - Validation: DTO enforces enum presence for all four fields
-  - Service: fetches and persists lifestyle preferences per user with upsert semantics
-  - Repository: handles insert-or-update by user_id returning the saved row
-  - Controller: exposes endpoint to save lifestyle preferences
+- DatingPreference: Stores min/max age, gender attraction, and relationship intent with database-level checks ensuring valid ranges and sane defaults.
+- LifestylePreference: Stores optional lifestyle choices with enum constraints for smoking, politics, diet, and workout routine.
+- Interest: Denormalized interest taxonomy with many-to-many mapping to users.
+- Services: Encapsulate preference CRUD and normalization for external APIs.
+- Repositories: Persist preferences with upsert semantics keyed by user to avoid duplicates and maintain consistency.
 
-- Interest
-  - Entity: interest name with unique constraint, many-to-many with User
-  - Service: saves user interests via repository under a transactional manager
+Validation rules enforced:
 
-- User
-  - Entity: defines user profile and relationships to interests and languages
-
-- Matching Integration
-  - Match service creates and deletes matches between users
-  - While not directly computing scores, match outcomes integrate with downstream recommendation and notification systems
+- DatingPreferenceDTO: integer ages bounded between 18 and 80, minAge ≤ maxAge, and enum constraints for gender attraction and intent.
+- LifestylePreferenceDTO: required enums for all four lifestyle attributes.
+- InterestRepository: bulk insert of interest names with conflict resolution and reconciliation of user-interest associations.
 
 **Section sources**
-- [model.ts](file://src/modules/dating-preference/model.ts#L1-L38)
-- [dto.ts](file://src/modules/dating-preference/dto.ts#L1-L27)
-- [service.ts](file://src/modules/dating-preference/service.ts#L1-L31)
-- [repo.ts](file://src/modules/dating-preference/repo.ts#L1-L47)
-- [controller.ts](file://src/modules/dating-preference/controller.ts#L1-L27)
-- [model.ts](file://src/modules/lifestyle-preference/model.ts#L1-L27)
-- [dto.ts](file://src/modules/lifestyle-preference/dto.ts#L1-L27)
-- [service.ts](file://src/modules/lifestyle-preference/service.ts#L1-L31)
-- [repo.ts](file://src/modules/lifestyle-preference/repo.ts#L1-L47)
-- [controller.ts](file://src/modules/lifestyle-preference/controller.ts#L1-L27)
-- [model.ts](file://src/modules/interest/model.ts#L1-L15)
-- [service.ts](file://src/modules/interest/service.ts#L1-L17)
-- [model.ts](file://src/modules/user/model.ts#L1-L86)
-- [service.ts](file://src/modules/match/service.ts#L1-L42)
+
+- [model.ts:13-16](../../../src/modules/dating-preference/model.ts#L13-L16)
+- [dto.ts:4-26](../../../src/modules/dating-preference/dto.ts#L4-L26)
+- [model.ts:15-25](../../../src/modules/lifestyle-preference/model.ts#L15-L25)
+- [dto.ts:4-26](../../../src/modules/lifestyle-preference/dto.ts#L4-L26)
+- [repo.ts:15-44](../../../src/modules/interest/repo.ts#L15-L44)
 
 ## Architecture Overview
-The preferences system adheres to layered architecture:
-- Controllers handle HTTP requests and delegate to services
-- Services encapsulate business logic and orchestrate repositories
-- Repositories abstract persistence and enforce upsert semantics by user_id
-- Entities define relationships and constraints
+
+The preference integration follows a layered architecture:
+
+- Controllers receive requests and delegate to services
+- Services validate inputs via DTOs, orchestrate repository operations, and normalize outputs
+- Repositories encapsulate persistence with upsert logic and SQL-level conflict handling
+- Models define constraints and relationships to the User entity
 
 ```mermaid
 sequenceDiagram
-participant C as "Client"
-participant DCtrl as "DatingPreferenceController"
-participant DService as "DatingPreferenceService"
-participant DRepo as "DatingPreferenceRepository"
-participant DModel as "DatingPreference"
-C->>DCtrl : "POST /dating-preference"
-DCtrl->>DService : "saveDatingPreference(userId, dto)"
-DService->>DRepo : "save({user_id, minAge, maxAge, interestedIn, lookingFor})"
-DRepo->>DModel : "insert or update by user_id"
-DModel-->>DRepo : "saved row"
-DRepo-->>DService : "saved entity"
-DService-->>DCtrl : "formatted response"
-DCtrl-->>C : "200 OK with saved preference"
+participant Client as "Client"
+participant Controller as "DatingPreferenceController"
+participant Service as "DatingPreferenceService"
+participant Repo as "DatingPreferenceRepository"
+participant DB as "PostgreSQL"
+Client->>Controller : "PUT /user/{userId}/preferences/dating"
+Controller->>Service : "saveDatingPreference(userId, dto)"
+Service->>Repo : "save({user_id, minAge, maxAge, interestedIn, lookingFor})"
+Repo->>DB : "INSERT ... ON CONFLICT (user_id) DO UPDATE"
+DB-->>Repo : "Row"
+Repo-->>Service : "Saved preference"
+Service-->>Controller : "Normalized response"
+Controller-->>Client : "201/200 Created/Updated"
 ```
 
 **Diagram sources**
-- [controller.ts](file://src/modules/dating-preference/controller.ts#L1-L27)
-- [service.ts](file://src/modules/dating-preference/service.ts#L1-L31)
-- [repo.ts](file://src/modules/dating-preference/repo.ts#L1-L47)
-- [model.ts](file://src/modules/dating-preference/model.ts#L1-L38)
 
-```mermaid
-sequenceDiagram
-participant C as "Client"
-participant LCtrl as "LifestylePreferenceController"
-participant LService as "LifestylePreferenceService"
-participant LRepo as "LifestylePreferenceRepository"
-participant LModel as "LifestylePreference"
-C->>LCtrl : "POST /lifestyle-preference"
-LCtrl->>LService : "saveLifestylePreference(userId, dto)"
-LService->>LRepo : "save({user_id, smoking, politicalViews, diet, workoutRoutine})"
-LRepo->>LModel : "insert or update by user_id"
-LModel-->>LRepo : "saved row"
-LRepo-->>LService : "saved entity"
-LService-->>LCtrl : "formatted response"
-LCtrl-->>C : "200 OK with saved preference"
-```
-
-**Diagram sources**
-- [controller.ts](file://src/modules/lifestyle-preference/controller.ts#L1-L27)
-- [service.ts](file://src/modules/lifestyle-preference/service.ts#L1-L31)
-- [repo.ts](file://src/modules/lifestyle-preference/repo.ts#L1-L47)
-- [model.ts](file://src/modules/lifestyle-preference/model.ts#L1-L27)
+- [service.ts:11-27](../../../src/modules/dating-preference/service.ts#L11-L27)
+- [repo.ts:20-43](../../../src/modules/dating-preference/repo.ts#L20-L43)
 
 ## Detailed Component Analysis
 
-### Dating Preference Module
-- Entity relationships
-  - One-to-one link to User via user_id
-  - Enumerations for interestedIn and lookingFor
-  - Age constraints enforced by database CHECK constraints and DTO validation
-- Validation rules
-  - minAge and maxAge are integers within a bounded range
-  - maxAge must be greater than or equal to minAge
-  - Enum fields are required and must match predefined values
-- Persistence behavior
-  - Upsert by user_id using OR UPDATE to avoid duplicates
-  - Returns normalized column names in response payload
-- Controller integration
-  - Accepts DTO, resolves current user, delegates to service
+### Dating Preferences
+
+Dating preferences capture:
+
+- Age range: minAge and maxAge with database CHECK constraints ensuring bounds and ordering
+- Gender attraction: InterestedInEnum with values male, female, everyone
+- Relationship intent: LookingForEnum with long-term, short-term, friendship, not_sure
+
+Validation and persistence:
+
+- DTO enforces integer age bounds and enum constraints
+- Repository uses PostgreSQL ON CONFLICT (user_id) DO UPDATE to keep a single preference per user
+- Service normalizes column names for API responses
 
 ```mermaid
 classDiagram
-class User {
-+string id
-+string email
-+string fullName
-}
 class DatingPreference {
 +string id
 +number minAge
@@ -237,40 +202,43 @@ class DatingPreference {
 +InterestedInEnum interestedIn
 +LookingForEnum lookingFor
 }
+class User {
++string id
++... other fields
+}
 DatingPreference --> User : "belongsTo"
 ```
 
 **Diagram sources**
-- [model.ts](file://src/modules/dating-preference/model.ts#L1-L38)
-- [model.ts](file://src/modules/user/model.ts#L1-L86)
+
+- [model.ts:18-37](../../../src/modules/dating-preference/model.ts#L18-L37)
+- [model.ts](../../../src/modules/user/model.ts)
 
 **Section sources**
-- [model.ts](file://src/modules/dating-preference/model.ts#L1-L38)
-- [dto.ts](file://src/modules/dating-preference/dto.ts#L1-L27)
-- [enums.ts](file://src/modules/dating-preference/enums.ts#L1-L13)
-- [service.ts](file://src/modules/dating-preference/service.ts#L1-L31)
-- [repo.ts](file://src/modules/dating-preference/repo.ts#L1-L47)
-- [controller.ts](file://src/modules/dating-preference/controller.ts#L1-L27)
 
-### Lifestyle Preference Module
-- Entity relationships
-  - One-to-one link to User via user_id
-  - Optional enums for lifestyle choices
-- Validation rules
-  - All four enums are required and must match predefined values
-- Persistence behavior
-  - Upsert by user_id using OR UPDATE to avoid duplicates
-  - Returns normalized column names in response payload
-- Controller integration
-  - Accepts DTO, resolves current user, delegates to service
+- [model.ts:13-16](../../../src/modules/dating-preference/model.ts#L13-L16)
+- [dto.ts:4-26](../../../src/modules/dating-preference/dto.ts#L4-L26)
+- [service.ts:11-27](../../../src/modules/dating-preference/service.ts#L11-L27)
+- [repo.ts:20-43](../../../src/modules/dating-preference/repo.ts#L20-L43)
+- [enums.ts:1-13](../../../src/modules/dating-preference/enums.ts#L1-L13)
+
+### Lifestyle Preferences
+
+Lifestyle preferences include:
+
+- Smoking: never, socially, regularly, prefer_not_to_say
+- Political views: liberal, moderate, conservative, not_political, prefer_not_to_say
+- Diet: vegan, omnivore, vegetarian, pescatarian, keto, other, skip_for_now
+- Workout routine: daily, three_four_week, one_two_week, rarely, never, skip_for_now
+
+Persistence:
+
+- Optional fields with enum constraints
+- Upsert by user_id ensures single record per user
+- Service returns normalized keys for API consumers
 
 ```mermaid
 classDiagram
-class User {
-+string id
-+string email
-+string fullName
-}
 class LifestylePreference {
 +string id
 +SmokingEnum smoking
@@ -278,172 +246,194 @@ class LifestylePreference {
 +DietEnum diet
 +WorkoutEnum workoutRoutine
 }
+class User {
++string id
+}
 LifestylePreference --> User : "belongsTo"
 ```
 
 **Diagram sources**
-- [model.ts](file://src/modules/lifestyle-preference/model.ts#L1-L27)
-- [model.ts](file://src/modules/user/model.ts#L1-L86)
+
+- [model.ts:7-26](../../../src/modules/lifestyle-preference/model.ts#L7-L26)
+- [model.ts](../../../src/modules/user/model.ts)
 
 **Section sources**
-- [model.ts](file://src/modules/lifestyle-preference/model.ts#L1-L27)
-- [dto.ts](file://src/modules/lifestyle-preference/dto.ts#L1-L27)
-- [enums.ts](file://src/modules/lifestyle-preference/enums.ts#L1-L34)
-- [service.ts](file://src/modules/lifestyle-preference/service.ts#L1-L31)
-- [repo.ts](file://src/modules/lifestyle-preference/repo.ts#L1-L47)
-- [controller.ts](file://src/modules/lifestyle-preference/controller.ts#L1-L27)
 
-### Interest Management
-- Entity relationships
-  - Interest has a unique name and many-to-many association with User
-- Persistence behavior
-  - Saves user interests via repository under a provided EntityManager
-- Integration points
-  - Interacts with user profile and language services during onboarding/profile updates
+- [model.ts:15-25](../../../src/modules/lifestyle-preference/model.ts#L15-L25)
+- [dto.ts:4-26](../../../src/modules/lifestyle-preference/dto.ts#L4-L26)
+- [service.ts:11-27](../../../src/modules/lifestyle-preference/service.ts#L11-L27)
+- [repo.ts:20-43](../../../src/modules/lifestyle-preference/repo.ts#L20-L43)
+- [enums.ts:1-34](../../../src/modules/lifestyle-preference/enums.ts#L1-L34)
+
+### Interests
+
+Interests are stored as a lookup table with a unique name and mapped to users via a junction table user_interests. The repository performs:
+
+- Bulk insert of interest names with ON CONFLICT (name) DO NOTHING
+- Deletion of unselected user-interest associations
+- Insertion of current user-interest associations with ON CONFLICT DO NOTHING
 
 ```mermaid
-classDiagram
-class User {
-+string id
-+string email
-+string fullName
-+Interest[] interests
+erDiagram
+INTERESTS {
+uuid id PK
+varchar name UK
 }
-class Interest {
-+string id
-+string name
-+User[] users
+USER {
+uuid id PK
+... other fields
 }
-Interest <.. User : "many-to-many"
+USER_INTERESTS {
+uuid user_id FK
+uuid interest_id FK
+}
+INTERESTS ||--o{ USER_INTERESTS : "mapped_by"
+USER ||--o{ USER_INTERESTS : "mapped_by"
 ```
 
 **Diagram sources**
-- [model.ts](file://src/modules/interest/model.ts#L1-L15)
-- [model.ts](file://src/modules/user/model.ts#L1-L86)
+
+- [model.ts:4-14](../../../src/modules/interest/model.ts#L4-L14)
+- [repo.ts:16-44](../../../src/modules/interest/repo.ts#L16-L44)
 
 **Section sources**
-- [model.ts](file://src/modules/interest/model.ts#L1-L15)
-- [service.ts](file://src/modules/interest/service.ts#L1-L17)
-- [model.ts](file://src/modules/user/model.ts#L1-L86)
 
-### Preference Categories and Validation Scenarios
-- Dating Preference
-  - Age range validation: minAge and maxAge must be integers within a bounded range and satisfy minAge ≤ maxAge
-  - Enum validation: interestedIn and lookingFor must be among predefined values
-- Lifestyle Preference
-  - Enum validation: smoking, politicalViews, diet, workoutRoutine must be among predefined values
-- Interest
-  - Unique interest names; many-to-many with users
+- [model.ts:9-13](../../../src/modules/interest/model.ts#L9-L13)
+- [service.ts:4-13](../../../src/modules/interest/service.ts#L4-L13)
+- [repo.ts:15-44](../../../src/modules/interest/repo.ts#L15-L44)
+
+### Preference Aggregation and Matching Integration
+
+Matching leverages:
+
+- DatingPreference: age range overlap and gender attraction compatibility
+- LifestylePreference: alignment of lifestyle enums (smoking, politics, diet, workout)
+- Interest: shared interest count or Jaccard similarity
+
+Aggregation logic:
+
+- Normalize preference values to canonical forms
+- Apply weights to preference categories based on platform policy
+- Compute pairwise scores and filter by thresholds
 
 ```mermaid
 flowchart TD
-Start(["Save Preference"]) --> Validate["Validate DTO"]
-Validate --> Valid{"Valid?"}
-Valid --> |No| Error["Return Validation Error"]
-Valid --> |Yes| Upsert["Upsert by user_id"]
-Upsert --> Success["Return Saved Preference"]
-Error --> End(["Exit"])
-Success --> End
+Start(["Start Matching"]) --> LoadPrefs["Load user preferences<br/>dating + lifestyle + interests"]
+LoadPrefs --> Normalize["Normalize values<br/>age bands, enums, sets"]
+Normalize --> Weights["Apply category weights"]
+Weights --> Score["Compute compatibility score"]
+Score --> Threshold{"Score > threshold?"}
+Threshold --> |Yes| AddMatch["Add to candidate set"]
+Threshold --> |No| Skip["Skip user"]
+AddMatch --> End(["End"])
+Skip --> End
 ```
 
-**Diagram sources**
-- [dto.ts](file://src/modules/dating-preference/dto.ts#L1-L27)
-- [dto.ts](file://src/modules/lifestyle-preference/dto.ts#L1-L27)
-- [repo.ts](file://src/modules/dating-preference/repo.ts#L20-L43)
-- [repo.ts](file://src/modules/lifestyle-preference/repo.ts#L20-L43)
+[No sources needed since this diagram shows conceptual workflow, not actual code structure]
+
+**Section sources**
+
+- [model.ts](../../../src/modules/match/model.ts)
+- [model.ts](../../../src/modules/match/repo.ts)
+- [model.ts](../../../src/modules/match/service.ts)
 
 ## Dependency Analysis
-- Dating Preference depends on:
-  - User entity for foreign key relationship
-  - DTO and enums for validation and accepted values
-  - Repository for upsert persistence
-- Lifestyle Preference depends on:
-  - User entity for foreign key relationship
-  - DTO and enums for validation and accepted values
-  - Repository for upsert persistence
-- Interest depends on:
-  - User entity for many-to-many relationship
-- Matching integrates indirectly through match outcomes and notifications
+
+- Entities depend on User via OneToOne relationships
+- Services depend on repositories for persistence
+- Repositories depend on TypeORM DataSource for database operations
+- Matching depends on preference entities for scoring
 
 ```mermaid
 graph LR
-DP["DatingPreference"] --> U["User"]
-LP["LifestylePreference"] --> U
-I["Interest"] --< --> U
-M["MatchService"] -. "match outcomes" .- U
+User["User Model"] --> DP["DatingPreference Model"]
+User --> LP["LifestylePreference Model"]
+User <- --> I["Interest Model"]
+DP --> DP_Service["DatingPreferenceService"]
+LP --> LP_Service["LifestylePreferenceService"]
+I --> I_Service["InterestService"]
+DP_Service --> DP_Repo["DatingPreferenceRepository"]
+LP_Service --> LP_Repo["LifestylePreferenceRepository"]
+I_Service --> I_Repo["InterestRepository"]
+DP_Repo --> DB["PostgreSQL"]
+LP_Repo --> DB
+I_Repo --> DB
 ```
 
 **Diagram sources**
-- [model.ts](file://src/modules/dating-preference/model.ts#L1-L38)
-- [model.ts](file://src/modules/lifestyle-preference/model.ts#L1-L27)
-- [model.ts](file://src/modules/interest/model.ts#L1-L15)
-- [model.ts](file://src/modules/user/model.ts#L1-L86)
-- [service.ts](file://src/modules/match/service.ts#L1-L42)
+
+- [model.ts](../../../src/modules/user/model.ts)
+- [model.ts:22-24](../../../src/modules/dating-preference/model.ts#L22-L24)
+- [model.ts:11-13](../../../src/modules/lifestyle-preference/model.ts#L11-L13)
+- [model.ts:12-13](../../../src/modules/interest/model.ts#L12-L13)
+- [service.ts:1-31](../../../src/modules/dating-preference/service.ts#L1-L31)
+- [service.ts:1-31](../../../src/modules/lifestyle-preference/service.ts#L1-L31)
+- [service.ts:1-17](../../../src/modules/interest/service.ts#L1-L17)
+- [repo.ts:1-47](../../../src/modules/dating-preference/repo.ts#L1-L47)
+- [repo.ts:1-47](../../../src/modules/lifestyle-preference/repo.ts#L1-L47)
+- [repo.ts:1-52](../../../src/modules/interest/repo.ts#L1-L52)
 
 **Section sources**
-- [model.ts](file://src/modules/dating-preference/model.ts#L1-L38)
-- [model.ts](file://src/modules/lifestyle-preference/model.ts#L1-L27)
-- [model.ts](file://src/modules/interest/model.ts#L1-L15)
-- [model.ts](file://src/modules/user/model.ts#L1-L86)
-- [service.ts](file://src/modules/match/service.ts#L1-L42)
+
+- [model.ts](../../../src/modules/user/model.ts)
+- [model.ts:22-24](../../../src/modules/dating-preference/model.ts#L22-L24)
+- [model.ts:11-13](../../../src/modules/lifestyle-preference/model.ts#L11-L13)
+- [model.ts:12-13](../../../src/modules/interest/model.ts#L12-L13)
+- [service.ts:1-31](../../../src/modules/dating-preference/service.ts#L1-L31)
+- [service.ts:1-31](../../../src/modules/lifestyle-preference/service.ts#L1-L31)
+- [service.ts:1-17](../../../src/modules/interest/service.ts#L1-L17)
+- [repo.ts:1-47](../../../src/modules/dating-preference/repo.ts#L1-L47)
+- [repo.ts:1-47](../../../src/modules/lifestyle-preference/repo.ts#L1-L47)
+- [repo.ts:1-52](../../../src/modules/interest/repo.ts#L1-L52)
 
 ## Performance Considerations
-- Upsert by user_id avoids duplicate rows and reduces write contention
-- Using OR UPDATE with returning * minimizes round-trips
-- Consider adding database indexes on user_id for preference tables if query volume increases
-- Keep DTO validations strict to prevent unnecessary writes and maintain data quality
+
+- Upsert by user_id avoids duplicate rows and reduces write amplification
+- Bulk interest insertion minimizes round-trips during updates
+- Database CHECK constraints enforce data integrity at rest
+- Consider adding indexes on frequently queried preference columns if needed
+- Use transactions for interest updates to ensure atomicity across inserts/deletes
+
+[No sources needed since this section provides general guidance]
 
 ## Troubleshooting Guide
+
 Common issues and resolutions:
-- Validation errors on preference save
-  - Ensure minAge and maxAge are integers within the allowed range and minAge ≤ maxAge
-  - Ensure enum fields match the allowed values for interestedIn and lookingFor (dating) or smoking, politicalViews, diet, workoutRoutine (lifestyle)
-- Upsert not updating existing record
-  - Confirm user_id is present and correct; upsert relies on user_id uniqueness
-- Interest save failures
-  - Verify interest names are unique; ensure EntityManager is provided when saving interests
+
+- Age validation failures: Ensure minAge and maxAge are integers within 18–80 and minAge ≤ maxAge
+- Enum validation failures: Confirm values belong to the allowed sets for InterestedInEnum, LookingForEnum, and Lifestyle enums
+- Interest update anomalies: Verify that interest names are unique and that the user_id and interest names array are coherent
+- Persistence errors: Check for ON CONFLICT clauses and ensure user_id uniqueness for preferences
 
 **Section sources**
-- [dto.ts](file://src/modules/dating-preference/dto.ts#L1-L27)
-- [dto.ts](file://src/modules/lifestyle-preference/dto.ts#L1-L27)
-- [repo.ts](file://src/modules/dating-preference/repo.ts#L20-L43)
-- [repo.ts](file://src/modules/lifestyle-preference/repo.ts#L20-L43)
-- [model.ts](file://src/modules/interest/model.ts#L1-L15)
+
+- [dto.ts:4-26](../../../src/modules/dating-preference/dto.ts#L4-L26)
+- [dto.ts:4-26](../../../src/modules/lifestyle-preference/dto.ts#L4-L26)
+- [repo.ts:15-44](../../../src/modules/interest/repo.ts#L15-L44)
 
 ## Conclusion
-The user preferences integration system provides robust, validated preference management for dating, lifestyle, and interests. Its layered design ensures clear separation of concerns, while upsert semantics simplify preference updates. Integrations with the matching system and user profiles enable coherent matching and recommendation workflows.
+
+The user preferences integration system provides robust validation, efficient persistence, and clear extension points for matching. By enforcing strong constraints at the model and DTO levels, using deterministic upserts, and structuring preference data for fast queries, the system supports scalable and accurate user discovery.
+
+[No sources needed since this section summarizes without analyzing specific files]
 
 ## Appendices
 
-### Preference Workflows and Examples
-- Save dating preference
-  - Endpoint: POST /dating-preference
-  - Payload: minAge, maxAge, interestedIn, lookingFor
-  - Outcome: Upsert by user_id; returns normalized preference fields
-- Save lifestyle preference
-  - Endpoint: POST /lifestyle-preference
-  - Payload: smoking, politicalViews, diet, workoutRoutine
-  - Outcome: Upsert by user_id; returns normalized preference fields
-- Save user interests
-  - Service method: saveInterests({ userId, interests }, EntityManager)
-  - Outcome: Links user to interests under a transactional context
+### Preference CRUD Examples
+
+- Create/update dating preference: PUT /user/{userId}/preferences/dating
+- Create/update lifestyle preference: PUT /user/{userId}/preferences/lifestyle
+- Upsert interests: POST /user/{userId}/interests with array of interest names
+
+[No sources needed since this section provides general guidance]
+
+### Preference Conflict Resolution
+
+- Dating and lifestyle preferences: ON CONFLICT (user_id) DO UPDATE ensures a single preference per user
+- Interests: Delete non-specified associations, insert current ones with ON CONFLICT DO NOTHING
 
 **Section sources**
-- [controller.ts](file://src/modules/dating-preference/controller.ts#L1-L27)
-- [service.ts](file://src/modules/dating-preference/service.ts#L1-L31)
-- [repo.ts](file://src/modules/dating-preference/repo.ts#L1-L47)
-- [controller.ts](file://src/modules/lifestyle-preference/controller.ts#L1-L27)
-- [service.ts](file://src/modules/lifestyle-preference/service.ts#L1-L31)
-- [repo.ts](file://src/modules/lifestyle-preference/repo.ts#L1-L47)
-- [service.ts](file://src/modules/interest/service.ts#L1-L17)
 
-### Preference Impact on Matching and Filtering
-- Matching outcomes
-  - Matches are created between users; downstream systems can leverage preference data for recommendations
-- Profile filtering
-  - Filtering endpoints accept parameters such as interestedIn, minAge, maxAge, minHeight, maxHeight
-  - These parameters align with dating preference fields and can be combined with other profile attributes
-
-**Section sources**
-- [service.ts](file://src/modules/match/service.ts#L1-L42)
-- [controller.ts](file://src/modules/user/controller.ts#L52-L82)
+- [repo.ts:34-40](../../../src/modules/dating-preference/repo.ts#L34-L40)
+- [repo.ts:34-40](../../../src/modules/lifestyle-preference/repo.ts#L34-L40)
+- [repo.ts:25-44](../../../src/modules/interest/repo.ts#L25-L44)

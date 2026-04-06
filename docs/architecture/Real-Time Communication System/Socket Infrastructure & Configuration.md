@@ -2,19 +2,21 @@
 
 <cite>
 **Referenced Files in This Document**
-- [server.ts](file://src/server.ts)
-- [app.ts](file://src/app.ts)
-- [env.config.ts](file://src/config/env.config.ts)
-- [socket.ts](file://src/modules/chat/socket.ts)
-- [middleware.ts](file://src/modules/chat/middleware.ts)
-- [events/index.ts](file://src/modules/chat/events/index.ts)
-- [events/conversation.event.ts](file://src/modules/chat/events/conversation.event.ts)
-- [events/message.event.ts](file://src/modules/chat/events/message.event.ts)
-- [types.ts](file://src/modules/chat/types.ts)
-- [socket-room.util.ts](file://src/utils/socket-room.util.ts)
+- [server.ts](../../../src/server.ts)
+- [app.ts](../../../src/app.ts)
+- [socket.ts](../../../src/modules/chat/socket.ts)
+- [middleware.ts](../../../src/modules/chat/middleware.ts)
+- [types.ts](../../../src/modules/chat/types.ts)
+- [events/index.ts](../../../src/modules/chat/events/index.ts)
+- [events/conversation.event.ts](../../../src/modules/chat/events/conversation.event.ts)
+- [events/message.event.ts](../../../src/modules/chat/events/message.event.ts)
+- [events/user-activity-status.event.ts](../../../src/modules/chat/events/user-activity-status.event.ts)
+- [socket-room.util.ts](../../../src/utils/socket-room.util.ts)
+- [env.config.ts](../../../src/config/env.config.ts)
 </cite>
 
 ## Table of Contents
+
 1. [Introduction](#introduction)
 2. [Project Structure](#project-structure)
 3. [Core Components](#core-components)
@@ -27,464 +29,378 @@
 10. [Appendices](#appendices)
 
 ## Introduction
-This document explains the Socket.IO infrastructure and configuration used by the application. It focuses on the SocketManager class, server initialization, connection handling, middleware pipeline (authentication and payload size validation), transport and CORS settings, payload size limits, connection lifecycle management, error handling, and disconnection procedures. It also provides practical examples for configuring the socket server, establishing client connections, and troubleshooting common connection issues.
+
+This document describes the Socket.IO infrastructure and configuration used for real-time messaging. It covers server initialization, connection lifecycle, middleware pipeline, authentication and payload validation, room management utilities, and practical examples. It also outlines scaling considerations and performance optimization strategies grounded in the repository’s implementation.
 
 ## Project Structure
-The Socket.IO integration is centered around a dedicated module under the chat namespace. The server initialization wires the HTTP server to Socket.IO, while the chat module encapsulates configuration, middleware, event handlers, and utilities.
+
+The socket subsystem is centered around a dedicated module under chat with a small set of supporting utilities and configuration.
 
 ```mermaid
 graph TB
-subgraph "Application Layer"
-APP["Express App<br/>(app.ts)"]
-end
-subgraph "HTTP Server"
-HTTP["HTTP Server<br/>(server.ts)"]
-end
-subgraph "Socket.IO Integration"
-SM["SocketManager<br/>(socket.ts)"]
-CFG["SOCKET_CONFIG<br/>(socket.ts)"]
-MW["Middleware<br/>(middleware.ts)"]
-EH["Event Handlers<br/>(events/index.ts)"]
-ME["Message Event Handler<br/>(events/message.event.ts)"]
-CE["Conversation Event Handler<br/>(events/conversation.event.ts)"]
-RT["Room Utilities<br/>(utils/socket-room.util.ts)"]
-end
-APP --> HTTP
-HTTP --> SM
-SM --> CFG
-SM --> MW
-SM --> EH
-EH --> ME
-EH --> CE
-ME --> RT
+Server["HTTP Server<br/>src/server.ts"] --> SocketMgr["Socket Manager<br/>src/modules/chat/socket.ts"]
+SocketMgr --> Config["Socket Options<br/>SOCKET_CONFIG"]
+SocketMgr --> MWAuth["Auth Middleware<br/>src/modules/chat/middleware.ts"]
+SocketMgr --> MWSize["Payload Size Middleware<br/>src/modules/chat/middleware.ts"]
+SocketMgr --> Events["Event Handlers<br/>src/modules/chat/events/index.ts"]
+Events --> MsgEvt["Message Event Handler<br/>src/modules/chat/events/message.event.ts"]
+Events --> ConvEvt["Conversation Event Handler<br/>src/modules/chat/events/conversation.event.ts"]
+Events --> UserActEvt["User Activity Status Event<br/>src/modules/chat/events/user-activity-status.event.ts"]
+MsgEvt --> RoomUtil["Room Utilities<br/>src/utils/socket-room.util.ts"]
+ConvEvt --> RoomUtil
+UserActEvt --> RoomUtil
+Types["Types<br/>src/modules/chat/types.ts"] --> SocketMgr
+Types --> Events
+Env["Environment Config<br/>src/config/env.config.ts"] --> SocketMgr
+Env --> MWAuth
 ```
 
 **Diagram sources**
-- [server.ts](file://src/server.ts#L1-L37)
-- [app.ts](file://src/app.ts#L1-L68)
-- [socket.ts](file://src/modules/chat/socket.ts#L1-L98)
-- [middleware.ts](file://src/modules/chat/middleware.ts#L1-L79)
-- [events/index.ts](file://src/modules/chat/events/index.ts#L1-L166)
-- [events/message.event.ts](file://src/modules/chat/events/message.event.ts#L1-L211)
-- [events/conversation.event.ts](file://src/modules/chat/events/conversation.event.ts#L1-L18)
-- [socket-room.util.ts](file://src/utils/socket-room.util.ts#L1-L64)
+
+- [server.ts:21-23](../../../src/server.ts#L21-L23)
+- [socket.ts:35-49](../../../src/modules/chat/socket.ts#L35-L49)
+- [middleware.ts:6-31](../../../src/modules/chat/middleware.ts#L6-L31)
+- [middleware.ts:58-99](../../../src/modules/chat/middleware.ts#L58-L99)
+- [events/index.ts:21-33](../../../src/modules/chat/events/index.ts#L21-L33)
+- [events/message.event.ts:23-145](../../../src/modules/chat/events/message.event.ts#L23-L145)
+- [events/conversation.event.ts:5-22](../../../src/modules/chat/events/conversation.event.ts#L5-L22)
+- [events/user-activity-status.event.ts:9-48](../../../src/modules/chat/events/user-activity-status.event.ts#L9-L48)
+- [socket-room.util.ts:4-63](../../../src/utils/socket-room.util.ts#L4-L63)
+- [types.ts:9-118](../../../src/modules/chat/types.ts#L9-L118)
+- [env.config.ts:108-197](../../../src/config/env.config.ts#L108-L197)
 
 **Section sources**
-- [server.ts](file://src/server.ts#L1-L37)
-- [app.ts](file://src/app.ts#L1-L68)
-- [socket.ts](file://src/modules/chat/socket.ts#L1-L98)
+
+- [server.ts:19-39](../../../src/server.ts#L19-L39)
+- [socket.ts:30-56](../../../src/modules/chat/socket.ts#L30-L56)
+- [types.ts:9-118](../../../src/modules/chat/types.ts#L9-L118)
 
 ## Core Components
-- SocketManager: Initializes Socket.IO with configuration, registers middleware, handles connections, and manages lifecycle hooks.
-- Middleware: Provides authentication via JWT and payload size validation.
-- Event Handlers: Register conversation and message-related handlers and orchestrate delivery and notifications.
-- Room Utilities: Helper functions to check presence, enumerate users, and inspect room sizes.
 
-Key responsibilities:
-- Initialize Socket.IO server with CORS, transports, and buffer size limits.
-- Enforce authentication and payload size constraints before allowing connections.
-- Manage online/offline status updates and per-socket error/disconnect handlers.
-- Route message events to services and producers, and notify receivers accordingly.
+- Socket Manager: Initializes Socket.IO with production-grade options, registers middleware, and manages connection lifecycle.
+- Middleware: Authentication via JWT and payload size validation.
+- Event Handlers: Conversation and message operations, plus user activity broadcasting.
+- Room Utilities: Helpers to check presence, enumerate users, and measure room sizes.
+- Environment: Centralized configuration for secrets and runtime parameters.
 
 **Section sources**
-- [socket.ts](file://src/modules/chat/socket.ts#L21-L88)
-- [middleware.ts](file://src/modules/chat/middleware.ts#L6-L79)
-- [events/index.ts](file://src/modules/chat/events/index.ts#L17-L166)
-- [socket-room.util.ts](file://src/utils/socket-room.util.ts#L4-L64)
+
+- [socket.ts:30-111](../../../src/modules/chat/socket.ts#L30-L111)
+- [middleware.ts:6-31](../../../src/modules/chat/middleware.ts#L6-L31)
+- [middleware.ts:58-99](../../../src/modules/chat/middleware.ts#L58-L99)
+- [events/index.ts:21-215](../../../src/modules/chat/events/index.ts#L21-L215)
+- [socket-room.util.ts:4-63](../../../src/utils/socket-room.util.ts#L4-L63)
+- [env.config.ts:108-197](../../../src/config/env.config.ts#L108-L197)
 
 ## Architecture Overview
-The runtime architecture ties the Express app to an HTTP server, initializes Socket.IO, and registers middleware and event handlers. The middleware pipeline authenticates sockets and validates payload sizes. On successful connection, the handler marks the user online, registers event handlers, and sets up disconnect/error listeners.
+
+The socket stack integrates with the HTTP server and Express app. On startup, the HTTP server is created, Socket.IO is initialized with strict transport and timeout settings, and middleware is attached. Upon connection, sockets are authenticated and validated for payload size. Event handlers manage conversation joins, typing indicators, message sends, seen/delivered, and deletions. Room utilities support presence checks and broadcasting.
 
 ```mermaid
 sequenceDiagram
 participant Client as "Client"
-participant HTTP as "HTTP Server<br/>(server.ts)"
-participant IO as "SocketManager<br/>(socket.ts)"
-participant MW as "Middleware<br/>(middleware.ts)"
-participant EH as "Event Handlers<br/>(events/index.ts)"
-Client->>HTTP : "Connect to WS endpoint"
-HTTP->>IO : "initializeSocket(server)"
-IO->>IO : "Create Server with SOCKET_CONFIG"
-IO->>MW : "Register socketAuthMiddleware"
-IO->>MW : "Register payloadSizeMiddleware"
-IO->>IO : "Listen for 'connection'"
-IO->>Client : "Handshake with auth/token"
-MW-->>IO : "next() after auth and size checks"
-IO->>EH : "handleConnection(socket)"
-EH->>EH : "registerHandlers(socket)"
-EH->>Client : "Ready to receive events"
+participant HTTP as "HTTP Server<br/>src/server.ts"
+participant IO as "Socket.IO Server<br/>src/modules/chat/socket.ts"
+participant MW as "Middleware<br/>src/modules/chat/middleware.ts"
+participant EH as "Event Handlers<br/>src/modules/chat/events/index.ts"
+Client->>HTTP : "HTTP request (includes upgrade to WS)"
+HTTP->>IO : "Upgrade to WebSocket"
+IO->>MW : "Run auth middleware"
+MW-->>IO : "Attach user info or error"
+IO->>IO : "Run payload size middleware"
+IO->>EH : "Emit 'connection'"
+EH->>EH : "Register handlers"
+Client->>EH : "join-conversation/send-message/..."
+EH-->>Client : "Events (typing/new-message/...)"
+Client-->>IO : "disconnect"
+IO-->>Client : "Cleanup and broadcast offline"
 ```
 
 **Diagram sources**
-- [server.ts](file://src/server.ts#L20-L22)
-- [socket.ts](file://src/modules/chat/socket.ts#L26-L74)
-- [middleware.ts](file://src/modules/chat/middleware.ts#L6-L31)
-- [events/index.ts](file://src/modules/chat/events/index.ts#L26-L29)
+
+- [server.ts:21-23](../../../src/server.ts#L21-L23)
+- [socket.ts:35-49](../../../src/modules/chat/socket.ts#L35-L49)
+- [socket.ts:58-83](../../../src/modules/chat/socket.ts#L58-L83)
+- [middleware.ts:6-31](../../../src/modules/chat/middleware.ts#L6-L31)
+- [middleware.ts:58-99](../../../src/modules/chat/middleware.ts#L58-L99)
+- [events/index.ts:30-67](../../../src/modules/chat/events/index.ts#L30-L67)
 
 ## Detailed Component Analysis
 
-### SocketManager Implementation
-Responsibilities:
-- Singleton-like manager that creates and exposes a Socket.IO server instance.
-- Applies CORS, transport, and buffer size configuration.
-- Registers middleware and connection handlers.
-- Manages per-socket lifecycle: online status, event registration, disconnect, and error handling.
+### Socket Initialization and Configuration
 
-Implementation highlights:
-- Initialization guards against re-initialization and logs warnings.
-- Uses a shared configuration object for CORS, transports, and maxHttpBufferSize.
-- Registers two middleware functions globally on the server.
-- On connection, validates authenticated user identity and proceeds with setup.
+- Initialization: The Socket Manager creates a Socket.IO server bound to the HTTP server and sets up event handlers and middleware.
+- Configuration options:
+  - CORS: Permissive origin and methods, credentials enabled.
+  - Transports: Locked to WebSocket only.
+  - Buffer size: Large max HTTP buffer for binary uploads.
+  - Keep-alive: Ping interval and timeout tuned to prevent idle disconnects.
+  - Upgrade and reconnection: Upgrade timeout configured; upgrades disabled to avoid mid-session transport changes.
+- Instance management: Singleton-like behavior with lazy initialization and instance retrieval guardrails.
 
-```mermaid
-classDiagram
-class SocketManager {
--io : Server
--eventHandler : SocketEventHandler
--userActivityStatusEvent : UserActivityStatusEvent
-+initialize(server) : Server
-+getInstance() : Server
--setupMiddleware() : void
--setupConnectionHandler() : void
--handleConnection(socket) : Promise~void~
--setupDisconnectHandler(socket) : void
--setupErrorHandler(socket) : void
-}
-class SocketEventHandler {
--io : Server
--messageEvent : MessageEvent
--conversationEvent : ConversationEvent
-+registerHandlers(socket) : void
--registerConversationHandlers(socket) : void
--registerMessageHandlers(socket) : void
-}
-SocketManager --> SocketEventHandler : "creates and uses"
-```
+Practical example references:
 
-**Diagram sources**
-- [socket.ts](file://src/modules/chat/socket.ts#L21-L88)
-- [events/index.ts](file://src/modules/chat/events/index.ts#L17-L29)
+- Initialize server and socket: [server.ts:21-23](../../../src/server.ts#L21-L23)
+- Socket manager initialization: [socket.ts:35-49](../../../src/modules/chat/socket.ts#L35-L49)
+- Socket options definition: [socket.ts:11-28](../../../src/modules/chat/socket.ts#L11-L28)
 
 **Section sources**
-- [socket.ts](file://src/modules/chat/socket.ts#L21-L88)
 
-### Server Initialization Process
-- The HTTP server is created from the Express app.
-- Socket.IO is initialized by passing the HTTP server to the SocketManager initializer.
-- Application bootstrapping continues with database and queue consumers.
+- [socket.ts:30-56](../../../src/modules/chat/socket.ts#L30-L56)
+- [socket.ts:11-28](../../../src/modules/chat/socket.ts#L11-L28)
+- [server.ts:21-23](../../../src/server.ts#L21-L23)
 
-```mermaid
-sequenceDiagram
-participant Boot as "Bootstrap<br/>(server.ts)"
-participant Express as "Express App<br/>(app.ts)"
-participant HTTP as "HTTP Server"
-participant IO as "SocketManager"
-Boot->>Express : "Load app"
-Boot->>HTTP : "createServer(app)"
-Boot->>IO : "initializeSocket(server)"
-IO-->>Boot : "Server instance"
-Boot->>Boot : "Start DB, Redis, Queues, Listen on PORT"
-```
+### Connection Management and Lifecycle
 
-**Diagram sources**
-- [server.ts](file://src/server.ts#L20-L31)
-- [socket.ts](file://src/modules/chat/socket.ts#L91-L97)
+- Connection handler validates presence of user identity after middleware. If absent, emits an error and disconnects.
+- On successful connection:
+  - Marks user online and prepares per-user and conversation rooms.
+  - Registers event handlers for conversations and messages.
+  - Sets up disconnect and error listeners.
+
+Practical example references:
+
+- Connection callback and validation: [socket.ts:70-83](../../../src/modules/chat/socket.ts#L70-L83)
+- Disconnect handler: [socket.ts:85-94](../../../src/modules/chat/socket.ts#L85-L94)
+- Error handler: [socket.ts:96-100](../../../src/modules/chat/socket.ts#L96-L100)
 
 **Section sources**
-- [server.ts](file://src/server.ts#L1-L37)
-- [socket.ts](file://src/modules/chat/socket.ts#L91-L97)
 
-### Connection Handling Mechanisms
-- On connection, the handler logs the user ID and ensures the socket has a valid user identity.
-- Marks the user online, registers event handlers, and sets up disconnect and error listeners.
-- Disconnect handler marks the user offline and logs the event.
-
-```mermaid
-flowchart TD
-Start(["Connection Event"]) --> CheckUser["Check socket.userId"]
-CheckUser --> HasUser{"User authenticated?"}
-HasUser --> |No| EmitError["Emit 'error' event"]
-EmitError --> Disconnect["Disconnect socket"]
-HasUser --> |Yes| MarkOnline["Mark user online"]
-MarkOnline --> RegisterHandlers["Register event handlers"]
-RegisterHandlers --> SetupDisconnect["Setup disconnect handler"]
-SetupDisconnect --> SetupError["Setup error handler"]
-SetupError --> End(["Ready"])
-Disconnect --> End
-```
-
-**Diagram sources**
-- [socket.ts](file://src/modules/chat/socket.ts#L61-L87)
-
-**Section sources**
-- [socket.ts](file://src/modules/chat/socket.ts#L55-L87)
-
-### CORS Configuration
-- CORS allows any origin, supports multiple HTTP methods, and permits credentials.
-- This configuration enables cross-origin browser clients to connect securely.
-
-**Section sources**
-- [socket.ts](file://src/modules/chat/socket.ts#L11-L19)
-
-### Transport Settings and Payload Size Limits
-- Transports restricted to WebSocket only.
-- maxHttpBufferSize set to 10 MB, controlling Engine.IO frame size.
-- Payload size middleware enforces the same 10 MB limit at the Socket.IO level and emits a structured error event when exceeded.
-
-```mermaid
-flowchart TD
-A["Incoming Packet"] --> B["Calculate UTF-8 byte length"]
-B --> C{"Size <= 10MB?"}
-C --> |Yes| D["Pass to next handler"]
-C --> |No| E["Emit 'payload-error'"]
-E --> F["Block event propagation"]
-```
-
-**Diagram sources**
-- [socket.ts](file://src/modules/chat/socket.ts#L17-L19)
-- [middleware.ts](file://src/modules/chat/middleware.ts#L58-L79)
-
-**Section sources**
-- [socket.ts](file://src/modules/chat/socket.ts#L11-L19)
-- [middleware.ts](file://src/modules/chat/middleware.ts#L58-L79)
+- [socket.ts:64-100](../../../src/modules/chat/socket.ts#L64-L100)
+- [events/user-activity-status.event.ts:10-48](../../../src/modules/chat/events/user-activity-status.event.ts#L10-L48)
 
 ### Middleware Pipeline
+
 - Authentication middleware:
   - Extracts token from handshake auth or Authorization header.
-  - Verifies JWT using the configured secret and attaches user identity to the socket.
-  - Propagates errors to the next callback on failure.
+  - Verifies JWT using environment secret.
+  - Attaches user identity to the socket.
 - Payload size middleware:
-  - Calculates the serialized payload size and blocks oversized events.
-  - Emits a structured payload-error event and does not call the next handler.
+  - Computes UTF-8 byte length of serialized arguments.
+  - Enforces a 10 MB cap and emits a structured error event when exceeded.
 
-```mermaid
-sequenceDiagram
-participant Client as "Client"
-participant IO as "SocketManager"
-participant Auth as "socketAuthMiddleware"
-participant Size as "payloadSizeMiddleware"
-Client->>IO : "Handshake with token"
-IO->>Auth : "Run auth middleware"
-Auth-->>IO : "next() if valid"
-IO->>Size : "Run payload size middleware"
-Size-->>IO : "next() if under limit"
-IO-->>Client : "Proceed to connection"
-```
+Practical example references:
 
-**Diagram sources**
-- [middleware.ts](file://src/modules/chat/middleware.ts#L6-L31)
-- [middleware.ts](file://src/modules/chat/middleware.ts#L58-L79)
+- Auth middleware: [middleware.ts:6-31](../../../src/modules/chat/middleware.ts#L6-L31)
+- Payload size middleware: [middleware.ts:58-99](../../../src/modules/chat/middleware.ts#L58-L99)
+- Environment secret usage: [env.config.ts:124-128](../../../src/config/env.config.ts#L124-L128)
 
 **Section sources**
-- [middleware.ts](file://src/modules/chat/middleware.ts#L6-L31)
-- [middleware.ts](file://src/modules/chat/middleware.ts#L58-L79)
 
-### Connection Lifecycle Management
-- Online/Offline Status:
-  - On connection, the user is marked online.
-  - On disconnect, the user is marked offline.
-- Event Registration:
-  - Conversation handlers: join/leave conversations.
-  - Message handlers: typing indicators, send, seen, delete.
-- Room Presence:
-  - Room utilities support checking presence, enumerating users, and room size.
+- [middleware.ts:6-31](../../../src/modules/chat/middleware.ts#L6-L31)
+- [middleware.ts:58-99](../../../src/modules/chat/middleware.ts#L58-L99)
+- [env.config.ts:124-128](../../../src/config/env.config.ts#L124-L128)
 
-```mermaid
-sequenceDiagram
-participant S as "SocketManager"
-participant U as "UserActivityStatusEvent"
-participant H as "SocketEventHandler"
-participant R as "Room Utils"
-S->>U : "markUserOnline(socket)"
-S->>H : "registerHandlers(socket)"
-H->>R : "isUserInRoom(...)"
-S->>S : "Setup disconnect handler"
-S->>U : "markUserOffline(socket)"
-```
+### Event Handlers and Room Operations
 
-**Diagram sources**
-- [socket.ts](file://src/modules/chat/socket.ts#L70-L80)
-- [events/index.ts](file://src/modules/chat/events/index.ts#L31-L63)
-- [socket-room.util.ts](file://src/utils/socket-room.util.ts#L8-L24)
+- Conversation events:
+  - Validates participation before allowing a user to join a conversation room.
+  - Marks all messages as seen upon join.
+- Message events:
+  - Enforces sender identity and room membership.
+  - Validates media constraints and computes media keys.
+  - Acknowledges immediately, then enqueues message processing and conditionally emits live updates or push notifications.
+- User activity status:
+  - Joins per-user room and broadcasts online/offline events.
+  - Refreshes/clears caches related to blocking/removal states.
+
+Room utilities:
+
+- Presence checks, user enumeration, room size, and existence checks using the adapter.
+
+Practical example references:
+
+- Conversation join: [events/conversation.event.ts:6-21](../../../src/modules/chat/events/conversation.event.ts#L6-L21)
+- Message send flow: [events/message.event.ts:48-145](../../../src/modules/chat/events/message.event.ts#L48-L145)
+- Online/offline broadcast: [events/user-activity-status.event.ts:10-48](../../../src/modules/chat/events/user-activity-status.event.ts#L10-L48)
+- Room helpers: [socket-room.util.ts:8-62](../../../src/utils/socket-room.util.ts#L8-L62)
 
 **Section sources**
-- [socket.ts](file://src/modules/chat/socket.ts#L61-L87)
-- [events/index.ts](file://src/modules/chat/events/index.ts#L31-L63)
-- [socket-room.util.ts](file://src/utils/socket-room.util.ts#L8-L24)
 
-### Error Handling Strategies
-- Per-event error wrapping middleware:
-  - Wraps socket.on listeners to catch and propagate errors.
-  - Logs errors and throws a standardized error for Socket.IO to emit as an 'error' event.
-- Connection-level error handling:
-  - Logs socket errors and disconnects unauthenticated sockets after emitting an error event.
-- Event-level error handling:
-  - Handlers emit user-friendly error messages and acknowledge failures where applicable.
+- [events/index.ts:30-213](../../../src/modules/chat/events/index.ts#L30-L213)
+- [events/conversation.event.ts:6-21](../../../src/modules/chat/events/conversation.event.ts#L6-L21)
+- [events/message.event.ts:48-145](../../../src/modules/chat/events/message.event.ts#L48-L145)
+- [events/user-activity-status.event.ts:10-48](../../../src/modules/chat/events/user-activity-status.event.ts#L10-L48)
+- [socket-room.util.ts:8-62](../../../src/utils/socket-room.util.ts#L8-L62)
 
-```mermaid
-flowchart TD
-Start(["Event Received"]) --> Try["Execute handler"]
-Try --> Ok{"Success?"}
-Ok --> |Yes| Done(["Done"])
-Ok --> |No| Log["Log error"]
-Log --> Throw["Throw standardized error"]
-Throw --> Emit["Socket.IO emits 'error'"]
-Emit --> Done
-```
+### Practical Examples
 
-**Diagram sources**
-- [middleware.ts](file://src/modules/chat/middleware.ts#L33-L56)
-- [socket.ts](file://src/modules/chat/socket.ts#L83-L87)
-- [events/index.ts](file://src/modules/chat/events/index.ts#L45-L48)
+- Socket initialization and binding:
+  - Create HTTP server and pass it to the socket initializer.
+  - Reference: [server.ts:21-23](../../../src/server.ts#L21-L23), [socket.ts:35-49](../../../src/modules/chat/socket.ts#L35-L49)
+
+- Connection handling:
+  - After middleware, the connection handler logs and registers handlers.
+  - Reference: [socket.ts:70-83](../../../src/modules/chat/socket.ts#L70-L83)
+
+- Room operations:
+  - Join a conversation room and broadcast seen status.
+  - Reference: [events/index.ts:36-53](../../../src/modules/chat/events/index.ts#L36-L53)
+
+- Presence checks and counts:
+  - Check if a user is in a room or enumerate users.
+  - Reference: [socket-room.util.ts:8-47](../../../src/utils/socket-room.util.ts#L8-L47)
 
 **Section sources**
-- [middleware.ts](file://src/modules/chat/middleware.ts#L33-L56)
-- [socket.ts](file://src/modules/chat/socket.ts#L83-L87)
-- [events/index.ts](file://src/modules/chat/events/index.ts#L45-L48)
 
-### Disconnection Procedures
-- On disconnect, the user’s online status is updated to offline.
-- The handler logs the disconnection event with the user identifier.
-
-**Section sources**
-- [socket.ts](file://src/modules/chat/socket.ts#L76-L81)
-
-### Message Flow and Delivery
-- Message sending:
-  - Validates sender identity and conversation context.
-  - Checks removal/block conditions concurrently.
-  - Produces a message job for asynchronous processing.
-  - Acknowledges immediately with a success response.
-  - Emits live message if the receiver is present; otherwise, triggers a push notification pathway.
-- Media handling:
-  - Processes media and builds CloudFront URLs for delivery.
-
-```mermaid
-sequenceDiagram
-participant Client as "Client"
-participant ME as "MessageEvent"
-participant RT as "Room Utils"
-participant NP as "Notification Producer"
-Client->>ME : "send-message(payload, ack)"
-ME->>ME : "Validate sender and payload"
-ME->>RT : "isUserInRoom(conversationId, receiverId)"
-alt Receiver online
-ME-->>Client : "Acknowledge success"
-ME-->>Client : "Emit 'new-message'"
-else Receiver offline
-ME->>NP : "Produce push notification"
-ME-->>Client : "Acknowledge success"
-end
-```
-
-**Diagram sources**
-- [events/message.event.ts](file://src/modules/chat/events/message.event.ts#L44-L116)
-- [events/index.ts](file://src/modules/chat/events/index.ts#L95-L132)
-- [socket-room.util.ts](file://src/utils/socket-room.util.ts#L8-L24)
-
-**Section sources**
-- [events/message.event.ts](file://src/modules/chat/events/message.event.ts#L44-L116)
-- [events/index.ts](file://src/modules/chat/events/index.ts#L95-L132)
+- [server.ts:21-23](../../../src/server.ts#L21-L23)
+- [socket.ts:35-49](../../../src/modules/chat/socket.ts#L35-L49)
+- [events/index.ts:36-53](../../../src/modules/chat/events/index.ts#L36-L53)
+- [socket-room.util.ts:8-47](../../../src/utils/socket-room.util.ts#L8-L47)
 
 ## Dependency Analysis
-- SocketManager depends on:
-  - Socket.IO server configuration and middleware.
-  - Event handlers for conversation and message events.
-  - Room utilities for presence checks.
-- Event handlers depend on:
-  - Services and producers for persistence and notifications.
-  - Room utilities for presence checks.
-- Middleware depends on:
-  - Environment configuration for JWT secret.
-  - Socket.IO extended error types.
+
+The socket layer depends on:
+
+- HTTP server creation and binding.
+- Environment configuration for secrets and URLs.
+- Middleware for authentication and payload validation.
+- Event handlers for business logic.
+- Room utilities for presence and counting.
 
 ```mermaid
 graph LR
-SM["SocketManager"] --> CFG["SOCKET_CONFIG"]
-SM --> MW["Auth & Payload Middlewares"]
-SM --> EH["SocketEventHandler"]
-EH --> ME["MessageEvent"]
-EH --> CE["ConversationEvent"]
-ME --> RT["SocketRoomUtil"]
-MW --> ENV["ENV.JWT.SECRET"]
+Server["src/server.ts"] --> SocketMgr["src/modules/chat/socket.ts"]
+SocketMgr --> Types["src/modules/chat/types.ts"]
+SocketMgr --> MW["src/modules/chat/middleware.ts"]
+SocketMgr --> Events["src/modules/chat/events/index.ts"]
+Events --> MsgEvt["src/modules/chat/events/message.event.ts"]
+Events --> ConvEvt["src/modules/chat/events/conversation.event.ts"]
+Events --> UserActEvt["src/modules/chat/events/user-activity-status.event.ts"]
+MsgEvt --> RoomUtil["src/utils/socket-room.util.ts"]
+ConvEvt --> RoomUtil
+UserActEvt --> RoomUtil
+MW --> Env["src/config/env.config.ts"]
+SocketMgr --> Env
 ```
 
 **Diagram sources**
-- [socket.ts](file://src/modules/chat/socket.ts#L21-L40)
-- [middleware.ts](file://src/modules/chat/middleware.ts#L1-L31)
-- [events/index.ts](file://src/modules/chat/events/index.ts#L17-L29)
-- [events/message.event.ts](file://src/modules/chat/events/message.event.ts#L1-L20)
-- [socket-room.util.ts](file://src/utils/socket-room.util.ts#L1-L64)
-- [env.config.ts](file://src/config/env.config.ts#L100-L104)
+
+- [server.ts:21-23](../../../src/server.ts#L21-L23)
+- [socket.ts:35-49](../../../src/modules/chat/socket.ts#L35-L49)
+- [types.ts:9-118](../../../src/modules/chat/types.ts#L9-L118)
+- [middleware.ts:6-31](../../../src/modules/chat/middleware.ts#L6-L31)
+- [events/index.ts:21-33](../../../src/modules/chat/events/index.ts#L21-L33)
+- [events/message.event.ts:23-145](../../../src/modules/chat/events/message.event.ts#L23-L145)
+- [events/conversation.event.ts:5-22](../../../src/modules/chat/events/conversation.event.ts#L5-L22)
+- [events/user-activity-status.event.ts:9-48](../../../src/modules/chat/events/user-activity-status.event.ts#L9-L48)
+- [socket-room.util.ts:4-63](../../../src/utils/socket-room.util.ts#L4-L63)
+- [env.config.ts:108-197](../../../src/config/env.config.ts#L108-L197)
 
 **Section sources**
-- [socket.ts](file://src/modules/chat/socket.ts#L21-L40)
-- [middleware.ts](file://src/modules/chat/middleware.ts#L1-L31)
-- [events/index.ts](file://src/modules/chat/events/index.ts#L17-L29)
-- [events/message.event.ts](file://src/modules/chat/events/message.event.ts#L1-L20)
-- [socket-room.util.ts](file://src/utils/socket-room.util.ts#L1-L64)
-- [env.config.ts](file://src/config/env.config.ts#L100-L104)
+
+- [socket.ts:35-49](../../../src/modules/chat/socket.ts#L35-L49)
+- [middleware.ts:6-31](../../../src/modules/chat/middleware.ts#L6-L31)
+- [events/index.ts:21-33](../../../src/modules/chat/events/index.ts#L21-L33)
+- [socket-room.util.ts:4-63](../../../src/utils/socket-room.util.ts#L4-L63)
+- [env.config.ts:108-197](../../../src/config/env.config.ts#L108-L197)
 
 ## Performance Considerations
-- Transport restriction to WebSocket reduces overhead and simplifies connection handling.
-- 10 MB maxHttpBufferSize and payload size limit prevent memory pressure and mitigate abuse.
-- Concurrent checks for removal/block status minimize blocking and improve responsiveness.
-- Immediate acknowledgment of message sends improves perceived latency.
+
+- Transport and timeouts:
+  - WebSocket-only transport reduces overhead and avoids mid-session upgrades.
+  - Tuned ping/timeout and connect/upgrade timeouts improve resilience against flaky networks.
+- Payload limits:
+  - Payload size middleware enforces a 10 MB cap and emits a structured error event to guide clients toward HTTP uploads for large assets.
+- Room presence checks:
+  - Room utilities iterate over sockets to check presence; keep rooms bounded and avoid excessive fan-out.
+- Acknowledgments and offloading:
+  - Immediate acknowledgments reduce client wait times; heavy work is offloaded to background queues.
+- Broadcasting:
+  - Prefer targeted rooms and broadcast sparingly to minimize network overhead.
 
 [No sources needed since this section provides general guidance]
 
 ## Troubleshooting Guide
-Common issues and resolutions:
+
 - Authentication failures:
-  - Ensure the client passes a valid JWT in handshake auth or Authorization header.
-  - Confirm the JWT secret matches the server configuration.
+  - Ensure the token is passed via handshake auth or Authorization header and matches the JWT secret.
+  - References: [middleware.ts:12-17](../../../src/modules/chat/middleware.ts#L12-L17), [middleware.ts:20](../../../src/modules/chat/middleware.ts#L20), [env.config.ts:124-128](../../../src/config/env.config.ts#L124-L128)
 - Payload too large:
-  - Reduce message payload size or split media uploads.
-  - The server emits a structured payload-error event when exceeding the 10 MB limit.
-- Connection denied:
-  - Unauthenticated sockets receive an error event and are disconnected.
-- Receiver offline:
-  - Live delivery is skipped; a push notification pathway is triggered.
-- Room presence checks:
-  - Use room utilities to verify presence and room size before emitting events.
+  - Clients receive a structured error event when exceeding the 10 MB limit; switch to HTTP upload for large content.
+  - References: [middleware.ts:72-88](../../../src/modules/chat/middleware.ts#L72-L88)
+- Connection drops:
+  - Review ping/timeout and connect timeouts; ensure clients are behind stable networks.
+  - References: [socket.ts:20-28](../../../src/modules/chat/socket.ts#L20-L28)
+- Room presence mismatches:
+  - Verify user is joined to the conversation room and that room utilities reflect current state.
+  - References: [events/index.ts:43](../../../src/modules/chat/events/index.ts#L43), [socket-room.util.ts:8-24](../../../src/utils/socket-room.util.ts#L8-L24)
+- Disconnect and error logs:
+  - Inspect disconnect reasons and socket error events for diagnostics.
+  - References: [socket.ts:86-93](../../../src/modules/chat/socket.ts#L86-L93), [socket.ts:96-100](../../../src/modules/chat/socket.ts#L96-L100)
 
 **Section sources**
-- [middleware.ts](file://src/modules/chat/middleware.ts#L12-L31)
-- [middleware.ts](file://src/modules/chat/middleware.ts#L62-L75)
-- [socket.ts](file://src/modules/chat/socket.ts#L64-L68)
-- [events/index.ts](file://src/modules/chat/events/index.ts#L110-L122)
-- [socket-room.util.ts](file://src/utils/socket-room.util.ts#L8-L24)
+
+- [middleware.ts:12-17](../../../src/modules/chat/middleware.ts#L12-L17)
+- [middleware.ts:72-88](../../../src/modules/chat/middleware.ts#L72-L88)
+- [socket.ts:20-28](../../../src/modules/chat/socket.ts#L20-L28)
+- [events/index.ts:43](../../../src/modules/chat/events/index.ts#L43)
+- [socket-room.util.ts:8-24](../../../src/utils/socket-room.util.ts#L8-L24)
+- [socket.ts:86-93](../../../src/modules/chat/socket.ts#L86-L93)
+- [socket.ts:96-100](../../../src/modules/chat/socket.ts#L96-L100)
 
 ## Conclusion
-The Socket.IO infrastructure is encapsulated in a focused module with clear separation of concerns. SocketManager centralizes initialization, middleware, and lifecycle management. The middleware pipeline enforces authentication and payload limits, while event handlers manage conversation and messaging workflows. Room utilities and environment configuration support robust, scalable real-time communication.
+
+The socket infrastructure is designed for reliability and clarity: strict transport and timeout settings, robust authentication, payload validation, and modular event handling. Room utilities enable efficient channel-based communication. The architecture supports scalable deployment by keeping the socket server lean and delegating heavy tasks to background systems.
 
 [No sources needed since this section summarizes without analyzing specific files]
 
 ## Appendices
 
-### Socket Server Configuration Example
-- Initialize the HTTP server from the Express app.
-- Pass the server to the SocketManager initializer.
-- Confirm CORS, transports, and buffer size align with deployment needs.
+### Socket Configuration Options Reference
+
+- CORS: Origin wildcard, allowed methods, credentials enabled.
+- Transports: WebSocket only.
+- Buffer size: Large max HTTP buffer.
+- Keep-alive: Ping interval and timeout tuned.
+- Upgrade and reconnection: Upgrade timeout configured; upgrades disabled.
+
+References:
+
+- [socket.ts:11-28](../../../src/modules/chat/socket.ts#L11-L28)
 
 **Section sources**
-- [server.ts](file://src/server.ts#L20-L22)
-- [socket.ts](file://src/modules/chat/socket.ts#L32-L39)
-- [socket.ts](file://src/modules/chat/socket.ts#L11-L19)
 
-### Client Connection Establishment
-- Connect to the WebSocket endpoint from the browser or client SDK.
-- Provide a valid JWT either in handshake auth or Authorization header.
-- Listen for events such as new-message, typing, and error-message.
+- [socket.ts:11-28](../../../src/modules/chat/socket.ts#L11-L28)
 
-**Section sources**
-- [middleware.ts](file://src/modules/chat/middleware.ts#L12-L24)
-- [events/index.ts](file://src/modules/chat/events/index.ts#L32-L49)
-- [events/index.ts](file://src/modules/chat/events/index.ts#L66-L93)
+### Authentication Flow
 
-### Environment Variables
-- Required variables include JWT secret and expiration, ensuring secure authentication.
+```mermaid
+sequenceDiagram
+participant Client as "Client"
+participant IO as "Socket.IO Server"
+participant MW as "Auth Middleware"
+participant JWT as "JWT Secret"
+Client->>IO : "Connect with token"
+IO->>MW : "Invoke middleware"
+MW->>JWT : "Verify token"
+JWT-->>MW : "Decoded payload"
+MW-->>IO : "Attach user info"
+IO-->>Client : "Proceed to handlers"
+```
 
-**Section sources**
-- [env.config.ts](file://src/config/env.config.ts#L10-L49)
-- [env.config.ts](file://src/config/env.config.ts#L100-L104)
+**Diagram sources**
+
+- [middleware.ts:6-31](../../../src/modules/chat/middleware.ts#L6-L31)
+- [env.config.ts:124-128](../../../src/config/env.config.ts#L124-L128)
+
+### Room Management Utilities
+
+```mermaid
+flowchart TD
+Start(["Room Utility Call"]) --> GetRoom["Get room from adapter"]
+GetRoom --> Exists{"Room exists?"}
+Exists --> |No| ReturnEmpty["Return empty result"]
+Exists --> |Yes| Iterate["Iterate sockets in room"]
+Iterate --> CheckUser["Check socket user ID"]
+CheckUser --> Found{"Match found?"}
+Found --> |Yes| ReturnTrue["Return true/false accordingly"]
+Found --> |No| NextSock["Next socket"]
+NextSock --> Iterate
+ReturnEmpty --> End(["Exit"])
+ReturnTrue --> End
+```
+
+**Diagram sources**
+
+- [socket-room.util.ts:8-62](../../../src/utils/socket-room.util.ts#L8-L62)

@@ -2,19 +2,21 @@
 
 <cite>
 **Referenced Files in This Document**
-- [admin/controller.ts](file://src/modules/admin/controller.ts)
-- [admin/route.ts](file://src/modules/admin/route.ts)
-- [admin/service.ts](file://src/modules/admin/service.ts)
-- [admin/dto.ts](file://src/modules/admin/dto.ts)
-- [user/service.ts](file://src/modules/user/service.ts)
-- [user/repo.ts](file://src/modules/user/repo.ts)
-- [match/service.ts](file://src/modules/match/service.ts)
-- [match/repo.ts](file://src/modules/match/repo.ts)
-- [reaction/service.ts](file://src/modules/reaction/service.ts)
-- [chat/socket.ts](file://src/modules/chat/socket.ts)
+- [Dashboard & Analytics.md](../../../docs/architecture/Admin%20Panel%20&%20System%20Management/Dashboard%20&%20Analytics.md)
+- [admin/controller.ts](../../../src/modules/admin/controller.ts)
+- [admin/route.ts](../../../src/modules/admin/route.ts)
+- [admin/service.ts](../../../src/modules/admin/service.ts)
+- [admin/dto.ts](../../../src/modules/admin/dto.ts)
+- [user/service.ts](../../../src/modules/user/service.ts)
+- [user/repo.ts](../../../src/modules/user/repo.ts)
+- [reaction/service.ts](../../../src/modules/reaction/service.ts)
+- [match/service.ts](../../../src/modules/match/service.ts)
+- [chat/socket.ts](../../../src/modules/chat/socket.ts)
+- [chat/middleware.ts](../../../src/modules/chat/middleware.ts)
 </cite>
 
 ## Table of Contents
+
 1. [Introduction](#introduction)
 2. [Project Structure](#project-structure)
 3. [Core Components](#core-components)
@@ -27,10 +29,12 @@
 10. [Appendices](#appendices)
 
 ## Introduction
-This document describes the dashboard analytics system for the admin panel, focusing on how statistics are collected and exposed via the dashboard endpoint. It explains the monthly and annual filtering capabilities, the underlying data aggregation logic, and the API surface used to retrieve dashboard metrics. It also outlines how engagement data (likes, matches) and system performance indicators are computed and presented, along with practical guidance for configuring dashboard widgets, enabling real-time updates, and building performance monitoring dashboards.
+
+This document provides comprehensive documentation for the LAL admin panel’s dashboard and analytics system. It explains how dashboard statistics are computed and surfaced via the admin endpoint, how monthly and annual filters are applied, and how engagement and real-time signals feed into platform monitoring. It also documents the API surface for retrieving dashboard data, pagination and search capabilities for related endpoints, and practical guidance for configuring widgets, interpreting metrics, and building performance dashboards.
 
 ## Project Structure
-The dashboard analytics feature is implemented under the admin module and delegates to the user module for statistics computation. Engagement metrics leverage the reaction and match modules. Real-time capabilities are provided via Socket.IO.
+
+The dashboard analytics feature is centered in the admin module and delegates to the user module for statistics computation. Engagement metrics (likes and matches) are tracked via the reaction and match modules. Real-time capabilities are powered by Socket.IO.
 
 ```mermaid
 graph TB
@@ -46,7 +50,6 @@ end
 subgraph "Engagement Modules"
 RS["ReactionService"]
 MS["MatchService"]
-MR["MatchRepository"]
 end
 subgraph "Realtime"
 CS["Chat Socket.IO"]
@@ -55,30 +58,31 @@ AC --> AS
 AS --> US
 US --> UR
 RS --> MS
-MS --> MR
 CS --> AC
 ```
 
 **Diagram sources**
-- [admin/controller.ts](file://src/modules/admin/controller.ts#L5-L19)
-- [admin/service.ts](file://src/modules/admin/service.ts#L7-L10)
-- [user/service.ts](file://src/modules/user/service.ts#L73-L75)
-- [user/repo.ts](file://src/modules/user/repo.ts#L49-L195)
-- [reaction/service.ts](file://src/modules/reaction/service.ts#L29-L57)
-- [match/service.ts](file://src/modules/match/service.ts#L4-L27)
-- [chat/socket.ts](file://src/modules/chat/socket.ts#L21-L87)
+
+- [admin/controller.ts:5-19](../../../src/modules/admin/controller.ts#L5-L19)
+- [admin/service.ts:14-17](../../../src/modules/admin/service.ts#L14-L17)
+- [user/service.ts:92-94](../../../src/modules/user/service.ts#L92-L94)
+- [user/repo.ts:93-245](../../../src/modules/user/repo.ts#L93-L245)
+- [reaction/service.ts:30-74](../../../src/modules/reaction/service.ts#L30-L74)
+- [match/service.ts:4-13](../../../src/modules/match/service.ts#L4-L13)
+- [chat/socket.ts:30-101](../../../src/modules/chat/socket.ts#L30-L101)
 
 **Section sources**
-- [admin/controller.ts](file://src/modules/admin/controller.ts#L1-L107)
-- [admin/route.ts](file://src/modules/admin/route.ts#L1-L23)
-- [admin/service.ts](file://src/modules/admin/service.ts#L1-L53)
-- [user/service.ts](file://src/modules/user/service.ts#L73-L75)
-- [user/repo.ts](file://src/modules/user/repo.ts#L49-L195)
-- [reaction/service.ts](file://src/modules/reaction/service.ts#L29-L57)
-- [match/service.ts](file://src/modules/match/service.ts#L4-L27)
-- [chat/socket.ts](file://src/modules/chat/socket.ts#L21-L87)
+
+- [admin/controller.ts:5-19](../../../src/modules/admin/controller.ts#L5-L19)
+- [admin/service.ts:14-17](../../../src/modules/admin/service.ts#L14-L17)
+- [user/service.ts:92-94](../../../src/modules/user/service.ts#L92-L94)
+- [user/repo.ts:93-245](../../../src/modules/user/repo.ts#L93-L245)
+- [reaction/service.ts:30-74](../../../src/modules/reaction/service.ts#L30-L74)
+- [match/service.ts:4-13](../../../src/modules/match/service.ts#L4-L13)
+- [chat/socket.ts:30-101](../../../src/modules/chat/socket.ts#L30-L101)
 
 ## Core Components
+
 - AdminController: Exposes the GET /admin/dashboard/stats endpoint and parses the filter query parameter.
 - AdminService: Delegates dashboard statistics retrieval to the UserService.
 - UserService: Provides getDashboardStats(filter) which calls the UserRepository.
@@ -88,18 +92,21 @@ CS --> AC
   - Popular countries (top 4 plus “Others”)
   - Occupation usage (top 3 plus “Others”)
   - Age and gender distribution with percentages
-- Engagement pipeline: Likes and matches are tracked via ReactionService and persisted via MatchService/MatchRepository.
+- Engagement pipeline: Likes and matches are tracked via ReactionService and persisted via MatchService.
 - Real-time layer: Socket.IO enables live presence and event-driven updates.
 
 **Section sources**
-- [admin/controller.ts](file://src/modules/admin/controller.ts#L6-L19)
-- [admin/service.ts](file://src/modules/admin/service.ts#L7-L10)
-- [user/service.ts](file://src/modules/user/service.ts#L73-L75)
-- [user/repo.ts](file://src/modules/user/repo.ts#L49-L195)
-- [reaction/service.ts](file://src/modules/reaction/service.ts#L29-L57)
-- [match/service.ts](file://src/modules/match/service.ts#L4-L27)
+
+- [admin/controller.ts:5-19](../../../src/modules/admin/controller.ts#L5-L19)
+- [admin/service.ts:14-17](../../../src/modules/admin/service.ts#L14-L17)
+- [user/service.ts:92-94](../../../src/modules/user/service.ts#L92-L94)
+- [user/repo.ts:93-245](../../../src/modules/user/repo.ts#L93-L245)
+- [reaction/service.ts:30-74](../../../src/modules/reaction/service.ts#L30-L74)
+- [match/service.ts:4-13](../../../src/modules/match/service.ts#L4-L13)
+- [chat/socket.ts:30-101](../../../src/modules/chat/socket.ts#L30-L101)
 
 ## Architecture Overview
+
 The dashboard statistics flow is a straightforward request-to-database pipeline with minimal transformation in the backend.
 
 ```mermaid
@@ -122,14 +129,16 @@ Admin-->>Admin : Return JSON { message, result }
 ```
 
 **Diagram sources**
-- [admin/controller.ts](file://src/modules/admin/controller.ts#L6-L19)
-- [admin/service.ts](file://src/modules/admin/service.ts#L7-L10)
-- [user/service.ts](file://src/modules/user/service.ts#L73-L75)
-- [user/repo.ts](file://src/modules/user/repo.ts#L49-L195)
+
+- [admin/controller.ts:5-19](../../../src/modules/admin/controller.ts#L5-L19)
+- [admin/service.ts:14-17](../../../src/modules/admin/service.ts#L14-L17)
+- [user/service.ts:92-94](../../../src/modules/user/service.ts#L92-L94)
+- [user/repo.ts:93-245](../../../src/modules/user/repo.ts#L93-L245)
 
 ## Detailed Component Analysis
 
 ### Dashboard Statistics Retrieval
+
 - Endpoint: GET /admin/dashboard/stats
 - Query parameter:
   - filter: "monthly" or "annually"
@@ -156,20 +165,24 @@ Return --> Respond["Respond with { message, result }"]
 ```
 
 **Diagram sources**
-- [admin/controller.ts](file://src/modules/admin/controller.ts#L6-L19)
-- [admin/service.ts](file://src/modules/admin/service.ts#L7-L10)
-- [user/service.ts](file://src/modules/user/service.ts#L73-L75)
-- [user/repo.ts](file://src/modules/user/repo.ts#L49-L195)
+
+- [admin/controller.ts:5-19](../../../src/modules/admin/controller.ts#L5-L19)
+- [admin/service.ts:14-17](../../../src/modules/admin/service.ts#L14-L17)
+- [user/service.ts:92-94](../../../src/modules/user/service.ts#L92-L94)
+- [user/repo.ts:93-245](../../../src/modules/user/repo.ts#L93-L245)
 
 **Section sources**
-- [admin/route.ts](file://src/modules/admin/route.ts#L8-L9)
-- [admin/controller.ts](file://src/modules/admin/controller.ts#L6-L19)
-- [admin/service.ts](file://src/modules/admin/service.ts#L7-L10)
-- [user/service.ts](file://src/modules/user/service.ts#L73-L75)
-- [user/repo.ts](file://src/modules/user/repo.ts#L49-L195)
+
+- [admin/route.ts:8-9](../../../src/modules/admin/route.ts#L8-L9)
+- [admin/controller.ts:5-19](../../../src/modules/admin/controller.ts#L5-L19)
+- [admin/service.ts:14-17](../../../src/modules/admin/service.ts#L14-L17)
+- [user/service.ts:92-94](../../../src/modules/user/service.ts#L92-L94)
+- [user/repo.ts:93-245](../../../src/modules/user/repo.ts#L93-L245)
 
 ### Statistical Calculations and Data Aggregation
+
 The UserRepository query performs:
+
 - Base user selection filtered by role, suspension status, and optional monthly boundary.
 - Country popularity: top 4 countries plus “Others” with percentage of total.
 - Occupation usage: top 3 occupations plus “Others” with percentage of total.
@@ -179,9 +192,11 @@ The UserRepository query performs:
 These aggregations are computed in SQL with window functions and JSON aggregation for structured arrays.
 
 **Section sources**
-- [user/repo.ts](file://src/modules/user/repo.ts#L49-L195)
+
+- [user/repo.ts:93-245](../../../src/modules/user/repo.ts#L93-L245)
 
 ### API Endpoints for Dashboard Data
+
 - GET /admin/dashboard/stats
   - Query parameters:
     - filter: "monthly" | "annually"
@@ -194,6 +209,7 @@ These aggregations are computed in SQL with window functions and JSON aggregatio
     - page: number (default 1)
     - isVerified: boolean (string "true")
     - isSuspended: boolean (string "true")
+    - search: string (optional)
   - Response:
     - message: string
     - result: paginated user list with fields userId, email, gender, occupation, age
@@ -207,6 +223,7 @@ These aggregations are computed in SQL with window functions and JSON aggregatio
 - GET /admin/announcement/all
   - Query parameters:
     - page: number (default 1)
+    - search: string (optional)
   - Response:
     - message: string
     - result: paginated announcements
@@ -226,11 +243,13 @@ These aggregations are computed in SQL with window functions and JSON aggregatio
     - result: paginated prompts
 
 **Section sources**
-- [admin/route.ts](file://src/modules/admin/route.ts#L8-L20)
-- [admin/controller.ts](file://src/modules/admin/controller.ts#L6-L103)
-- [admin/dto.ts](file://src/modules/admin/dto.ts#L3-L23)
+
+- [admin/route.ts:8-20](../../../src/modules/admin/route.ts#L8-L20)
+- [admin/controller.ts:21-133](../../../src/modules/admin/controller.ts#L21-L133)
+- [admin/dto.ts:3-27](../../../src/modules/admin/dto.ts#L3-L27)
 
 ### Engagement Data and System Performance Indicators
+
 - Engagement metrics:
   - Matches: derived from the matches table and joined with reactions to compute mutual likes and match scores.
   - Likes: handled by ReactionService; mutual likes trigger match creation and notifications.
@@ -243,32 +262,28 @@ sequenceDiagram
 participant User as "User"
 participant RS as "ReactionService"
 participant MS as "MatchService"
-participant MR as "MatchRepository"
-participant Notif as "Notification Producer"
 User->>RS : like(giver, { reactionReceiverId, matchScore })
 RS->>RS : validate and check like
 alt Mutual like
 RS->>MS : createMatch(user1Id, user2Id)
-MS->>MR : saveMatch(...)
-MR-->>MS : match record
-RS->>Notif : produce MATCH notification
 else Non-mutual
 RS-->>User : like created (status pending)
 end
 ```
 
 **Diagram sources**
-- [reaction/service.ts](file://src/modules/reaction/service.ts#L29-L57)
-- [match/service.ts](file://src/modules/match/service.ts#L4-L27)
-- [match/repo.ts](file://src/modules/match/repo.ts#L13-L45)
+
+- [reaction/service.ts:30-74](../../../src/modules/reaction/service.ts#L30-L74)
+- [match/service.ts:4-13](../../../src/modules/match/service.ts#L4-L13)
 
 **Section sources**
-- [reaction/service.ts](file://src/modules/reaction/service.ts#L29-L57)
-- [match/service.ts](file://src/modules/match/service.ts#L4-L27)
-- [match/repo.ts](file://src/modules/match/repo.ts#L65-L126)
-- [chat/socket.ts](file://src/modules/chat/socket.ts#L21-L87)
+
+- [reaction/service.ts:30-74](../../../src/modules/reaction/service.ts#L30-L74)
+- [match/service.ts:4-13](../../../src/modules/match/service.ts#L4-L13)
+- [chat/socket.ts:30-101](../../../src/modules/chat/socket.ts#L30-L101)
 
 ### Real-Time Data Updates and Performance Monitoring Dashboards
+
 - Real-time presence and events:
   - Socket.IO initializes with strict transport and payload limits.
   - On connect/disconnect, user online/offline status is updated.
@@ -282,22 +297,26 @@ sequenceDiagram
 participant Client as "Client"
 participant IO as "SocketManager"
 participant Events as "UserActivityStatusEvent"
-participant Handler as "SocketEventHandler"
 Client->>IO : connect
 IO->>Events : markUserOnline(socket)
-IO->>Handler : registerHandlers(socket)
+IO-->>Client : registered handlers
 Client-->>Client : receive events (presence, messages)
 Client->>IO : disconnect
 IO->>Events : markUserOffline(socket)
 ```
 
 **Diagram sources**
-- [chat/socket.ts](file://src/modules/chat/socket.ts#L21-L87)
+
+- [chat/socket.ts:30-101](../../../src/modules/chat/socket.ts#L30-L101)
+- [chat/middleware.ts:6-31](../../../src/modules/chat/middleware.ts#L6-L31)
 
 **Section sources**
-- [chat/socket.ts](file://src/modules/chat/socket.ts#L21-L87)
+
+- [chat/socket.ts:30-101](../../../src/modules/chat/socket.ts#L30-L101)
+- [chat/middleware.ts:6-31](../../../src/modules/chat/middleware.ts#L6-L31)
 
 ### Widget Configuration Examples
+
 - User acquisition widget:
   - Metric: totalUsers, totalActiveUsers
   - Filters: monthly vs annually
@@ -321,6 +340,7 @@ IO->>Events : markUserOffline(socket)
 [No sources needed since this section provides general guidance]
 
 ## Dependency Analysis
+
 The admin dashboard depends on the user repository for statistics and on engagement services for match-related metrics. Real-time updates rely on Socket.IO.
 
 ```mermaid
@@ -329,31 +349,31 @@ AC["AdminController"] --> AS["AdminService"]
 AS --> US["UserService"]
 US --> UR["UserRepository"]
 RS["ReactionService"] --> MS["MatchService"]
-MS --> MR["MatchRepository"]
 CS["Chat Socket.IO"] -.-> AC
 ```
 
 **Diagram sources**
-- [admin/controller.ts](file://src/modules/admin/controller.ts#L1-L107)
-- [admin/service.ts](file://src/modules/admin/service.ts#L1-L53)
-- [user/service.ts](file://src/modules/user/service.ts#L1-L561)
-- [user/repo.ts](file://src/modules/user/repo.ts#L1-L866)
-- [reaction/service.ts](file://src/modules/reaction/service.ts#L1-L279)
-- [match/service.ts](file://src/modules/match/service.ts#L1-L42)
-- [match/repo.ts](file://src/modules/match/repo.ts#L1-L130)
-- [chat/socket.ts](file://src/modules/chat/socket.ts#L1-L98)
+
+- [admin/controller.ts:5-19](../../../src/modules/admin/controller.ts#L5-L19)
+- [admin/service.ts:14-17](../../../src/modules/admin/service.ts#L14-L17)
+- [user/service.ts:92-94](../../../src/modules/user/service.ts#L92-L94)
+- [user/repo.ts:93-245](../../../src/modules/user/repo.ts#L93-L245)
+- [reaction/service.ts:30-74](../../../src/modules/reaction/service.ts#L30-L74)
+- [match/service.ts:4-13](../../../src/modules/match/service.ts#L4-L13)
+- [chat/socket.ts:30-101](../../../src/modules/chat/socket.ts#L30-L101)
 
 **Section sources**
-- [admin/controller.ts](file://src/modules/admin/controller.ts#L1-L107)
-- [admin/service.ts](file://src/modules/admin/service.ts#L1-L53)
-- [user/service.ts](file://src/modules/user/service.ts#L1-L561)
-- [user/repo.ts](file://src/modules/user/repo.ts#L1-L866)
-- [reaction/service.ts](file://src/modules/reaction/service.ts#L1-L279)
-- [match/service.ts](file://src/modules/match/service.ts#L1-L42)
-- [match/repo.ts](file://src/modules/match/repo.ts#L1-L130)
-- [chat/socket.ts](file://src/modules/chat/socket.ts#L1-L98)
+
+- [admin/controller.ts:5-19](../../../src/modules/admin/controller.ts#L5-L19)
+- [admin/service.ts:14-17](../../../src/modules/admin/service.ts#L14-L17)
+- [user/service.ts:92-94](../../../src/modules/user/service.ts#L92-L94)
+- [user/repo.ts:93-245](../../../src/modules/user/repo.ts#L93-L245)
+- [reaction/service.ts:30-74](../../../src/modules/reaction/service.ts#L30-L74)
+- [match/service.ts:4-13](../../../src/modules/match/service.ts#L4-L13)
+- [chat/socket.ts:30-101](../../../src/modules/chat/socket.ts#L30-L101)
 
 ## Performance Considerations
+
 - Database queries:
   - The dashboard query uses window functions and JSON aggregation; ensure appropriate indexing on user and profile tables.
   - Consider partitioning or materialized summaries for very large datasets.
@@ -367,6 +387,7 @@ CS["Chat Socket.IO"] -.-> AC
 [No sources needed since this section provides general guidance]
 
 ## Troubleshooting Guide
+
 - Dashboard stats return null:
   - Verify filter parameter is either "monthly" or "annually".
   - Confirm base user conditions (role, suspension) and that the database has matching data.
@@ -378,18 +399,19 @@ CS["Chat Socket.IO"] -.-> AC
   - Validate authentication middleware and payload size limits; inspect disconnect reasons.
 
 **Section sources**
-- [user/repo.ts](file://src/modules/user/repo.ts#L49-L195)
-- [reaction/service.ts](file://src/modules/reaction/service.ts#L197-L219)
-- [chat/socket.ts](file://src/modules/chat/socket.ts#L76-L87)
+
+- [user/repo.ts:93-245](../../../src/modules/user/repo.ts#L93-L245)
+- [reaction/service.ts:30-74](../../../src/modules/reaction/service.ts#L30-L74)
+- [chat/socket.ts:30-101](../../../src/modules/chat/socket.ts#L30-L101)
 
 ## Conclusion
-The dashboard analytics system provides a concise, efficient way to surface key platform metrics. Monthly and annual filters are supported directly in the SQL aggregation, while engagement and real-time capabilities are integrated via the reaction/match services and Socket.IO. By leveraging the documented endpoints and response shapes, administrators can configure robust widgets and dashboards for monitoring growth, demographics, engagement, and system activity.
 
-[No sources needed since this section summarizes without analyzing specific files]
+The dashboard analytics system provides a concise, efficient way to surface key platform metrics. Monthly and annual filters are supported directly in the SQL aggregation, while engagement and real-time capabilities are integrated via the reaction/match services and Socket.IO. By leveraging the documented endpoints and response shapes, administrators can configure robust widgets and dashboards for monitoring growth, demographics, engagement, and system activity.
 
 ## Appendices
 
 ### API Reference: Dashboard Stats
+
 - Method: GET
 - Path: /admin/dashboard/stats
 - Query parameters:
@@ -405,6 +427,7 @@ The dashboard analytics system provides a concise, efficient way to surface key 
     - ageAndGender: array of { ageGroup, maleCount, femaleCount, malePercentage, femalePercentage, totalCount, percentage }
 
 **Section sources**
-- [admin/route.ts](file://src/modules/admin/route.ts#L8-L9)
-- [admin/controller.ts](file://src/modules/admin/controller.ts#L6-L19)
-- [user/repo.ts](file://src/modules/user/repo.ts#L49-L195)
+
+- [admin/route.ts:8-9](../../../src/modules/admin/route.ts#L8-L9)
+- [admin/controller.ts:5-19](../../../src/modules/admin/controller.ts#L5-L19)
+- [user/repo.ts:93-245](../../../src/modules/user/repo.ts#L93-L245)

@@ -2,24 +2,28 @@
 
 <cite>
 **Referenced Files in This Document**
-- [model.ts](file://src/modules/user-photo/model.ts)
-- [service.ts](file://src/modules/user-photo/service.ts)
-- [repo.ts](file://src/modules/user-photo/repo.ts)
-- [aws-s3.config.ts](file://src/config/aws-s3.config.ts)
-- [aws-rekognition.config.ts](file://src/config/aws-rekognition.config.ts)
-- [s3.util.ts](file://src/utils/s3.util.ts)
-- [aws-rekognition.cache.ts](file://src/cache/aws-rekognition.cache.ts)
-- [rekognition.util.ts](file://src/utils/rekognition.util.ts)
-- [multer.config.ts](file://src/config/multer.config.ts)
-- [user.controller.ts](file://src/modules/user/controller.ts)
-- [user.service.ts](file://src/modules/user/service.ts)
-- [user.route.ts](file://src/modules/user/route.ts)
-- [user.repo.ts](file://src/modules/user/repo.ts)
-- [cache.util.ts](file://src/utils/cache.util.ts)
-- [media.util.ts](file://src/utils/media.util.ts)
+- [Photo Management System.md](../../../docs/architecture/Photo Management System.md)
+- [User Management System.md](../../../docs/architecture/User Management System.md)
+- [user.controller.ts](../../../src/modules/user/controller.ts)
+- [user.service.ts](../../../src/modules/user/service.ts)
+- [user-photo/model.ts](../../../src/modules/user-photo/model.ts)
+- [user-photo/repo.ts](../../../src/modules/user-photo/repo.ts)
+- [user-photo/service.ts](../../../src/modules/user-photo/service.ts)
+- [aws-s3.config.ts](../../../src/config/aws-s3.config.ts)
+- [env.config.ts](../../../src/config/env.config.ts)
+- [aws-rekognition.config.ts](../../../src/config/aws-rekognition.config.ts)
+- [multer.config.ts](../../../src/config/multer.config.ts)
+- [s3.util.ts](../../../src/utils/s3.util.ts)
+- [media.util.ts](../../../src/utils/media.util.ts)
+- [rekognition.util.ts](../../../src/utils/rekognition.util.ts)
+- [media.controller.ts](../../../src/modules/media/controller.ts)
+- [media.service.ts](../../../src/modules/media/service.ts)
+- [media.dto.ts](../../../src/modules/media/dto.ts)
+- [constants.ts](../../../src/constants.ts)
 </cite>
 
 ## Table of Contents
+
 1. [Introduction](#introduction)
 2. [Project Structure](#project-structure)
 3. [Core Components](#core-components)
@@ -32,488 +36,571 @@
 10. [Appendices](#appendices)
 
 ## Introduction
-This document describes the user photo management system, covering the photo upload workflow, AWS S3 integration, image processing pipeline, and photo validation processes. It explains the photo entity structure, storage patterns, and metadata management. It also details the integration with the facial recognition system for photo verification and similarity matching, including configuration requirements for AWS S3 and Rekognition, upload limits, supported formats, and security considerations. Additionally, it documents moderation workflows, quality checks, automatic processing, examples of upload operations, validation scenarios, error handling for upload failures, caching strategies for photo URLs, and performance optimization techniques.
+
+This document describes the user photo management system for the Look-A-Like Match platform. It covers AWS S3 integration for photo storage, upload workflows, and media processing capabilities. It explains the photo service implementation, file validation, and security measures for image uploads. It also documents the media processing pipeline, thumbnail generation, and image optimization techniques, along with AWS S3 configuration, bucket policies, and access control mechanisms. Finally, it details the photo repository patterns, database integration, and metadata management, and provides examples of photo upload flows, error handling for large files, and best practices for media storage and retrieval.
 
 ## Project Structure
-The user photo system spans several modules and utilities:
-- Photo persistence: entity, repository, and service for user photos
-- Upload pipeline: Multer configuration and S3 utilities
-- Facial recognition: Rekognition client and cache utilities
-- User module: controller, service, routes, and repository orchestrating uploads and verification
-- Caching: Redis-backed cache utilities and Rekognition-specific cache wrapper
+
+The photo management system spans several modules and utilities:
+
+- AWS configuration for S3 and Rekognition
+- Multer configuration for secure image uploads
+- S3 utilities for upload and deletion operations
+- Media utilities for chat media processing
+- User module for profile picture upload and verification
+- User-photo module for persistence and retrieval of photo records
+- Rekognition utilities for face detection and comparison
+- Constants for MIME type mapping and buffer conversion
 
 ```mermaid
 graph TB
-subgraph "User Module"
-UC["UserController"]
-US["UserService"]
-UR["UserRepository"]
+subgraph "Configuration"
+ENV["env.config.ts"]
+S3CFG["aws-s3.config.ts"]
+RKGCFG["aws-rekognition.config.ts"]
+MUL["multer.config.ts"]
 end
-subgraph "Photo Module"
-PM["UserPhoto (Entity)"]
-PS["UserPhotoService"]
-PR["UserPhotoRepository"]
+subgraph "Upload Layer"
+UC["user.controller.ts"]
+US["user.service.ts"]
+S3UTIL["s3.util.ts"]
+MEDIA["media.util.ts"]
 end
-subgraph "AWS Integrations"
-S3C["aws-s3.config.ts"]
-REC["aws-rekognition.config.ts"]
-S3U["S3Util"]
-RCU["RekognitionUtil"]
-ARC["AwsRekognitionCache"]
+subgraph "Persistence"
+UPM["user-photo/model.ts"]
+UPR["user-photo/repo.ts"]
+UPS["user-photo/service.ts"]
 end
-subgraph "Upload & Validation"
-MC["multer.config.ts"]
-MU["MediaUtil"]
+subgraph "AI/Rekognition"
+RKG["rekognition.util.ts"]
 end
 UC --> US
-US --> UR
-US --> PS
-PS --> PR
-US --> S3U
-US --> RCU
-US --> ARC
-MC --> UC
-MU --> S3U
-S3C --> S3U
-REC --> RCU
+US --> S3UTIL
+US --> UPS
+US --> RKG
+S3UTIL --> S3CFG
+S3CFG --> ENV
+RKG --> RKGCFG
+RKGCFG --> ENV
+MUL --> S3CFG
+MEDIA --> S3UTIL
 ```
 
 **Diagram sources**
-- [user.controller.ts](file://src/modules/user/controller.ts#L1-L180)
-- [user.service.ts](file://src/modules/user/service.ts#L1-L561)
-- [user.repo.ts](file://src/modules/user/repo.ts#L1-L800)
-- [model.ts](file://src/modules/user-photo/model.ts#L1-L22)
-- [service.ts](file://src/modules/user-photo/service.ts#L1-L30)
-- [repo.ts](file://src/modules/user-photo/repo.ts#L1-L67)
-- [aws-s3.config.ts](file://src/config/aws-s3.config.ts#L1-L11)
-- [aws-rekognition.config.ts](file://src/config/aws-rekognition.config.ts#L1-L11)
-- [s3.util.ts](file://src/utils/s3.util.ts#L1-L114)
-- [rekognition.util.ts](file://src/utils/rekognition.util.ts#L1-L204)
-- [aws-rekognition.cache.ts](file://src/cache/aws-rekognition.cache.ts#L1-L40)
-- [multer.config.ts](file://src/config/multer.config.ts#L1-L49)
-- [media.util.ts](file://src/utils/media.util.ts#L1-L59)
+
+- [env.config.ts:130-150](../../../src/config/env.config.ts#L130-L150)
+- [aws-s3.config.ts:1-11](../../../src/config/aws-s3.config.ts#L1-L11)
+- [aws-rekognition.config.ts:1-11](../../../src/config/aws-rekognition.config.ts#L1-L11)
+- [multer.config.ts:1-48](../../../src/config/multer.config.ts#L1-L48)
+- [user.controller.ts:125-149](../../../src/modules/user/controller.ts#L125-L149)
+- [user.service.ts:194-208](../../../src/modules/user/service.ts#L194-L208)
+- [s3.util.ts:99-112](../../../src/utils/s3.util.ts#L99-L112)
+- [media.util.ts:1-59](../../../src/utils/media.util.ts#L1-L59)
+- [user-photo/model.ts:1-22](../../../src/modules/user-photo/model.ts#L1-L22)
+- [user-photo/repo.ts:1-67](../../../src/modules/user-photo/repo.ts#L1-L67)
+- [user-photo/service.ts:1-30](../../../src/modules/user-photo/service.ts#L1-L30)
+- [rekognition.util.ts:140-162](../../../src/utils/rekognition.util.ts#L140-L162)
 
 **Section sources**
-- [user.controller.ts](file://src/modules/user/controller.ts#L1-L180)
-- [user.service.ts](file://src/modules/user/service.ts#L1-L561)
-- [user.repo.ts](file://src/modules/user/repo.ts#L1-L800)
-- [model.ts](file://src/modules/user-photo/model.ts#L1-L22)
-- [service.ts](file://src/modules/user-photo/service.ts#L1-L30)
-- [repo.ts](file://src/modules/user-photo/repo.ts#L1-L67)
-- [aws-s3.config.ts](file://src/config/aws-s3.config.ts#L1-L11)
-- [aws-rekognition.config.ts](file://src/config/aws-rekognition.config.ts#L1-L11)
-- [s3.util.ts](file://src/utils/s3.util.ts#L1-L114)
-- [rekognition.util.ts](file://src/utils/rekognition.util.ts#L1-L204)
-- [aws-rekognition.cache.ts](file://src/cache/aws-rekognition.cache.ts#L1-L40)
-- [multer.config.ts](file://src/config/multer.config.ts#L1-L49)
-- [media.util.ts](file://src/utils/media.util.ts#L1-L59)
+
+- [env.config.ts:130-150](../../../src/config/env.config.ts#L130-L150)
+- [aws-s3.config.ts:1-11](../../../src/config/aws-s3.config.ts#L1-L11)
+- [aws-rekognition.config.ts:1-11](../../../src/config/aws-rekognition.config.ts#L1-L11)
+- [multer.config.ts:1-48](../../../src/config/multer.config.ts#L1-L48)
+- [user.controller.ts:125-149](../../../src/modules/user/controller.ts#L125-L149)
+- [user.service.ts:194-208](../../../src/modules/user/service.ts#L194-L208)
+- [s3.util.ts:99-112](../../../src/utils/s3.util.ts#L99-L112)
+- [media.util.ts:1-59](../../../src/utils/media.util.ts#L1-L59)
+- [user-photo/model.ts:1-22](../../../src/modules/user-photo/model.ts#L1-L22)
+- [user-photo/repo.ts:1-67](../../../src/modules/user-photo/repo.ts#L1-L67)
+- [user-photo/service.ts:1-30](../../../src/modules/user-photo/service.ts#L1-L30)
+- [rekognition.util.ts:140-162](../../../src/utils/rekognition.util.ts#L140-L162)
 
 ## Core Components
-- UserPhoto entity: represents a user’s uploaded image with S3 key, primary flag, and verification flag.
-- UserPhotoService and UserPhotoRepository: manage saving, retrieving profile and verified pictures, and batch photo updates.
-- S3Util: wraps AWS S3 operations for single/multiple/folder deletions and uploads.
-- RekognitionUtil: integrates with AWS Rekognition for face detection, indexing, comparison, and similarity search.
-- AwsRekognitionCache: caches similarity search results with TTL and invalidation helpers.
-- Multer configuration: validates and streams images, enforces file size and MIME-type limits.
-- UserController and UserService: orchestrate upload and verification flows, enforce validations, and coordinate transactions.
-- MediaUtil: demonstrates parallel S3 uploads for chat media and can be adapted for photo processing.
+
+- AWS S3 client configured via environment variables for secure access
+- Multer with S3 storage for validated, size-limited image uploads
+- S3 utilities for single, batch, and folder deletion operations
+- Media utilities for chat media processing and parallel uploads
+- User-photo domain with entity, repository, and service for persistence
+- Rekognition utilities for face detection and identity verification
+- Constants for MIME type mapping and buffer conversion
 
 **Section sources**
-- [model.ts](file://src/modules/user-photo/model.ts#L1-L22)
-- [service.ts](file://src/modules/user-photo/service.ts#L1-L30)
-- [repo.ts](file://src/modules/user-photo/repo.ts#L1-L67)
-- [s3.util.ts](file://src/utils/s3.util.ts#L1-L114)
-- [rekognition.util.ts](file://src/utils/rekognition.util.ts#L1-L204)
-- [aws-rekognition.cache.ts](file://src/cache/aws-rekognition.cache.ts#L1-L40)
-- [multer.config.ts](file://src/config/multer.config.ts#L1-L49)
-- [user.controller.ts](file://src/modules/user/controller.ts#L125-L176)
-- [user.service.ts](file://src/modules/user/service.ts#L194-L256)
-- [media.util.ts](file://src/utils/media.util.ts#L1-L59)
+
+- [aws-s3.config.ts:1-11](../../../src/config/aws-s3.config.ts#L1-L11)
+- [multer.config.ts:1-48](../../../src/config/multer.config.ts#L1-L48)
+- [s3.util.ts:1-114](../../../src/utils/s3.util.ts#L1-L114)
+- [media.util.ts:1-59](../../../src/utils/media.util.ts#L1-L59)
+- [user-photo/model.ts:1-22](../../../src/modules/user-photo/model.ts#L1-L22)
+- [user-photo/repo.ts:1-67](../../../src/modules/user-photo/repo.ts#L1-L67)
+- [user-photo/service.ts:1-30](../../../src/modules/user-photo/service.ts#L1-L30)
+- [aws-rekognition.config.ts:1-11](../../../src/config/aws-rekognition.config.ts#L1-L11)
+- [constants.ts:72-106](../../../src/constants.ts#L72-L106)
 
 ## Architecture Overview
-The system follows a layered architecture:
-- Presentation: Express routes and controllers handle requests for upload and verification.
-- Application: Services encapsulate business logic, including validations, transaction boundaries, and integrations.
-- Persistence: Repositories and TypeORM manage user and photo records.
-- Integrations: AWS SDK clients for S3 and Rekognition, with Redis-backed caching.
+
+The photo management architecture integrates AWS S3 for durable storage, Multer for secure uploads, and Rekognition for face validation and verification. The user module orchestrates uploads and verification, while the user-photo module persists metadata. Media utilities support chat media uploads.
 
 ```mermaid
 sequenceDiagram
 participant Client as "Client"
-participant Route as "UserRoute"
-participant Ctrl as "UserController"
-participant Svc as "UserService"
-participant Repo as "UserPhotoRepository"
+participant Controller as "UserController"
+participant Service as "UserService"
+participant Multer as "Multer+S3 Storage"
 participant S3 as "S3Util"
-participant Rec as "RekognitionUtil"
-Client->>Route : "PUT /user/pictures/upload"
-Route->>Ctrl : "uploadProfilePictures()"
-Ctrl->>Svc : "uploadProfilePictures(userId, files)"
-Svc->>Svc : "validateUploadedFiles()"
-Svc->>Rec : "detectFace(profilePicture.key)"
-Rec-->>Svc : "FaceDetails presence"
-Svc->>Repo : "savePhotos(preparePhotoData)"
-Repo-->>Svc : "Saved photos"
-Svc-->>Ctrl : "Result"
-Ctrl-->>Client : "Success response"
+participant Repo as "UserPhotoRepository"
+participant DB as "Database"
+Client->>Controller : "POST /user/profile-pictures"
+Controller->>Service : "uploadProfilePictures(userId, files)"
+Service->>Service : "validateUploadedFiles()"
+Service->>Service : "validateProfilePictureHasFace()"
+Service->>Multer : "store profile picture and images"
+Multer-->>Service : "S3 keys"
+Service->>Repo : "savePhotos(photos)"
+Repo->>DB : "persist UserPhoto records"
+DB-->>Repo : "saved records"
+Repo-->>Service : "saved records"
+Service-->>Controller : "saved records"
+Controller-->>Client : "success response"
 ```
 
 **Diagram sources**
-- [user.route.ts](file://src/modules/user/route.ts#L20-L29)
-- [user.controller.ts](file://src/modules/user/controller.ts#L125-L149)
-- [user.service.ts](file://src/modules/user/service.ts#L194-L208)
-- [user-photo/repo.ts](file://src/modules/user-photo/repo.ts#L12-L23)
-- [rekognition.util.ts](file://src/utils/rekognition.util.ts#L63-L72)
+
+- [user.controller.ts:125-149](../../../src/modules/user/controller.ts#L125-L149)
+- [user.service.ts:194-208](../../../src/modules/user/service.ts#L194-L208)
+- [multer.config.ts:10-34](../../../src/config/multer.config.ts#L10-L34)
+- [s3.util.ts:99-112](../../../src/utils/s3.util.ts#L99-L112)
+- [user-photo/repo.ts:12-23](../../../src/modules/user-photo/repo.ts#L12-L23)
+- [user-photo/model.ts:1-22](../../../src/modules/user-photo/model.ts#L1-L22)
 
 ## Detailed Component Analysis
 
-### Photo Entity and Storage Model
-The UserPhoto entity defines the persisted attributes for user images:
-- id: UUID primary key
-- user: many-to-one relationship to User with cascade delete
-- s3Key: S3 object key for the stored image
-- isPrimary: indicates profile picture
-- isVerified: indicates verified identity image
+### AWS S3 Integration
+
+- S3 client initialization uses environment-provided region and IAM credentials
+- S3 utilities provide:
+  - Single file deletion
+  - Folder deletion with pagination
+  - Batch deletion
+  - Upload with randomized key generation and content type preservation
+- Environment validation enforces presence of S3 bucket region and name
+
+```mermaid
+classDiagram
+class S3Util {
++deleteFile(key) Promise~void~
++deleteFolder(prefix) Promise~void~
++deleteMultipleFiles(keys) Promise~void~
++uploadFile(folder, buffer, mimeType) Promise~string~
+}
+class EnvConfig {
++AWS.S3.REGION
++AWS.S3.BUCKET_NAME
++AWS.IAM.ACCESS_KEY_ID
++AWS.IAM.SECRET_ACCESS_KEY
+}
+S3Util --> EnvConfig : "reads configuration"
+```
+
+**Diagram sources**
+
+- [s3.util.ts:11-114](../../../src/utils/s3.util.ts#L11-L114)
+- [env.config.ts:130-150](../../../src/config/env.config.ts#L130-L150)
+
+**Section sources**
+
+- [aws-s3.config.ts:1-11](../../../src/config/aws-s3.config.ts#L1-L11)
+- [s3.util.ts:1-114](../../../src/utils/s3.util.ts#L1-L114)
+- [env.config.ts:130-150](../../../src/config/env.config.ts#L130-L150)
+
+### File Validation and Security Measures
+
+- Multer configuration restricts uploads to PNG, JPG, JPEG
+- File size limit set to 5 MB per file; up to 10 files per request for profile pictures
+- Memory-based multer for verification flow buffers images in memory
+- Controllers and services validate presence of required files and enforce business rules
+
+```mermaid
+flowchart TD
+Start(["Upload Request"]) --> Validate["Validate files present"]
+Validate --> Allowed{"MIME type allowed?"}
+Allowed --> |No| Reject["Reject with error"]
+Allowed --> |Yes| SizeCheck["Check file size <= 5MB"]
+SizeCheck --> SizeOK{"Within limit?"}
+SizeOK --> |No| Reject
+SizeOK --> Store["Store via Multer+S3"]
+Store --> FaceDetect["Face validation (profile picture)"]
+FaceDetect --> Save["Persist UserPhoto records"]
+Save --> Done(["Success"])
+```
+
+**Diagram sources**
+
+- [multer.config.ts:8-34](../../../src/config/multer.config.ts#L8-L34)
+- [user.service.ts:287-310](../../../src/modules/user/service.ts#L287-L310)
+- [user.service.ts:342-353](../../../src/modules/user/service.ts#L342-L353)
+- [user-photo/repo.ts:12-23](../../../src/modules/user-photo/repo.ts#L12-L23)
+
+**Section sources**
+
+- [multer.config.ts:1-48](../../../src/config/multer.config.ts#L1-L48)
+- [user.controller.ts:125-149](../../../src/modules/user/controller.ts#L125-L149)
+- [user.service.ts:287-310](../../../src/modules/user/service.ts#L287-L310)
+- [user.service.ts:342-353](../../../src/modules/user/service.ts#L342-L353)
+
+### Photo Service Implementation
+
+- Saves multiple photos for a user, clearing previous entries for that user
+- Supports saving verified photos within a transaction manager
+- Retrieves profile and verified pictures and aggregates them
 
 ```mermaid
 classDiagram
 class UserPhoto {
 +string id
 +User user
-+string s3Key
+|string s3Key
 +boolean isPrimary
 +boolean isVerified
 }
-class User {
-+string id
-+string email
-+string fullName
+class UserPhotoRepository {
++save(data) Promise~UserPhoto[]~
++saveVerifiedPhoto(data, manager) Promise~UserPhoto~
++findProfilePictureByUserId(userId) Promise~UserPhoto|null~
++findVerifiedPictureByUserId(userId) Promise~UserPhoto|null~
++findProfileAndVerifiedPicturesByUserId(userId) Promise~object~
 }
-UserPhoto --> User : "belongs to"
+class UserPhotoService {
++savePhotos(data) Promise~UserPhoto[]~
++saveVerifiedPicture(data, manager) Promise~UserPhoto~
++getProfilePictureByUserId(userId) Promise~UserPhoto|null~
++getVerifiedPictureByUserId(userId) Promise~UserPhoto|null~
++getProfileAndVerifiedPicturesByUserId(userId) Promise~object~
+}
+UserPhotoService --> UserPhotoRepository : "delegates"
+UserPhotoRepository --> UserPhoto : "persists"
 ```
 
 **Diagram sources**
-- [model.ts](file://src/modules/user-photo/model.ts#L4-L21)
+
+- [user-photo/model.ts:1-22](../../../src/modules/user-photo/model.ts#L1-L22)
+- [user-photo/repo.ts:5-67](../../../src/modules/user-photo/repo.ts#L5-L67)
+- [user-photo/service.ts:5-30](../../../src/modules/user-photo/service.ts#L5-L30)
 
 **Section sources**
-- [model.ts](file://src/modules/user-photo/model.ts#L1-L22)
 
-### Photo Upload Workflow
-The upload workflow supports:
-- Validating multipart form fields for profile picture and additional images
-- Ensuring at least one profile picture and multiple images are provided
-- Verifying that the profile picture contains a detectable face
-- Preparing photo records with isPrimary and isVerified flags
-- Persisting photos via UserPhotoRepository
+- [user-photo/model.ts:1-22](../../../src/modules/user-photo/model.ts#L1-L22)
+- [user-photo/repo.ts:1-67](../../../src/modules/user-photo/repo.ts#L1-L67)
+- [user-photo/service.ts:1-30](../../../src/modules/user-photo/service.ts#L1-L30)
 
-```mermaid
-flowchart TD
-Start(["Upload Request"]) --> Validate["Validate files presence"]
-Validate --> PP["Profile picture provided?"]
-PP --> |No| Err1["Throw validation error"]
-PP --> |Yes| More["Images provided?"]
-More --> |No| Err2["Throw validation error"]
-More --> |Yes| Detect["Detect face in profile picture"]
-Detect --> FaceDetected{"Face detected?"}
-FaceDetected --> |No| Err3["Throw validation error"]
-FaceDetected --> |Yes| Prepare["Prepare photo records"]
-Prepare --> Save["Save photos via repository"]
-Save --> Done(["Done"])
-Err1 --> Done
-Err2 --> Done
-Err3 --> Done
-```
+### Media Processing Pipeline
 
-**Diagram sources**
-- [user.service.ts](file://src/modules/user/service.ts#L287-L310)
-- [user.service.ts](file://src/modules/user/service.ts#L342-L353)
-- [user.service.ts](file://src/modules/user/service.ts#L491-L507)
-- [user-photo/repo.ts](file://src/modules/user-photo/repo.ts#L12-L23)
-
-**Section sources**
-- [user.controller.ts](file://src/modules/user/controller.ts#L125-L149)
-- [user.service.ts](file://src/modules/user/service.ts#L194-L208)
-- [user.service.ts](file://src/modules/user/service.ts#L287-L310)
-- [user.service.ts](file://src/modules/user/service.ts#L342-L353)
-- [user-photo/repo.ts](file://src/modules/user-photo/repo.ts#L12-L23)
-
-### AWS S3 Integration
-S3Util provides:
-- Single and multiple file deletion
-- Folder deletion with pagination
-- Upload with randomized key generation and content type preservation
-
-Configuration is loaded from environment variables and injected into the S3 client.
-
-```mermaid
-sequenceDiagram
-participant Svc as "UserService"
-participant S3U as "S3Util"
-participant S3 as "AWS S3"
-Svc->>S3U : "uploadFile(folder, buffer, mimeType)"
-S3U->>S3 : "PutObjectCommand(bucket, key, body, contentType)"
-S3-->>S3U : "Success"
-S3U-->>Svc : "Return key"
-```
-
-**Diagram sources**
-- [s3.util.ts](file://src/utils/s3.util.ts#L99-L112)
-- [aws-s3.config.ts](file://src/config/aws-s3.config.ts#L4-L10)
-
-**Section sources**
-- [s3.util.ts](file://src/utils/s3.util.ts#L1-L114)
-- [aws-s3.config.ts](file://src/config/aws-s3.config.ts#L1-L11)
-
-### Image Processing Pipeline and Validation
-Validation steps:
-- File filtering by MIME type (PNG, JPEG, JPG)
-- Size limits (5 MB per file, up to 10 files for bulk uploads)
-- Face detection for profile picture and verification image
-- Rejection if no faces are detected
-
-Quality checks:
-- Rekognition CompareFaces similarity threshold and quality filter
-- IndexFaces for new verification images with HIGH quality filter
-
-```mermaid
-flowchart TD
-A["Receive file(s)"] --> B["Filter by MIME type"]
-B --> C{"Within size limits?"}
-C --> |No| E["Reject upload"]
-C --> |Yes| D["Detect face(s)"]
-D --> F{"Face detected?"}
-F --> |No| E
-F --> |Yes| G["Proceed to processing"]
-```
-
-**Diagram sources**
-- [multer.config.ts](file://src/config/multer.config.ts#L22-L33)
-- [rekognition.util.ts](file://src/utils/rekognition.util.ts#L63-L72)
-- [rekognition.util.ts](file://src/utils/rekognition.util.ts#L84-L102)
-
-**Section sources**
-- [multer.config.ts](file://src/config/multer.config.ts#L1-L49)
-- [user.service.ts](file://src/modules/user/service.ts#L312-L366)
-- [rekognition.util.ts](file://src/utils/rekognition.util.ts#L63-L102)
-
-### Photo Verification and Similarity Matching
-Verification flow:
-- Validate verification file presence and eligibility
-- Ensure profile picture exists and is verified does not yet exist
-- Detect face in verification image
-- Compare face against profile picture using Rekognition
-- Upload verification image to S3 under user-specific path
-- Mark photo record as verified and user as verified/onboarded
-- Invalidate caches
-
-Similarity matching:
-- Search for similar faces using Rekognition collection
-- Cache results with TTL and invalidate on demand
+- Chat media processing converts files to buffers, infers MIME type, and uploads to S3 under a conversation-specific path
+- Parallel uploads are supported for multiple media items
+- MIME type mapping supports images, audio, and video
 
 ```mermaid
 sequenceDiagram
 participant Client as "Client"
-participant Route as "UserRoute"
-participant Ctrl as "UserController"
-participant Svc as "UserService"
-participant S3U as "S3Util"
-participant RCU as "RekognitionUtil"
-participant ARC as "AwsRekognitionCache"
-Client->>Route : "POST /user/verify"
-Route->>Ctrl : "verifyUser()"
-Ctrl->>Svc : "verifyUser(userId, file)"
-Svc->>Svc : "validateVerificationFile()"
-Svc->>Svc : "validateVerificationEligibility()"
-Svc->>RCU : "detectFace(buffer)"
-RCU-->>Svc : "FaceDetails presence"
-Svc->>RCU : "compareFace(profileKey, buffer)"
-RCU-->>Svc : "Comparison result"
-Svc->>S3U : "uploadFile(users/{userId}/verification, buffer)"
-S3U-->>Svc : "key"
-Svc->>Svc : "saveVerifiedPicture(), mark user verified/onboarded"
-Svc->>ARC : "invalidateAll()"
-Svc-->>Ctrl : "Result"
-Ctrl-->>Client : "Success response"
+participant Media as "MediaUtil.process"
+participant S3 as "S3Util.uploadFile"
+Client->>Media : "Send media payload"
+Media->>Media : "convertToBuffer()"
+Media->>Media : "getMimeType()"
+Media->>S3 : "uploadFile(conversation/media/{id}, buffer, mime)"
+S3-->>Media : "return key"
+Media-->>Client : "ProcessedMedia {mediaKey, messageType}"
 ```
 
 **Diagram sources**
-- [user.route.ts](file://src/modules/user/route.ts#L31-L32)
-- [user.controller.ts](file://src/modules/user/controller.ts#L151-L176)
-- [user.service.ts](file://src/modules/user/service.ts#L210-L256)
-- [rekognition.util.ts](file://src/utils/rekognition.util.ts#L74-L102)
-- [aws-rekognition.cache.ts](file://src/cache/aws-rekognition.cache.ts#L17-L38)
+
+- [media.util.ts:8-59](../../../src/utils/media.util.ts#L8-L59)
+- [constants.ts:53-70](../../../src/constants.ts#L53-L70)
+- [constants.ts:72-106](../../../src/constants.ts#L72-L106)
+- [s3.util.ts:99-112](../../../src/utils/s3.util.ts#L99-L112)
 
 **Section sources**
-- [user.controller.ts](file://src/modules/user/controller.ts#L151-L176)
-- [user.service.ts](file://src/modules/user/service.ts#L210-L256)
-- [rekognition.util.ts](file://src/utils/rekognition.util.ts#L59-L102)
-- [aws-rekognition.cache.ts](file://src/cache/aws-rekognition.cache.ts#L1-L40)
 
-### Photo Retrieval and Metadata Management
-- Retrieve profile picture by user ID (isPrimary)
-- Retrieve verified picture by user ID (isVerified)
-- Retrieve both in a single call and return structured result
-- Repository queries construct photo URLs using CloudFront base URL and S3 keys
+- [media.util.ts:1-59](../../../src/utils/media.util.ts#L1-L59)
+- [constants.ts:53-106](../../../src/constants.ts#L53-L106)
+- [s3.util.ts:99-112](../../../src/utils/s3.util.ts#L99-L112)
 
-**Section sources**
-- [user-photo/service.ts](file://src/modules/user-photo/service.ts#L14-L26)
-- [user-photo/repo.ts](file://src/modules/user-photo/repo.ts#L32-L63)
-- [user/repo.ts](file://src/modules/user/repo.ts#L326-L339)
-- [user/repo.ts](file://src/modules/user/repo.ts#L511-L524)
+### Image Optimization Techniques
 
-### Moderation Workflows and Automatic Processing
-- Face detection acts as a quality gate for profile and verification images
-- Rekognition quality filters and similarity thresholds ensure robust comparisons
-- Automatic indexing of verification images into the Rekognition collection
-- Caching of similarity search results to reduce repeated Rekognition calls
+- Automatic content type detection via Multer S3 storage
+- MIME type inference for chat media uploads
+- Buffer normalization for Rekognition operations
 
 **Section sources**
-- [user.service.ts](file://src/modules/user/service.ts#L342-L366)
-- [rekognition.util.ts](file://src/utils/rekognition.util.ts#L140-L169)
-- [aws-rekognition.cache.ts](file://src/cache/aws-rekognition.cache.ts#L17-L20)
+
+- [multer.config.ts:11-14](../../../src/config/multer.config.ts#L11-L14)
+- [media.util.ts:43-49](../../../src/utils/media.util.ts#L43-L49)
+- [constants.ts:53-70](../../../src/constants.ts#L53-L70)
+
+### AWS S3 Configuration, Bucket Policies, and Access Control
+
+- S3 client configured with region and IAM credentials from environment
+- Bucket name and region enforced during environment validation
+- Access control relies on IAM credentials and S3 bucket policies (configured externally)
+
+**Section sources**
+
+- [aws-s3.config.ts:1-11](../../../src/config/aws-s3.config.ts#L1-L11)
+- [env.config.ts:130-150](../../../src/config/env.config.ts#L130-L150)
+
+### Photo Repository Patterns and Database Integration
+
+- UserPhoto entity defines UUID primary key, foreign key to User, S3 key, and flags for primary/verified
+- Repository pattern encapsulates CRUD operations and custom queries
+- Service layer coordinates validation, persistence, and transactions
+
+**Section sources**
+
+- [user-photo/model.ts:1-22](../../../src/modules/user-photo/model.ts#L1-L22)
+- [user-photo/repo.ts:1-67](../../../src/modules/user-photo/repo.ts#L1-L67)
+- [user-photo/service.ts:1-30](../../../src/modules/user-photo/service.ts#L1-L30)
+
+### Metadata Management
+
+- UserPhoto stores S3 key and flags for primary/verified
+- Persistence ensures referential integrity with User and cascading deletes on user removal
+- Retrieval helpers aggregate profile and verified pictures for downstream use
+
+**Section sources**
+
+- [user-photo/model.ts:1-22](../../../src/modules/user-photo/model.ts#L1-L22)
+- [user-photo/repo.ts:32-63](../../../src/modules/user-photo/repo.ts#L32-L63)
+
+### Photo Upload Flows
+
+- Profile picture upload flow validates presence and face detection, then persists records
+- Verification flow validates eligibility, detects faces in uploaded image, compares with profile picture, uploads verification image, and marks user verified
+
+```mermaid
+sequenceDiagram
+participant Client as "Client"
+participant Controller as "UserController"
+participant Service as "UserService"
+participant S3 as "S3Util"
+participant RKG as "RekognitionUtil"
+participant Repo as "UserPhotoRepository"
+participant DB as "Database"
+Client->>Controller : "POST /user/verify"
+Controller->>Service : "verifyUser(userId, file)"
+Service->>Service : "validateVerificationFile()"
+Service->>Service : "validateVerificationEligibility()"
+Service->>RKG : "detectFace(buffer)"
+RKG-->>Service : "face detected?"
+Service->>S3 : "uploadFile(users/{userId}/verification, buffer, mime)"
+S3-->>Service : "key"
+Service->>Repo : "saveVerifiedPicture({key, isVerified=true})"
+Repo->>DB : "persist"
+DB-->>Repo : "saved"
+Repo-->>Service : "saved"
+Service-->>Controller : "similarity score"
+Controller-->>Client : "success response"
+```
+
+**Diagram sources**
+
+- [user.controller.ts:151-176](../../../src/modules/user/controller.ts#L151-L176)
+- [user.service.ts:210-256](../../../src/modules/user/service.ts#L210-L256)
+- [s3.util.ts:99-112](../../../src/utils/s3.util.ts#L99-L112)
+- [user-photo/repo.ts:25-30](../../../src/modules/user-photo/repo.ts#L25-L30)
+- [rekognition.util.ts:140-162](../../../src/utils/rekognition.util.ts#L140-L162)
+
+**Section sources**
+
+- [user.controller.ts:151-176](../../../src/modules/user/controller.ts#L151-L176)
+- [user.service.ts:210-256](../../../src/modules/user/service.ts#L210-L256)
+- [s3.util.ts:99-112](../../../src/utils/s3.util.ts#L99-L112)
+- [user-photo/repo.ts:25-30](../../../src/modules/user-photo/repo.ts#L25-L30)
+- [rekognition.util.ts:140-162](../../../src/utils/rekognition.util.ts#L140-L162)
+
+### Practical Examples
+
+#### Example: Profile Picture Upload
+
+- Endpoint: POST /user/profile-pictures
+- Validation: Presence of profile picture and additional images; face detection for profile picture
+- Persistence: Save multiple photos for the user, clearing previous entries
+- Error handling: On failure, delete partial uploads under the user's images folder
+
+**Section sources**
+
+- [user.controller.ts:125-149](../../../src/modules/user/controller.ts#L125-L149)
+- [user.service.ts:194-208](../../../src/modules/user/service.ts#L194-L208)
+- [user-photo/repo.ts:12-23](../../../src/modules/user-photo/repo.ts#L12-L23)
+
+#### Example: Batch Processing Scenarios
+
+- Chat media uploads: Generate presigned URLs for multiple files concurrently
+- Media processing: Convert buffers, infer MIME types, and upload to S3 under conversation-specific paths
+- Parallelism: MediaService builds presigned URLs in parallel for multiple files
+
+**Section sources**
+
+- [media.controller.ts:1-22](../../../src/modules/media/controller.ts#L1-L22)
+- [media.service.ts:1-49](../../../src/modules/media/service.ts#L1-L49)
+- [media.dto.ts:1-20](../../../src/modules/media/dto.ts#L1-L20)
+- [media.util.ts:1-59](../../../src/utils/media.util.ts#L1-L59)
+
+#### Example: Error Handling for Failed Uploads
+
+- Large files: Rejected by Multer configuration with 5 MB limit
+- Invalid MIME types: Rejected with error indicating allowed formats
+- Rekognition errors: InvalidParameterException mapped to user-facing error
+- S3 deletion: Utilities log success or errors; inspect logs for troubleshooting
+
+**Section sources**
+
+- [multer.config.ts:30-34](../../../src/config/multer.config.ts#L30-L34)
+- [user.controller.ts:164-171](../../../src/modules/user/controller.ts#L164-L171)
+- [user.service.ts:342-353](../../../src/modules/user/service.ts#L342-L353)
+- [user.service.ts:355-366](../../../src/modules/user/service.ts#L355-L366)
+- [s3.util.ts:18-31](../../../src/utils/s3.util.ts#L18-L31)
+- [s3.util.ts:36-73](../../../src/utils/s3.util.ts#L36-L73)
+
+### Security Considerations for Image Handling
+
+- File validation: Allowed image MIME types restricted to PNG, JPG, JPEG
+- Size limits: 5 MB per file; configurable limits in Multer configuration
+- Memory-based uploads: Verification flow uses memory storage to minimize disk I/O
+- Access control: S3 bucket policies and IAM credentials govern access
+- Face detection: Rekognition used for face validation and verification workflows
+
+**Section sources**
+
+- [multer.config.ts:8-34](../../../src/config/multer.config.ts#L8-L34)
+- [aws-s3.config.ts:1-11](../../../src/config/aws-s3.config.ts#L1-L11)
+- [aws-rekognition.config.ts:1-11](../../../src/config/aws-rekognition.config.ts#L1-L11)
+- [rekognition.util.ts:74-102](../../../src/utils/rekognition.util.ts#L74-L102)
+
+### Performance Tuning for Media Operations
+
+- Parallel uploads: MediaService processes multiple files concurrently
+- Memory-based uploads: Verification flow minimizes disk I/O
+- Rekognition caching: AwsRekognitionCache reduces repeated comparisons
+- S3 batch deletion: Pagination handles large folder deletions efficiently
+
+**Section sources**
+
+- [media.service.ts:29-30](../../../src/modules/media/service.ts#L29-L30)
+- [rekognition.util.ts:60-61](../../../src/utils/rekognition.util.ts#L60-L61)
+- [s3.util.ts:67-73](../../../src/utils/s3.util.ts#L67-L73)
 
 ## Dependency Analysis
-Key dependencies and relationships:
-- Controllers depend on Services for business logic
-- Services depend on Repositories, S3Util, and RekognitionUtil
-- RekognitionUtil depends on S3Util for fetching objects and Rekognition client
-- AWS clients are configured via environment variables
-- Caching utilities wrap Redis for fast retrieval and invalidation
+
+The system exhibits clear separation of concerns:
+
+- Configuration modules supply environment-driven clients
+- Upload and processing utilities depend on configuration
+- Domain services orchestrate persistence and AI operations
+- Controllers mediate between HTTP requests and services
 
 ```mermaid
 graph LR
-UC["UserController"] --> US["UserService"]
-US --> UR["UserRepository"]
-US --> PS["UserPhotoService"]
-PS --> PR["UserPhotoRepository"]
-US --> S3U["S3Util"]
-US --> RCU["RekognitionUtil"]
-RCU --> S3U
-RCU --> ARC["AwsRekognitionCache"]
-S3U --> S3C["aws-s3.config.ts"]
-RCU --> REC["aws-rekognition.config.ts"]
+ENV["env.config.ts"] --> S3CFG["aws-s3.config.ts"]
+ENV --> RKGCFG["aws-rekognition.config.ts"]
+S3CFG --> S3UTIL["s3.util.ts"]
+RKGCFG --> RKG["rekognition.util.ts"]
+MUL["multer.config.ts"] --> S3CFG
+USVC["user.service.ts"] --> S3UTIL
+USVC --> UPS["user-photo/service.ts"]
+USVC --> RKG
+UC["user.controller.ts"] --> USVC
+MEDIA["media.util.ts"] --> S3UTIL
 ```
 
 **Diagram sources**
-- [user.controller.ts](file://src/modules/user/controller.ts#L1-L180)
-- [user.service.ts](file://src/modules/user/service.ts#L1-L561)
-- [user.repo.ts](file://src/modules/user/repo.ts#L1-L800)
-- [service.ts](file://src/modules/user-photo/service.ts#L1-L30)
-- [repo.ts](file://src/modules/user-photo/repo.ts#L1-L67)
-- [s3.util.ts](file://src/utils/s3.util.ts#L1-L114)
-- [rekognition.util.ts](file://src/utils/rekognition.util.ts#L1-L204)
-- [aws-s3.config.ts](file://src/config/aws-s3.config.ts#L1-L11)
-- [aws-rekognition.config.ts](file://src/config/aws-rekognition.config.ts#L1-L11)
-- [aws-rekognition.cache.ts](file://src/cache/aws-rekognition.cache.ts#L1-L40)
+
+- [env.config.ts:130-150](../../../src/config/env.config.ts#L130-L150)
+- [aws-s3.config.ts:1-11](../../../src/config/aws-s3.config.ts#L1-L11)
+- [aws-rekognition.config.ts:1-11](../../../src/config/aws-rekognition.config.ts#L1-L11)
+- [multer.config.ts:1-48](../../../src/config/multer.config.ts#L1-L48)
+- [s3.util.ts:1-114](../../../src/utils/s3.util.ts#L1-L114)
+- [rekognition.util.ts:140-162](../../../src/utils/rekognition.util.ts#L140-L162)
+- [user.service.ts:1-561](../../../src/modules/user/service.ts#L1-L561)
+- [user-photo/service.ts:1-30](../../../src/modules/user-photo/service.ts#L1-L30)
+- [user.controller.ts:1-180](../../../src/modules/user/controller.ts#L1-L180)
+- [media.util.ts:1-59](../../../src/utils/media.util.ts#L1-L59)
 
 **Section sources**
-- [user.controller.ts](file://src/modules/user/controller.ts#L1-L180)
-- [user.service.ts](file://src/modules/user/service.ts#L1-L561)
-- [user.repo.ts](file://src/modules/user/repo.ts#L1-L800)
-- [service.ts](file://src/modules/user-photo/service.ts#L1-L30)
-- [repo.ts](file://src/modules/user-photo/repo.ts#L1-L67)
-- [s3.util.ts](file://src/utils/s3.util.ts#L1-L114)
-- [rekognition.util.ts](file://src/utils/rekognition.util.ts#L1-L204)
-- [aws-s3.config.ts](file://src/config/aws-s3.config.ts#L1-L11)
-- [aws-rekognition.config.ts](file://src/config/aws-rekognition.config.ts#L1-L11)
-- [aws-rekognition.cache.ts](file://src/cache/aws-rekognition.cache.ts#L1-L40)
+
+- [env.config.ts:130-150](../../../src/config/env.config.ts#L130-L150)
+- [aws-s3.config.ts:1-11](../../../src/config/aws-s3.config.ts#L1-L11)
+- [aws-rekognition.config.ts:1-11](../../../src/config/aws-rekognition.config.ts#L1-L11)
+- [multer.config.ts:1-48](../../../src/config/multer.config.ts#L1-L48)
+- [s3.util.ts:1-114](../../../src/utils/s3.util.ts#L1-L114)
+- [rekognition.util.ts:140-162](../../../src/utils/rekognition.util.ts#L140-L162)
+- [user.service.ts:1-561](../../../src/modules/user/service.ts#L1-L561)
+- [user-photo/service.ts:1-30](../../../src/modules/user-photo/service.ts#L1-L30)
+- [user.controller.ts:1-180](../../../src/modules/user/controller.ts#L1-L180)
+- [media.util.ts:1-59](../../../src/utils/media.util.ts#L1-L59)
 
 ## Performance Considerations
-- Parallel uploads: MediaUtil demonstrates parallel uploads for chat media; apply similar patterns for bulk photo uploads to reduce latency.
-- Caching: Rekognition similarity search results are cached with TTL to minimize repeated Rekognition calls.
-- Pagination and batching: S3 folder deletion uses pagination; ensure similar patterns for large-scale cleanup.
-- Transactional writes: UserService wraps verification and photo updates in a transaction to maintain consistency.
-- CDN URLs: Photo URLs are constructed using a CDN base URL to leverage caching and global distribution.
 
-[No sources needed since this section provides general guidance]
+- Parallel uploads for chat media reduce latency
+- Memory-based uploads for verification minimize disk I/O
+- Rekognition operations are invoked only when necessary (face validation and comparison)
+- S3 batch deletion leverages pagination to handle large folders efficiently
 
 ## Troubleshooting Guide
+
 Common issues and resolutions:
-- Upload failures due to unsupported formats: Ensure only PNG, JPEG, and JPG are accepted; errors are thrown for invalid MIME types.
-- File size exceeded: Limit enforced at 5 MB per file; adjust configuration if needed.
-- No face detected: Both profile picture and verification images require detectable faces; Rekognition detects faces with quality filters.
-- Verification eligibility errors: Cannot verify if already verified or if profile picture is missing.
-- Rekognition errors: Catch InvalidParameterException and map to user-friendly messages; inspect logs for underlying causes.
+
+- Missing environment variables for AWS configuration cause immediate startup failures
+- InvalidParameterException during verification mapped to a user-facing error
+- Large files exceeding 5 MB rejected by Multer configuration
+- No face detected errors for profile and verification images trigger validation failures
+- S3 deletion operations log success or errors; inspect logs for troubleshooting
 
 **Section sources**
-- [multer.config.ts](file://src/config/multer.config.ts#L22-L33)
-- [user.controller.ts](file://src/modules/user/controller.ts#L164-L175)
-- [user.service.ts](file://src/modules/user/service.ts#L312-L366)
-- [user.service.ts](file://src/modules/user/service.ts#L210-L256)
+
+- [env.config.ts:44-49](../../../src/config/env.config.ts#L44-L49)
+- [user.controller.ts:164-171](../../../src/modules/user/controller.ts#L164-L171)
+- [multer.config.ts:30-34](../../../src/config/multer.config.ts#L30-L34)
+- [user.service.ts:342-353](../../../src/modules/user/service.ts#L342-L353)
+- [user.service.ts:355-366](../../../src/modules/user/service.ts#L355-L366)
+- [s3.util.ts:18-31](../../../src/utils/s3.util.ts#L18-L31)
+- [s3.util.ts:36-73](../../../src/utils/s3.util.ts#L36-L73)
 
 ## Conclusion
-The user photo management system integrates AWS S3 and Rekognition to support secure, scalable photo uploads, verification, and similarity matching. Robust validation ensures quality and compliance, while caching and transactional updates optimize performance and reliability. The modular design enables straightforward extension and maintenance.
 
-[No sources needed since this section summarizes without analyzing specific files]
+The photo management system integrates AWS S3, Multer, and Rekognition to provide a secure, scalable, and validated pipeline for image uploads and verification. The modular design separates configuration, persistence, and processing concerns, enabling maintainable and extensible media handling. Adhering to the outlined best practices and troubleshooting steps ensures reliable operation in production environments.
 
 ## Appendices
 
-### Configuration Requirements
-- AWS S3
-  - Region and credentials are loaded from environment variables and injected into the S3 client.
-  - Bucket name is used by S3Util for all operations.
-- AWS Rekognition
-  - Region and credentials are loaded from environment variables and injected into the Rekognition client.
-  - Collection ID is used for indexing and searching faces.
-- Environment variables
-  - AWS.S3.REGION, AWS.S3.BUCKET_NAME
-  - AWS.IAM.ACCESS_KEY_ID, AWS.IAM.SECRET_ACCESS_KEY
-  - AWS.REKOGNITION.REGION, AWS.REKOGNITION.COLLECTION_ID
-  - AWS.CLOUDFRONT.URL (used to construct public photo URLs)
+### Photo Model Structure
+
+- UserPhoto entity with UUID primary key, foreign key to User, S3 key, and flags for primary/verified
+- Cascade delete behavior on user removal
+- Composite queries for retrieving profile and verified pictures
 
 **Section sources**
-- [aws-s3.config.ts](file://src/config/aws-s3.config.ts#L4-L10)
-- [aws-rekognition.config.ts](file://src/config/aws-rekognition.config.ts#L4-L10)
-- [user/repo.ts](file://src/modules/user/repo.ts#L321-L321)
 
-### Upload Limits and Supported Formats
-- Supported formats: PNG, JPEG, JPG
-- File size limit: 5 MB per file
-- Bulk upload limits: Up to 10 files for bulk uploads; profile picture and images fields are validated accordingly
+- [user-photo/model.ts:1-22](../../../src/modules/user-photo/model.ts#L1-L22)
+- [user-photo/repo.ts:37-63](../../../src/modules/user-photo/repo.ts#L37-L63)
 
-**Section sources**
-- [multer.config.ts](file://src/config/multer.config.ts#L8-L34)
+### Photo Repository Layer
 
-### Security Considerations
-- Access control: Ensure IAM credentials have minimal required permissions for S3 and Rekognition.
-- Content validation: Enforce MIME types and size limits at the gateway and application level.
-- Data exposure: Construct URLs using CDN base URL to avoid exposing raw S3 endpoints.
-- Caching: Invalidate caches after verification to prevent stale results.
+- Save multiple photos with automatic cleanup of previous entries
+- Save verified photos within transaction manager
+- Retrieve profile and verified pictures with helper methods
+- Update profile picture S3 key and delete specific photos
 
 **Section sources**
-- [aws-s3.config.ts](file://src/config/aws-s3.config.ts#L4-L10)
-- [aws-rekognition.config.ts](file://src/config/aws-rekognition.config.ts#L4-L10)
-- [user.service.ts](file://src/modules/user/service.ts#L250-L250)
 
-### Examples
+- [user-photo/repo.ts:12-85](../../../src/modules/user-photo/repo.ts#L12-L85)
+- [user-photo/service.ts:6-38](../../../src/modules/user-photo/service.ts#L6-L38)
 
-- Upload operation
-  - Endpoint: PUT /user/pictures/upload
-  - Fields: profilePicture (1 file), images (multiple files)
-  - Validation: Presence of profile picture and images, face detection on profile picture
-  - Persistence: Saves records with isPrimary for profile picture and clears previous photos for the user
+### User Photo Service Implementation
 
-- Verification operation
-  - Endpoint: POST /user/verify
-  - Field: image (single file)
-  - Validation: Eligibility, face detection, Rekognition comparison
-  - Persistence: Saves verified photo record, marks user as verified and onboarded, invalidates caches
-
-- Similarity search
-  - Endpoint: GET /user/similar-faces
-  - Flow: Uses verified picture S3 key, searches Rekognition collection, caches results
+- Orchestrates photo persistence operations
+- Coordinates validation, persistence, and transaction boundaries
+- Provides convenience methods for common retrieval patterns
 
 **Section sources**
-- [user.route.ts](file://src/modules/user/route.ts#L20-L32)
-- [user.controller.ts](file://src/modules/user/controller.ts#L125-L176)
-- [user.service.ts](file://src/modules/user/service.ts#L132-L150)
-- [aws-rekognition.cache.ts](file://src/cache/aws-rekognition.cache.ts#L17-L20)
 
-### Caching Strategies for Photo URLs
-- CDN-based URLs: Photo URLs are constructed using a CDN base URL concatenated with S3 keys, enabling efficient global delivery and caching.
-- Cache invalidation: After verification, caches are invalidated to ensure immediate visibility of updated verification status.
-
-**Section sources**
-- [user/repo.ts](file://src/modules/user/repo.ts#L278-L278)
-- [user/repo.ts](file://src/modules/user/repo.ts#L429-L429)
-- [user.service.ts](file://src/modules/user/service.ts#L250-L250)
+- [user-photo/service.ts:1-42](../../../src/modules/user-photo/service.ts#L1-L42)

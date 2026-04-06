@@ -59,14 +59,7 @@ export const AppDataSource = new DataSource({
     Subscription,
   ],
   poolSize: 20,
-  // extra: {
-  //   max: 20 /* ***** maximum pool size ***** */,
-  //   min: 5 /* ***** minimum pool size ***** */,
-  //   idleTimeoutMillis: 30000 /* ***** close idle clients after 30 seconds ***** */,
-  //   connectionTimeoutMillis: 2000 /* ***** timeout for acquiring connection ***** */,
-  // },
-
-  synchronize: true,
+  synchronize: false,
   ssl: {
     rejectUnauthorized: false,
   },

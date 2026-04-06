@@ -2,889 +2,577 @@
 
 <cite>
 **Referenced Files in This Document**
-- [Development.md](file://docs/development/Development.md)
-- [Development Guide.md](file://docs/architecture/Development Guide.md)
-- [.eslintrc.json](file://.eslintrc.json)
-- [.prettierrc](file://.prettierrc)
-- [.husky/pre-commit](file://.husky/pre-commit)
-- [package.json](file://package.json)
-- [.github/workflows/deploy.yml](file://.github/workflows/deploy.yml)
-- [tsconfig.json](file://tsconfig.json)
-- [ecosystem.config.json](file://ecosystem.config.json)
-- [nodemon.json](file://nodemon.json)
-- [src/app.ts](file://src/app.ts)
-- [src/server.ts](file://src/server.ts)
-- [src/config/data-source.ts](file://src/config/data-source.ts)
-- [src/middlewares/auth.middleware.ts](file://src/middlewares/auth.middleware.ts)
-- [src/modules/user/route.ts](file://src/modules/user/route.ts)
-- [src/modules/user/controller.ts](file://src/modules/user/controller.ts)
-- [src/modules/user/service.ts](file://src/modules/user/service.ts)
+- [package.json](../../package.json)
+- [tsconfig.json](../../tsconfig.json)
+- [.eslintrc.json](../../.eslintrc.json)
+- [.prettierrc](../../.prettierrc)
+- [Dockerfile](../../Dockerfile)
+- [docker-compose.yml](../../docker-compose.yml)
+- [ecosystem.config.json](../../ecosystem.config.json)
+- [src/config/env.config.ts](../../src/config/env.config.ts)
+- [src/config/data-source.ts](../../src/config/data-source.ts)
+- [src/config/redis.config.ts](../../src/config/redis.config.ts)
+- [src/config/aws-s3.config.ts](../../src/config/aws-s3.config.ts)
+- [src/config/email.config.ts](../../src/config/email.config.ts)
+- [src/config/firebase.config.ts](../../src/config/firebase.config.ts)
+- [src/sentry.ts](../../src/sentry.ts)
+- [src/server.ts](../../src/server.ts)
+- [src/app.ts](../../src/app.ts)
+- [src/middlewares/global.middleware.ts](../../src/middlewares/global.middleware.ts)
+- [src/modules/user/controller.ts](../../src/modules/user/controller.ts)
+- [src/modules/user/service.ts](../../src/modules/user/service.ts)
+- [src/modules/user/repo.ts](../../src/modules/user/repo.ts)
+- [src/modules/chat/socket.ts](../../src/modules/chat/socket.ts)
+- [src/queues/message/message.consumer.ts](../../src/queues/message/message.consumer.ts)
+- [src/queues/notification/notification.consumer.ts](../../src/queues/notification/notification.consumer.ts)
+- [src/queues/announcement/announcement.consumer.ts](../../src/queues/announcement/announcement.consumer.ts)
+- [src/schedulers/subscription.scheduler.ts](../../src/schedulers/subscription.scheduler.ts)
+- [migrations/1768558636088-InsertDefaultRoles.ts](../../migrations/1768558636088-InsertDefaultRoles.ts)
+- [migrations/1768908760771-AddIndexesToUserRelations.ts](../../migrations/1768908760771-AddIndexesToUserRelations.ts)
+- [migrations/1768977983637-InsertInitialPrompts.ts](../../migrations/1768977983637-InsertInitialPrompts.ts)
 </cite>
 
-## Update Summary
-**Changes Made**
-- Restructured documentation to consolidate development workflow from restructured docs/development/Development.md
-- Enhanced project structure documentation with comprehensive module-based architecture details
-- Updated environment configuration section with detailed variable reference and security guidelines
-- Expanded development workflow with improved build processes and module alias configurations
-- Added comprehensive troubleshooting section with practical solutions
-- Integrated architecture overview with detailed component analysis
-- Enhanced code quality section with linting and formatting guidelines
-- Updated dependency analysis with complete toolchain integration
-
 ## Table of Contents
+
 1. [Introduction](#introduction)
-2. [Prerequisites](#prerequisites)
-3. [Initial Setup](#initial-setup)
-4. [Environment Configuration](#environment-configuration)
-5. [Development Workflow](#development-workflow)
-6. [Project Structure](#project-structure)
-7. [Core Components](#core-components)
-8. [Architecture Overview](#architecture-overview)
-9. [Detailed Component Analysis](#detailed-component-analysis)
-10. [Dependency Analysis](#dependency-analysis)
-11. [Performance Considerations](#performance-considerations)
-12. [Troubleshooting Guide](#troubleshooting-guide)
-13. [Conclusion](#conclusion)
-14. [Appendices](#appendices)
+2. [Project Structure](#project-structure)
+3. [Core Components](#core-components)
+4. [Architecture Overview](#architecture-overview)
+5. [Detailed Component Analysis](#detailed-component-analysis)
+6. [Dependency Analysis](#dependency-analysis)
+7. [Performance Considerations](#performance-considerations)
+8. [Troubleshooting Guide](#troubleshooting-guide)
+9. [Conclusion](#conclusion)
+10. [Appendices](#appendices)
 
 ## Introduction
-This development guide documents the Look-A-Like Match platform's development workflow, coding standards, and best practices. The platform is an enterprise-grade dating solution built with Node.js, Express, TypeScript, and TypeORM. It explains how to set up the environment, adhere to code quality rules enforced by ESLint and Prettier, use Husky pre-commit hooks, follow the modular project structure, write tests, create and run migrations, implement new features, and collaborate via pull requests and continuous integration. It also covers debugging techniques, performance optimization strategies, and operational deployment practices.
 
-**Section sources**
-- [Development.md](file://docs/development/Development.md#L1-L15)
-- [Development Guide.md](file://docs/architecture/Development Guide.md#L34-L35)
-
-## Prerequisites
-Before you begin, ensure you have the following installed:
-
-- **Node.js**: v18.x or higher (LTS recommended)
-- **npm**: v9.x or higher (comes with Node.js)
-- **PostgreSQL**: v14.x or higher
-- **Redis**: v7.x or higher
-- **Git**: Latest version
-
-### Check Installations
-```bash
-node --version    # Should show v18.x or higher
-npm --version     # Should show v9.x or higher
-psql --version    # Should show PostgreSQL 14.x or higher
-redis-cli --version  # Should show Redis 7.x or higher
-```
-
-**Section sources**
-- [Development.md](file://docs/development/Development.md#L18-L35)
-
-## Initial Setup
-### 1. Clone the Repository
-```bash
-git clone https://github.com/LaunchBoxGlobal/LAL-backend.git
-cd LAL-backend
-```
-
-### 2. Install Dependencies
-```bash
-npm install
-```
-
-This will install all dependencies listed in `package.json`, including:
-- Runtime dependencies (express, typeorm, socket.io, etc.)
-- Development dependencies (typescript, nodemon, eslint, etc.)
-
-### 3. Set Up Git Hooks (Optional)
-```bash
-npm run prepare
-```
-
-This sets up Husky for pre-commit hooks to ensure code quality.
-
-**Section sources**
-- [Development.md](file://docs/development/Development.md#L39-L66)
-
-## Environment Configuration
-### Create Environment File
-Copy the example environment file and configure it:
-```bash
-cp .env.example .env
-```
-
-### Environment Variables Reference
-Edit `.env` with your configuration:
-
-**Application Settings**
-```env
-NODE_ENV=development                    # development | production | staging
-PORT=3000                               # API server port
-API_VERSION=v1                          # API version prefix
-```
-
-**Database Configuration (PostgreSQL)**
-```env
-DB_HOST=localhost                       # Database host
-DB_PORT=5432                            # Database port
-DB_USERNAME=your_db_user                # Database username
-DB_PASSWORD=your_db_password            # Database password
-DB_NAME=lookalikematch_dev              # Database name
-DB_SYNCHRONIZE=false                    # Auto-sync entities (NEVER true in production)
-DB_LOGGING=true                         # Enable SQL query logging
-DB_POOL_SIZE=10                         # Connection pool size
-```
-
-**Redis Configuration (Caching & Sessions)**
-```env
-REDIS_HOST=localhost                    # Redis host
-REDIS_PORT=6379                         # Redis port
-REDIS_PASSWORD=                         # Redis password (leave empty if none)
-REDIS_DB=0                              # Redis database number
-REDIS_TTL=3600                          # Cache TTL in seconds
-```
-
-**JWT Authentication**
-```env
-JWT_SECRET=your-super-secret-jwt-key-change-this-in-production
-JWT_EXPIRES_IN=7d                       # Token expiration (e.g., 7d, 24h, 60m)
-JWT_REFRESH_SECRET=your-refresh-token-secret
-JWT_REFRESH_EXPIRES_IN=30d              # Refresh token expiration
-```
-
-**AWS Services**
-```env
-# AWS Credentials
-AWS_REGION=us-east-1                    # AWS region
-AWS_ACCESS_KEY_ID=your_aws_access_key
-AWS_SECRET_ACCESS_KEY=your_aws_secret_key
-
-# S3 Configuration
-AWS_S3_BUCKET=your-s3-bucket-name       # S3 bucket for file uploads
-AWS_S3_REGION=us-east-1                 # S3 bucket region
-
-# AWS Rekognition (Face recognition)
-AWS_REKOGNITION_COLLECTION_ID=lookalike-faces
-AWS_REKOGNITION_MIN_CONFIDENCE=90       # Minimum confidence for face detection
-
-# AWS Translate
-AWS_TRANSLATE_ENABLED=true              # Enable/disable translation service
-```
-
-**Firebase Configuration (Push Notifications)**
-```env
-FIREBASE_PROJECT_ID=your-firebase-project-id
-FIREBASE_PRIVATE_KEY=your-firebase-private-key
-FIREBASE_CLIENT_EMAIL=your-firebase-client-email
-FIREBASE_DATABASE_URL=https://your-project.firebaseio.com
-```
-
-**Email Configuration (SMTP)**
-```env
-SMTP_HOST=smtp.gmail.com                # SMTP server host
-SMTP_PORT=587                           # SMTP port (587 for TLS)
-SMTP_SECURE=false                       # Use SSL (true for port 465)
-SMTP_USER=your-email@gmail.com          # SMTP username
-SMTP_PASSWORD=your-app-password         # SMTP password or app password
-SMTP_FROM_NAME=Look-A-Like Match
-SMTP_FROM_EMAIL=noreply@lookalikematch.com
-```
-
-**Rate Limiting**
-```env
-RATE_LIMIT_WINDOW_MS=900000             # 15 minutes in milliseconds
-RATE_LIMIT_MAX_REQUESTS=100             # Max requests per window
-```
-
-**CORS Configuration**
-```env
-CORS_ORIGIN=http://localhost:3001       # Allowed origins (comma-separated)
-CORS_CREDENTIALS=true                   # Allow credentials
-```
-
-**File Upload Limits**
-```env
-MAX_FILE_SIZE=10485760                  # 10MB in bytes
-MAX_FILES_PER_UPLOAD=5                  # Maximum files per request
-ALLOWED_FILE_TYPES=image/jpeg,image/png,image/webp,video/mp4
-```
-
-**Geolocation**
-```env
-MAX_DISTANCE_KM=50                      # Maximum match distance in kilometers
-DEFAULT_DISTANCE_KM=25                  # Default search radius
-```
-
-**Socket.IO Configuration**
-```env
-SOCKET_IO_CORS_ORIGIN=http://localhost:3001
-SOCKET_IO_PATH=/socket.io
-SOCKET_IO_PING_TIMEOUT=60000            # 60 seconds
-SOCKET_IO_PING_INTERVAL=25000           # 25 seconds
-```
-
-**Monitoring & Logging**
-```env
-# Sentry (Error tracking)
-SENTRY_DSN=your-sentry-dsn-url
-SENTRY_ENVIRONMENT=development
-SENTRY_TRACES_SAMPLE_RATE=1.0           # 1.0 = 100% sampling
-
-# Logging
-LOG_LEVEL=info                          # error | warn | info | debug | verbose
-LOG_FILE_PATH=logs/app.log              # Log file location
-```
-
-**Cron Jobs**
-```env
-ENABLE_CRON_JOBS=true                   # Enable scheduled tasks
-CLEANUP_CRON_SCHEDULE=0 2 * * *         # Daily at 2 AM
-```
-
-**Feature Flags**
-```env
-ENABLE_SWAGGER_DOCS=true                # Enable API documentation
-ENABLE_SOCIAL_LOGIN=true                # Enable social authentication
-ENABLE_VIDEO_CALLS=true                 # Enable video call features
-ENABLE_AI_MATCHING=true                 # Enable AI-powered matching
-```
-
-### Important Security Notes
-⚠️ **NEVER commit `.env` file to version control**
-
-- The `.env` file contains sensitive credentials
-- Always use `.env.example` as a template
-- Rotate secrets regularly in production
-- Use different credentials for each environment
-
-**Section sources**
-- [Development.md](file://docs/development/Development.md#L179-L326)
-
-## Development Workflow
-### Starting the Development Server
-The development server uses `nodemon` for automatic restarts on file changes:
-```bash
-npm run dev
-```
-
-**What happens:**
-1. TypeScript files are compiled on-the-fly using `ts-node`
-2. Change module aliases to `src` in `package.json`
-3. Module aliases (`@/`) resolve to `src/` directory
-4. Server restarts automatically on file changes
-5. TypeScript path mappings are registered via `tsconfig-paths`
-
-### Development Server Features
-- ✅ **Hot Reload**: Automatic restart on file changes
-- ✅ **TypeScript Support**: Direct TS execution without pre-compilation
-- ✅ **Path Aliases**: Use `@/` instead of relative imports
-- ✅ **Error Reporting**: Detailed TypeScript error messages
-- ✅ **Debug Mode**: Verbose logging enabled
-
-### Example Output
-```bash
-[nodemon] 3.1.11
-[nodemon] to restart at any time, enter `rs`
-[nodemon] watching path(s): src/**/*
-[nodemon] watching extensions: ts,json
-[nodemon] starting `ts-node -r tsconfig-paths/register src/server.ts`
-🚀 Server running on port 3000
-✅ Database connected
-✅ Redis connected
-```
-
-**Section sources**
-- [Development.md](file://docs/development/Development.md#L339-L377)
+This Development Guide provides a comprehensive overview of the LAL platform’s development environment, architecture, code organization, testing strategy, code quality standards, contribution workflow, and operational tooling. It is designed for contributors who want to set up a local development environment, understand the system design, and extend the platform while maintaining high-quality, maintainable code.
 
 ## Project Structure
-Understanding the project organization will help you navigate and develop efficiently.
 
-### Root Directory Structure
-```
-look-a-like-match/
-├── src/                        # Source code (development)
-│   ├── modules/                # Feature modules (modular architecture)
-│   ├── cache/                  # Redis caching layer
-│   ├── clients/                # External service clients
-│   ├── config/                 # Application configuration
-│   ├── exceptions/             # Custom error classes
-│   ├── middlewares/            # Express middleware functions
-│   ├── processors/             # Background job processors
-│   ├── utils/                  # Utility functions
-│   ├── app.ts                  # Express app setup
-│   ├── constants.ts            # Application constants
-│   ├── sentry.ts               # Error tracking configuration
-│   └── server.ts               # Application entry point
-├── build/                      # Compiled code (production)
-├── logs/                       # Application logs
-├── node_modules/               # Dependencies
-├── .env                        # Environment variables (gitignored)
-├── .env.example                # Environment template
-├── .eslintrc.json              # ESLint configuration
-├── .gitignore                  # Git ignore rules
-├── .prettierrc                 # Prettier configuration
-├── DEVELOPMENT.md              # This file
-├── ecosystem.config.js         # PM2 configuration
-├── nodemon.json                # Nodemon configuration
-├── package.json                # Project metadata & scripts
-├── package-lock.json           # Dependency lock file
-└── tsconfig.json               # TypeScript configuration
-```
+The LAL backend follows a modular, layered architecture:
 
-### Module-Based Architecture
-Each feature is organized as a self-contained module with consistent structure:
-```
-src/modules/<feature-name>/
-├── route.ts           # Express route definitions
-├── controller.ts      # HTTP request handlers
-├── service.ts         # Business logic layer
-└── repo.ts           # Database repository (TypeORM)
-```
-
-### Available Modules
-The application includes the following feature modules:
-- **admin** - Administrative functions and user management
-- **auth** - Authentication and authorization
-- **blocked-user** - User blocking functionality
-- **chat** - Real-time messaging system
-- **dating-preference** - User dating preferences
-- **interest** - User interests and hobbies
-- **language** - Multi-language support
-- **lifestyle-preference** - Lifestyle compatibility settings
-- **match** - Matching algorithm and suggestions
-- **notification** - Push notifications and alerts
-- **otp** - One-time password verification
-- **prompt** - User prompts and questions
-- **reaction** - Reactions and interactions
-- **removed-user** - User removal and soft deletes
-- **role** - Role-based access control
-- **user** - Core user management
-- **user-photo** - Photo uploads and management
-- **user-profile** - User profile information
-- **user-prompt** - User prompt responses
-
-### Module Example: User Module
-```
-src/modules/user/
-├── route.ts              # Defines /api/v1/users endpoints
-├── controller.ts         # Handles HTTP requests, validation
-├── service.ts           # Business logic, orchestration
-└── repo.ts              # Database queries using TypeORM
-```
-
-**Flow:**
-1. **Route** → Receives HTTP request
-2. **Controller** → Validates input, calls service
-3. **Service** → Executes business logic, calls repository
-4. **Repository** → Performs database operations
-
-**Section sources**
-- [Development.md](file://docs/development/Development.md#L69-L151)
-
-## Core Components
-- Express application bootstrap and routing registration are centralized in the Express app file. Authentication and authorization middleware are applied globally to enforce access control.
-- The server initializes database connections, Redis, Socket.IO, and background queue consumers on startup.
-- TypeORM DataSource defines entities, connection settings, and migration paths.
-- Authentication middleware validates tokens and enforces role-based access for admin routes.
-
-**Section sources**
-- [src/app.ts](file://src/app.ts#L1-L68)
-- [src/server.ts](file://src/server.ts#L1-L37)
-- [src/config/data-source.ts](file://src/config/data-source.ts#L1-L74)
-- [src/middlewares/auth.middleware.ts](file://src/middlewares/auth.middleware.ts#L1-L173)
-
-## Architecture Overview
-The system uses a layered architecture:
-- Presentation: Express routes and controllers
-- Application: Services orchestrating business logic
-- Persistence: TypeORM repositories and entities
-- Infrastructure: External clients (AWS S3/Rekognition, Firebase), Redis, logging, monitoring
+- Layered structure: configuration, middlewares, modules, queues, schedulers, utilities, and core application bootstrap.
+- Feature-based modules under src/modules organized by domain (e.g., user, chat, notification, subscription).
+- Shared infrastructure under src/config, src/cache, src/utils, and src/exceptions.
+- Build and runtime orchestration via scripts, Docker, and PM2 ecosystem configuration.
 
 ```mermaid
 graph TB
-CLIENT["Client Apps"]
-ROUTER["Express Router<br/>src/app.ts"]
-CTRL_USER["UserController<br/>src/modules/user/controller.ts"]
-SVC_USER["UserService<br/>src/modules/user/service.ts"]
-REPO_USER["User Repository<br/>src/modules/user/repo.ts"]
-ENTITIES["TypeORM Entities<br/>src/config/data-source.ts"]
-DB["PostgreSQL"]
-CACHE["Redis"]
-S3["AWS S3"]
-REK["AWS Rekognition"]
-FCM["Firebase Cloud Messaging"]
-CLIENT --> ROUTER
-ROUTER --> CTRL_USER
-CTRL_USER --> SVC_USER
-SVC_USER --> REPO_USER
-REPO_USER --> ENTITIES
-ENTITIES --> DB
-SVC_USER --> CACHE
-SVC_USER --> S3
-SVC_USER --> REK
-SVC_USER --> FCM
+subgraph "Runtime"
+Srv["Server Bootstrap<br/>src/server.ts"]
+App["Express App<br/>src/app.ts"]
+MW["Global Middleware<br/>src/middlewares/global.middleware.ts"]
+end
+subgraph "Domain Modules"
+ModUser["User Module<br/>src/modules/user/*"]
+ModChat["Chat Module<br/>src/modules/chat/*"]
+ModNotif["Notification Module<br/>src/modules/notification/*"]
+ModSub["Subscription Module<br/>src/modules/subscription/*"]
+end
+subgraph "Infra"
+DS["TypeORM DataSource<br/>src/config/data-source.ts"]
+Redis["Redis/ioredis<br/>src/config/redis.config.ts"]
+S3["AWS S3 Client<br/>src/config/aws-s3.config.ts"]
+Email["Nodemailer Transport<br/>src/config/email.config.ts"]
+Firebase["Firebase Admin<br/>src/config/firebase.config.ts"]
+Env["Environment Config<br/>src/config/env.config.ts"]
+end
+subgraph "Background"
+QMsg["Message Consumer<br/>src/queues/message/message.consumer.ts"]
+QNotif["Notification Consumer<br/>src/queues/notification/notification.consumer.ts"]
+QAnn["Announcement Consumer<br/>src/queues/announcement/announcement.consumer.ts"]
+SchSub["Subscription Scheduler<br/>src/schedulers/subscription.scheduler.ts"]
+end
+Srv --> App
+App --> MW
+App --> ModUser
+App --> ModChat
+App --> ModNotif
+App --> ModSub
+ModUser --> DS
+ModChat --> DS
+ModNotif --> DS
+ModSub --> DS
+ModUser --> Redis
+ModChat --> Redis
+ModNotif --> Redis
+ModSub --> Redis
+ModUser --> S3
+ModUser --> Email
+ModUser --> Firebase
+Srv --> DS
+Srv --> Redis
+Srv --> QMsg
+Srv --> QNotif
+Srv --> QAnn
+Srv --> SchSub
+Srv --> Env
 ```
 
 **Diagram sources**
-- [src/app.ts](file://src/app.ts#L1-L68)
-- [src/modules/user/controller.ts](file://src/modules/user/controller.ts#L1-L180)
-- [src/modules/user/service.ts](file://src/modules/user/service.ts#L1-L561)
-- [src/config/data-source.ts](file://src/config/data-source.ts#L1-L74)
+
+- [src/server.ts:1-39](../../src/server.ts#L1-L39)
+- [src/app.ts](../../src/app.ts)
+- [src/middlewares/global.middleware.ts](../../src/middlewares/global.middleware.ts)
+- [src/config/data-source.ts:1-80](../../src/config/data-source.ts#L1-L80)
+- [src/config/redis.config.ts:1-29](../../src/config/redis.config.ts#L1-L29)
+- [src/config/aws-s3.config.ts:1-12](../../src/config/aws-s3.config.ts#L1-L12)
+- [src/config/email.config.ts:1-22](../../src/config/email.config.ts#L1-L22)
+- [src/config/firebase.config.ts:1-9](../../src/config/firebase.config.ts#L1-L9)
+- [src/queues/message/message.consumer.ts](../../src/queues/message/message.consumer.ts)
+- [src/queues/notification/notification.consumer.ts](../../src/queues/notification/notification.consumer.ts)
+- [src/queues/announcement/announcement.consumer.ts](../../src/queues/announcement/announcement.consumer.ts)
+- [src/schedulers/subscription.scheduler.ts](../../src/schedulers/subscription.scheduler.ts)
+
+**Section sources**
+
+- [src/server.ts:1-39](../../src/server.ts#L1-L39)
+- [src/app.ts](../../src/app.ts)
+- [src/config/data-source.ts:1-80](../../src/config/data-source.ts#L1-L80)
+- [src/config/redis.config.ts:1-29](../../src/config/redis.config.ts#L1-L29)
+- [src/config/aws-s3.config.ts:1-12](../../src/config/aws-s3.config.ts#L1-L12)
+- [src/config/email.config.ts:1-22](../../src/config/email.config.ts#L1-L22)
+- [src/config/firebase.config.ts:1-9](../../src/config/firebase.config.ts#L1-L9)
+
+## Core Components
+
+- Application bootstrap initializes environment, connects to Postgres via TypeORM, starts Redis, boots Socket.IO, and registers queue consumers and schedulers.
+- Environment configuration enforces strict validation of required environment variables and exposes typed configuration for all subsystems.
+- Infrastructure clients encapsulate external integrations (Postgres, Redis, AWS S3, Nodemailer, Firebase).
+- Domain modules follow a consistent pattern: controller → service → repository → model, with DTOs and routes per module.
+
+Key responsibilities:
+
+- src/server.ts: orchestrates startup, initialization, and lifecycle hooks.
+- src/config/env.config.ts: validates and exposes environment variables.
+- src/config/data-source.ts: configures TypeORM with entities and migrations.
+- src/config/redis.config.ts: creates Redis connections for BullMQ and general client usage.
+- src/config/aws-s3.config.ts, src/config/email.config.ts, src/config/firebase.config.ts: configure third-party SDKs.
+- src/sentry.ts: attaches request context and logs errors to Sentry.
+
+**Section sources**
+
+- [src/server.ts:1-39](../../src/server.ts#L1-L39)
+- [src/config/env.config.ts:1-198](../../src/config/env.config.ts#L1-L198)
+- [src/config/data-source.ts:1-80](../../src/config/data-source.ts#L1-L80)
+- [src/config/redis.config.ts:1-29](../../src/config/redis.config.ts#L1-L29)
+- [src/config/aws-s3.config.ts:1-12](../../src/config/aws-s3.config.ts#L1-L12)
+- [src/config/email.config.ts:1-22](../../src/config/email.config.ts#L1-L22)
+- [src/config/firebase.config.ts:1-9](../../src/config/firebase.config.ts#L1-L9)
+- [src/sentry.ts:1-68](../../src/sentry.ts#L1-L68)
+
+## Architecture Overview
+
+The platform is a Node.js/Express application with:
+
+- Real-time communication via Socket.IO.
+- Asynchronous job processing via BullMQ queues.
+- Persistent storage via PostgreSQL with TypeORM.
+- Caching and background jobs via Redis.
+- Media storage via AWS S3.
+- Email delivery via Nodemailer/Gmail.
+- Device push tokens via Firebase Admin.
+- Monitoring via Sentry.
+
+```mermaid
+graph TB
+Client["Client Apps<br/>Web/Mobile"] --> API["HTTP API<br/>Express"]
+API --> AuthMW["Auth Middleware<br/>src/middlewares/auth.middleware.ts"]
+API --> CtrlUser["User Controller<br/>src/modules/user/controller.ts"]
+API --> CtrlChat["Chat Controller<br/>src/modules/chat/conversation/controller.ts"]
+API --> CtrlNotif["Notification Controller<br/>src/modules/notification/controller.ts"]
+API --> CtrlSub["Subscription Controller<br/>src/modules/subscription/controller.ts"]
+CtrlUser --> SvcUser["User Service<br/>src/modules/user/service.ts"]
+CtrlChat --> SvcChat["Chat Service<br/>src/modules/chat/conversation/service.ts"]
+CtrlNotif --> SvcNotif["Notification Service<br/>src/modules/notification/service.ts"]
+CtrlSub --> SvcSub["Subscription Service<br/>src/modules/subscription/service.ts"]
+SvcUser --> RepoUser["User Repo<br/>src/modules/user/repo.ts"]
+SvcChat --> RepoChat["Chat Repo<br/>src/modules/chat/conversation/repo.ts"]
+SvcNotif --> RepoNotif["Notification Repo<br/>src/modules/notification/repo.ts"]
+SvcSub --> RepoSub["Subscription Repo<br/>src/modules/subscription/repo.ts"]
+RepoUser --> DS["Postgres via TypeORM"]
+RepoChat --> DS
+RepoNotif --> DS
+RepoSub --> DS
+SvcUser --> Redis["Redis"]
+SvcChat --> Redis
+SvcNotif --> Redis
+SvcSub --> Redis
+SvcUser --> S3["AWS S3"]
+SvcUser --> Email["Nodemailer"]
+SvcUser --> Firebase["Firebase Admin"]
+API --> Socket["Socket.IO"]
+Socket --> Redis
+API --> MQ["BullMQ Queues"]
+MQ --> Redis
+```
+
+**Diagram sources**
+
+- [src/modules/user/controller.ts](../../src/modules/user/controller.ts)
+- [src/modules/user/service.ts](../../src/modules/user/service.ts)
+- [src/modules/user/repo.ts](../../src/modules/user/repo.ts)
+- [src/modules/chat/conversation/controller.ts](../../src/modules/chat/conversation/controller.ts)
+- [src/modules/notification/controller.ts](../../src/modules/notification/controller.ts)
+- [src/modules/subscription/controller.ts](../../src/modules/subscription/controller.ts)
+- [src/config/data-source.ts:1-80](../../src/config/data-source.ts#L1-L80)
+- [src/config/redis.config.ts:1-29](../../src/config/redis.config.ts#L1-L29)
+- [src/config/aws-s3.config.ts:1-12](../../src/config/aws-s3.config.ts#L1-L12)
+- [src/config/email.config.ts:1-22](../../src/config/email.config.ts#L1-L22)
+- [src/config/firebase.config.ts:1-9](../../src/config/firebase.config.ts#L1-L9)
+- [src/modules/chat/socket.ts](../../src/modules/chat/socket.ts)
+- [src/queues/message/message.consumer.ts](../../src/queues/message/message.consumer.ts)
+- [src/queues/notification/notification.consumer.ts](../../src/queues/notification/notification.consumer.ts)
 
 ## Detailed Component Analysis
 
-### Module Pattern and Naming Conventions
-- Each feature module follows a consistent structure: route.ts, controller.ts, service.ts, repo.ts, DTOs, enums, messages, and optional middleware.
-- Route files define HTTP endpoints and wire them to controller methods.
-- Controllers handle request validation, extract user context, and delegate to services.
-- Services encapsulate business logic, orchestrate repositories, external clients, and caches.
-- Repositories abstract database operations using TypeORM.
+### Environment and Configuration
+
+- Required environment variables are validated at startup; missing keys cause immediate termination.
+- Typed configuration groups cover app, database, JWT, Redis, SMTP, OAuth providers, encryption, AWS, and Sentry.
+- DataSource uses production-aware migrations and SSL settings.
+- Redis client includes readiness checks and exponential backoff strategy.
+- AWS S3 client is configured with IAM credentials and region from environment.
+- Nodemailer transport is initialized with Gmail and verification callback.
+- Firebase Admin is initialized with a service account key.
 
 ```mermaid
 flowchart TD
-Start(["HTTP Request"]) --> Route["Route Handler<br/>route.ts"]
-Route --> Controller["Controller Method<br/>controller.ts"]
-Controller --> Validation["Validation & DTO Binding"]
-Validation --> Service["Service Method<br/>service.ts"]
-Service --> Repo["Repository Calls<br/>repo.ts"]
-Repo --> DB["PostgreSQL"]
-Service --> External["External Clients<br/>AWS, Firebase, Redis"]
-Service --> Cache["Redis Cache"]
-Service --> Result["Formatted Response"]
-Result --> End(["HTTP Response"])
+Start(["Process Start"]) --> LoadEnv["Load .env<br/>dotenv"]
+LoadEnv --> Validate["Validate Required Env Vars"]
+Validate --> Valid{"All Present?"}
+Valid --> |No| Fail["Exit Process with Error"]
+Valid --> |Yes| InitDS["Initialize TypeORM DataSource"]
+InitDS --> InitRedis["Connect Redis Client"]
+InitRedis --> BootAPI["Start HTTP Server"]
+BootAPI --> InitSockets["Initialize Socket.IO"]
+InitSockets --> StartQueues["Start Queue Consumers"]
+StartQueues --> Done(["Ready"])
 ```
 
 **Diagram sources**
-- [src/modules/user/route.ts](file://src/modules/user/route.ts#L1-L35)
-- [src/modules/user/controller.ts](file://src/modules/user/controller.ts#L1-L180)
-- [src/modules/user/service.ts](file://src/modules/user/service.ts#L1-L561)
+
+- [src/config/env.config.ts:1-198](../../src/config/env.config.ts#L1-L198)
+- [src/config/data-source.ts:1-80](../../src/config/data-source.ts#L1-L80)
+- [src/config/redis.config.ts:1-29](../../src/config/redis.config.ts#L1-L29)
+- [src/server.ts:1-39](../../src/server.ts#L1-L39)
 
 **Section sources**
-- [Development.md](file://docs/development/Development.md#L106-L151)
-- [src/modules/user/route.ts](file://src/modules/user/route.ts#L1-L35)
-- [src/modules/user/controller.ts](file://src/modules/user/controller.ts#L1-L180)
-- [src/modules/user/service.ts](file://src/modules/user/service.ts#L1-L561)
 
-### Authentication and Authorization Middleware
-- Authentication verifies Bearer tokens and attaches user claims to the request.
-- Authorization enforces role checks; admin routes require admin role, while others require user role.
-- Public routes are whitelisted for unauthenticated access.
+- [src/config/env.config.ts:1-198](../../src/config/env.config.ts#L1-L198)
+- [src/config/data-source.ts:1-80](../../src/config/data-source.ts#L1-L80)
+- [src/config/redis.config.ts:1-29](../../src/config/redis.config.ts#L1-L29)
+- [src/config/aws-s3.config.ts:1-12](../../src/config/aws-s3.config.ts#L1-L12)
+- [src/config/email.config.ts:1-22](../../src/config/email.config.ts#L1-L22)
+- [src/config/firebase.config.ts:1-9](../../src/config/firebase.config.ts#L1-L9)
+- [src/server.ts:1-39](../../src/server.ts#L1-L39)
+
+### Real-Time Communication (Socket.IO)
+
+- Socket.IO is initialized with the HTTP server and integrated with Redis adapter for horizontal scaling.
+- Event-driven modules emit and handle conversation, message, and user activity events.
 
 ```mermaid
 sequenceDiagram
-participant C as "Client"
-participant R as "Router<br/>src/app.ts"
-participant A as "Auth Middleware<br/>authenticate"
-participant Z as "Authorize Middleware<br/>authorize"
-participant Ctrl as "Controller<br/>controller.ts"
-C->>R : "HTTP Request"
-R->>A : "authenticate()"
-A-->>R : "Attach user or 401"
-R->>Z : "authorize()"
-Z-->>R : "Allow or 403"
-R->>Ctrl : "Invoke handler"
-Ctrl-->>C : "Response"
+participant Client as "Client"
+participant Server as "HTTP Server<br/>src/server.ts"
+participant Socket as "Socket.IO<br/>src/modules/chat/socket.ts"
+participant Redis as "Redis Adapter"
+Client->>Server : "HTTP Upgrade Request"
+Server->>Socket : "initializeSocket(server)"
+Socket->>Redis : "Connect with Redis URL"
+Redis-->>Socket : "Connected"
+Socket-->>Client : "Upgrade to WebSocket"
+Client->>Socket : "Join Room / Send Events"
+Socket-->>Client : "Broadcast / Acknowledge"
 ```
 
 **Diagram sources**
-- [src/app.ts](file://src/app.ts#L42-L62)
-- [src/middlewares/auth.middleware.ts](file://src/middlewares/auth.middleware.ts#L79-L173)
+
+- [src/server.ts:1-39](../../src/server.ts#L1-L39)
+- [src/modules/chat/socket.ts](../../src/modules/chat/socket.ts)
+- [src/config/redis.config.ts:1-29](../../src/config/redis.config.ts#L1-L29)
 
 **Section sources**
-- [src/middlewares/auth.middleware.ts](file://src/middlewares/auth.middleware.ts#L1-L173)
-- [src/app.ts](file://src/app.ts#L42-L62)
 
-### Migration Workflow
-- Migrations are managed via TypeORM CLI commands integrated into npm scripts.
-- Create, generate, run, and revert migrations using dedicated scripts.
+- [src/server.ts:1-39](../../src/server.ts#L1-L39)
+- [src/modules/chat/socket.ts](../../src/modules/chat/socket.ts)
+- [src/config/redis.config.ts:1-29](../../src/config/redis.config.ts#L1-L29)
 
-```mermaid
-flowchart TD
-Dev["Developer"] --> Create["npm run migrate:create -- <Name>"]
-Dev --> Generate["npm run migrate:generate"]
-Dev --> Run["npm run migrate:run"]
-Dev --> Revert["npm run migrate:revert"]
-Run --> DB["PostgreSQL Schema Updated"]
-```
+### Background Jobs and Scheduling
 
-**Diagram sources**
-- [package.json](file://package.json#L20-L23)
-- [src/config/data-source.ts](file://src/config/data-source.ts#L71-L71)
-
-**Section sources**
-- [package.json](file://package.json#L20-L23)
-- [src/config/data-source.ts](file://src/config/data-source.ts#L71-L71)
-
-### Testing Guidelines
-- Unit tests: Place near the code under test (e.g., service tests alongside service.ts).
-- Integration tests: Validate controller-to-service flows and repository interactions.
-- Mock external dependencies (AWS, Redis, database) to isolate units.
-- Use deterministic fixtures and cleanup after tests.
-- Keep tests focused, fast, and deterministic.
-
-### Pull Request and Code Review Workflow
-- Branch from develop, keep commits small and focused.
-- Include tests and documentation updates.
-- Run linting and formatting locally before committing.
-- Open PRs targeting develop; request reviews from maintainers.
-- Resolve comments promptly and re-run checks.
-
-### Continuous Integration and Deployment
-- CI/CD is configured via GitHub Actions; the workflow file is present but currently disabled.
-- Deployment to production targets an EC2 instance using SSH, PM2, and environment variables.
+- Message, Notification, and Announcement consumers subscribe to their respective BullMQ queues and process jobs asynchronously.
+- Subscription scheduler is present for recurring tasks (currently commented out in server bootstrap).
 
 ```mermaid
 sequenceDiagram
-participant Dev as "Developer"
-participant GH as "GitHub Actions<br/>.github/workflows/deploy.yml"
-participant EC2 as "EC2 Server"
-participant PM2 as "PM2"
-Dev->>GH : "Push to branch"
-GH->>EC2 : "SSH & Deploy"
-EC2->>EC2 : "Install deps, build"
-EC2->>PM2 : "Start app"
-PM2-->>Dev : "Service available"
+participant Producer as "Job Producer"
+participant Queue as "BullMQ Queue"
+participant Worker as "Queue Consumer<br/>src/queues/*/consumer.ts"
+participant Handler as "Handler Function"
+Producer->>Queue : "add(jobData)"
+Worker->>Queue : "getNextJob()"
+Queue-->>Worker : "Job Payload"
+Worker->>Handler : "process(payload)"
+Handler-->>Worker : "Result / Error"
+Worker->>Queue : "ack/nack"
 ```
 
 **Diagram sources**
-- [.github/workflows/deploy.yml](file://.github/workflows/deploy.yml#L1-L101)
+
+- [src/queues/message/message.consumer.ts](../../src/queues/message/message.consumer.ts)
+- [src/queues/notification/notification.consumer.ts](../../src/queues/notification/notification.consumer.ts)
+- [src/queues/announcement/announcement.consumer.ts](../../src/queues/announcement/announcement.consumer.ts)
+- [src/schedulers/subscription.scheduler.ts](../../src/schedulers/subscription.scheduler.ts)
 
 **Section sources**
-- [.github/workflows/deploy.yml](file://.github/workflows/deploy.yml#L1-L101)
+
+- [src/queues/message/message.consumer.ts](../../src/queues/message/message.consumer.ts)
+- [src/queues/notification/notification.consumer.ts](../../src/queues/notification/notification.consumer.ts)
+- [src/queues/announcement/announcement.consumer.ts](../../src/queues/announcement/announcement.consumer.ts)
+- [src/schedulers/subscription.scheduler.ts](../../src/schedulers/subscription.scheduler.ts)
+
+### Module Pattern (User Module Example)
+
+Each domain module follows a consistent structure:
+
+- controller.ts: request handlers, DTO validation, and response formatting.
+- service.ts: business logic, orchestrating repositories and external clients.
+- repo.ts: data access via TypeORM repositories and queries.
+- model.ts: entity definitions and relations.
+- route.ts: route definitions and middleware bindings.
+- dto.ts: request/response DTOs with validation decorators.
+- enums.ts, types.ts, message.ts: shared types and constants.
+
+```mermaid
+classDiagram
+class UserController {
++create(request, response)
++getById(request, response)
++updateProfile(request, response)
+}
+class UserService {
++create(userData)
++findUserById(id)
++updateProfile(userId, data)
+}
+class UserRepository {
++save(entity)
++findOneBy(options)
++createQueryBuilder()
+}
+class UserModel {
++id
++email
++createdAt
+}
+UserController --> UserService : "calls"
+UserService --> UserRepository : "uses"
+UserRepository --> UserModel : "manipulates"
+```
+
+**Diagram sources**
+
+- [src/modules/user/controller.ts](../../src/modules/user/controller.ts)
+- [src/modules/user/service.ts](../../src/modules/user/service.ts)
+- [src/modules/user/repo.ts](../../src/modules/user/repo.ts)
+- [src/modules/user/model.ts](../../src/modules/user/model.ts)
+
+**Section sources**
+
+- [src/modules/user/controller.ts](../../src/modules/user/controller.ts)
+- [src/modules/user/service.ts](../../src/modules/user/service.ts)
+- [src/modules/user/repo.ts](../../src/modules/user/repo.ts)
 
 ## Dependency Analysis
-- Build and runtime dependencies are declared in package.json.
-- Scripts integrate linting, formatting, TypeORM migrations, and development server.
-- Path aliases enable clean imports using @/ and are resolved at runtime and compile time.
+
+- Runtime dependencies include Express, TypeORM, Socket.IO, BullMQ, ioredis, AWS SDKs, bcrypt, jsonwebtoken, winston, cors, rate limiting, and others.
+- Development dependencies include TypeScript, ESLint with TypeScript plugin, Prettier, Husky, ts-node, and nodemon.
+- Scripts define dev, build, lint, format, TypeORM CLI commands, and migration helpers.
+- Path aliases and baseUrl in tsconfig.json enable clean imports with @/ prefixes.
 
 ```mermaid
 graph LR
-PKG["package.json"]
-ESL["ESLint<br/>.eslintrc.json"]
-PRET["Prettier<br/>.prettierrc"]
-HSK["Husky<br/>.husky/pre-commit"]
-TSC["TypeScript<br/>tsconfig.json"]
-APP["src/app.ts"]
-SRV["src/server.ts"]
-PKG --> ESL
-PKG --> PRET
-PKG --> HSK
-ESL --> APP
-ESL --> SRV
-PRET --> APP
-PRET --> SRV
-TSC --> APP
-TSC --> SRV
+Pkg["package.json Scripts"] --> Dev["Dev Server<br/>nodemon"]
+Pkg --> Build["Build<br/>tsc"]
+Pkg --> Lint["Lint<br/>eslint .ts"]
+Pkg --> Format["Format<br/>prettier"]
+Pkg --> Migs["Migrations<br/>typeorm-ts-node-commonjs"]
+TS["tsconfig.json"] --> Aliases["@/* -> src/*"]
+TS --> Strict["Strict Mode"]
+TS --> Decorators["Decorator Metadata"]
+ESL["ESLint Config"] --> Extends["Airbnb + TS Base + Prettier"]
+ESL --> Rules["Rules: no-console, no-unused-vars, prefer-default-export off"]
+Prettier[".prettierrc"] --> Style["Semi, Trailing Comma, Single Quote, Print Width, Tabs"]
+Docker["Dockerfile"] --> Node22["node:22-alpine"]
+Docker --> Install["Install deps (CI)"]
+Docker --> BuildImg["Build artifacts"]
+DockerCompose["docker-compose.yml"] --> App["App Service"]
+DockerCompose --> Postgres["Postgres 16"]
+DockerCompose --> Redis["Redis 7"]
 ```
 
 **Diagram sources**
-- [package.json](file://package.json#L1-L108)
-- [.eslintrc.json](file://.eslintrc.json#L1-L30)
-- [.prettierrc](file://.prettierrc#L1-L9)
-- [.husky/pre-commit](file://.husky/pre-commit#L1-L5)
-- [tsconfig.json](file://tsconfig.json#L1-L28)
-- [src/app.ts](file://src/app.ts#L1-L68)
-- [src/server.ts](file://src/server.ts#L1-L37)
+
+- [package.json:12-25](../../package.json#L12-L25)
+- [tsconfig.json:1-28](../../tsconfig.json#L1-L28)
+- [.eslintrc.json:1-30](../../.eslintrc.json#L1-L30)
+- [.prettierrc:1-9](../../.prettierrc#L1-L9)
+- [Dockerfile:1-23](../../Dockerfile#L1-L23)
+- [docker-compose.yml:1-36](../../docker-compose.yml#L1-L36)
 
 **Section sources**
-- [package.json](file://package.json#L1-L108)
-- [tsconfig.json](file://tsconfig.json#L1-L28)
+
+- [package.json:12-25](../../package.json#L12-L25)
+- [tsconfig.json:1-28](../../tsconfig.json#L1-L28)
+- [.eslintrc.json:1-30](../../.eslintrc.json#L1-L30)
+- [.prettierrc:1-9](../../.prettierrc#L1-L9)
+- [Dockerfile:1-23](../../Dockerfile#L1-L23)
+- [docker-compose.yml:1-36](../../docker-compose.yml#L1-L36)
 
 ## Performance Considerations
-- Use pagination in service methods to limit result sets.
-- Leverage Redis caching for frequently accessed data and computed results.
-- Batch external API calls and avoid synchronous I/O in hot paths.
-- Monitor database queries and add indexes for common filters.
-- Use connection pooling and keep-alive settings appropriately.
-- Profile CPU and memory in staging and production environments.
+
+- Use Redis for caching hot data and rate limiting; configure connection retry strategy and readiness checks.
+- Tune TypeORM pool size and connection timeouts for Postgres.
+- Enable source maps during development for accurate stack traces; disable in production.
+- Monitor long-running queue jobs and worker backpressure; consider job prioritization and DLQ handling.
+- Use AWS S3 transfer acceleration and signed URLs for efficient media delivery.
+- Apply request throttling and input validation to reduce load on endpoints.
+- Profile CPU/memory using Node.js built-in profiler and integrate with monitoring tools.
+
+[No sources needed since this section provides general guidance]
 
 ## Troubleshooting Guide
+
 Common issues and resolutions:
 
-### 1. Port Already in Use
-**Error:**
-```
-Error: listen EADDRINUSE: address already in use :::3000
-```
-
-**Solution:**
-```bash
-# Find process using port 3000
-lsof -i :3000
-
-# Kill the process
-kill -9 <PID>
-
-# Or use different port in .env
-PORT=3001
-```
-
-### 2. Database Connection Failed
-**Error:**
-```
-Error: connect ECONNREFUSED 127.0.0.1:5432
-```
-
-**Solution:**
-```bash
-# Check if PostgreSQL is running
-service postgresql status
-
-# Start PostgreSQL
-service postgresql start
-
-# Verify connection
-psql -h localhost -U your_db_user -d lookalikematch_dev
-```
-
-### 3. Redis Connection Failed
-**Error:**
-```
-Error: Redis connection refused
-```
-
-**Solution:**
-```bash
-# Start Redis server
-redis-server
-
-# Or as service
-service redis-server start
-
-# Test connection
-redis-cli ping  # Should return "PONG"
-```
-
-### 4. Module Alias Not Resolving
-**Error:**
-```
-Error: Cannot find module '@/services/user.service'
-```
-
-**Solution:**
-
-For development:
-```bash
-# Ensure tsconfig-paths is registered
-nodemon --exec ts-node -r tsconfig-paths/register src/server.ts
-```
-
-For production:
-```bash
-# Ensure module-alias is imported first in server.ts
-import 'module-alias/register';
-```
-
-### 5. TypeScript Compilation Errors
-**Error:**
-```
-error TS2307: Cannot find module '@/types'
-```
-
-**Solution:**
-```bash
-# Clear TypeScript cache
-rm -rf build/
-rm -rf node_modules/.cache
-
-# Reinstall dependencies
-npm install
-
-# Rebuild
-npm run build
-```
+- Missing environment variables: The environment loader exits immediately if any required key is missing. Verify .env and required keys.
+- Database connection failures: Confirm Postgres availability, credentials, and SSL settings; check migrations path resolution.
+- Redis connectivity: Ensure Redis is reachable and password/command are correct; inspect ping and error callbacks.
+- Queue workers not consuming: Verify Redis connectivity, queue names, and consumer registration order.
+- Socket.IO handshake failures: Check CORS, origin policies, and Redis adapter configuration.
+- Sentry context not attached: Ensure Sentry is initialized before routes and that user context is available on requests.
 
 **Section sources**
-- [Development.md](file://docs/development/Development.md#L573-L693)
+
+- [src/config/env.config.ts:1-198](../../src/config/env.config.ts#L1-L198)
+- [src/config/data-source.ts:1-80](../../src/config/data-source.ts#L1-L80)
+- [src/config/redis.config.ts:1-29](../../src/config/redis.config.ts#L1-L29)
+- [src/sentry.ts:1-68](../../src/sentry.ts#L1-L68)
 
 ## Conclusion
-This guide consolidates the development workflow, standards, and operational practices for the Look-A-Like Match platform. By following the established patterns—module-first architecture, strict linting/formatting, robust middleware, and migration discipline—you can contribute effectively and maintain code quality at scale.
+
+This guide outlined the LAL platform’s development setup, architecture, and operational practices. By following the environment configuration, module conventions, and quality gates (linting, formatting, and pre-commit hooks), contributors can reliably develop, test, and deploy features while maintaining system stability and scalability.
+
+[No sources needed since this section summarizes without analyzing specific files]
 
 ## Appendices
 
-### Coding Standards and Tooling
-- ESLint configuration extends Airbnb base and TypeScript recommended rules, integrates Prettier, and enforces strict rules for console usage and unused variables.
-- Prettier formatting rules enforce semicolons, trailing commas, single quotes, print width, tab width, and arrow parens.
-- Husky pre-commit hook runs linting to prevent committing problematic code.
+### A. Development Environment Setup
+
+- Node.js: Use the Node.js version specified in the Dockerfile base image for consistency.
+- Package manager: npm is used across scripts and Docker images.
+- IDE recommendations:
+  - VS Code with TypeScript and ESLint extensions.
+  - Enable “Format on Save” with Prettier and set ESLint as default formatter.
+  - Configure path aliases to resolve @/\* imports.
+- Local run:
+  - Start Postgres and Redis using docker-compose.
+  - Set required environment variables.
+  - Run dev script to start the server with hot reload.
+- Production build and deployment:
+  - Build TypeScript artifacts.
+  - Use PM2 ecosystem configuration for cluster mode.
 
 **Section sources**
-- [.eslintrc.json](file://.eslintrc.json#L1-L30)
-- [.prettierrc](file://.prettierrc#L1-L9)
-- [.husky/pre-commit](file://.husky/pre-commit#L1-L5)
 
-### Development Workflow Checklist
-- Install prerequisites and clone the repository.
-- Install dependencies and set up Git hooks.
-- Configure environment variables from the example template.
-- Start the development server and verify health checks.
-- Run linting and formatting before committing.
+- [Dockerfile:1-23](../../Dockerfile#L1-L23)
+- [docker-compose.yml:1-36](../../docker-compose.yml#L1-L36)
+- [ecosystem.config.json:1-18](../../ecosystem.config.json#L1-L18)
+- [package.json:12-25](../../package.json#L12-L25)
 
-**Section sources**
-- [Development.md](file://docs/development/Development.md#L18-L66)
+### B. Code Quality Standards
 
-### Production Startup and Scaling
-- Build the project and start the server using PM2 with cluster mode.
-- Ensure environment variables are present and services are reachable.
-
-**Section sources**
-- [Development.md](file://docs/development/Development.md#L380-L413)
-- [ecosystem.config.json](file://ecosystem.config.json#L1-L18)
-
-### Module Aliases Configuration
-Module aliases allow you to use clean import paths like `@/services/user` instead of `../../../services/user`.
-
-#### Development Mode (`npm run dev`)
-**Module Alias Resolution:**
-```
-@/ → src/
-```
-
-**Configuration Files:**
-
-1. **`tsconfig.json`** - TypeScript path mapping:
-```json
-{
-  "compilerOptions": {
-    "paths": {
-      "@/*": ["src/*"],
-      "@/modules/*": ["src/modules/*"]
-    }
-  }
-}
-```
-
-2. **`package.json`** - Runtime module aliases:
-```json
-{
-  "_moduleAliases": {
-    "@": "src"
-  }
-}
-```
-
-3. **`nodemon.json`** - Register paths on startup:
-```json
-{
-  "execMap": {
-    "ts": "ts-node -r tsconfig-paths/register"
-  }
-}
-```
-
-**Example Usage in Development:**
-```typescript
-// Instead of this:
-import { UserService } from '../../../modules/user/service';
-import { authMiddleware } from '../../../middlewares/auth';
-
-// Use this:
-import { UserService } from '@/modules/user/service';
-import { authMiddleware } from '@/middlewares/auth';
-```
-
-#### Production Mode (`npm run build` + `npm start`)
-**Module Alias Resolution:**
-```
-@/ → build/
-```
-
-**Configuration:**
-
-1. **`tsconfig.json`** - Compiles with path mappings
-2. **`package.json`** - Update `_moduleAliases` for production:
-```json
-{
-  "_moduleAliases": {
-    "@": "build"
-  }
-}
-```
-
-3. **`src/server.ts`** - Register aliases at startup:
-```typescript
-import 'module-alias/register'; // Must be first import
-import express from 'express';
-// ... rest of imports
-```
+- ESLint:
+  - Extends Airbnb JS/TS base, TypeScript recommended rules, and Prettier integration.
+  - Enforces no-console, ignores unused args prefixed with underscore, and disables default export preference.
+- Prettier:
+  - Semicolons, trailing commas, single quotes, print width 100, tabs width 2, arrow parens always.
+- Pre-commit:
+  - Husky prepares installation except in production/CI environments.
+- Formatting and linting:
+  - Use npm scripts to format and lint TypeScript files.
 
 **Section sources**
-- [Development.md](file://docs/development/Development.md#L416-L522)
 
-### Code Quality
-#### Linting
-Check code for style and syntax issues:
-```bash
-npm run lint
-```
+- [.eslintrc.json:1-30](../../.eslintrc.json#L1-L30)
+- [.prettierrc:1-9](../../.prettierrc#L1-L9)
+- [package.json:24](../../package.json#L24)
 
-Automatically fix linting issues:
-```bash
-npm run lint:fix
-```
+### C. Testing Strategy
 
-#### Code Formatting
-Format code with Prettier:
-```bash
-npm run format
-```
-
-#### ESLint Configuration
-The project uses:
-- **TypeScript ESLint** for TypeScript-specific rules
-- **Prettier** for consistent formatting
-- **Airbnb style guide** as base configuration
-
-#### Pre-commit Hooks
-Husky runs linting and formatting before each commit:
-
-1. Staged files are linted
-2. Code is formatted automatically
-3. Commit is blocked if errors exist
-
-To bypass (not recommended):
-```bash
-git commit --no-verify
-```
+- Unit tests: Place near the code under src/modules/<module>/ using a testing framework (e.g., Jest). Keep tests focused on pure functions and services.
+- Integration tests: Validate controller → service → repository flows with a test database instance.
+- End-to-end tests: Use a headless browser or HTTP client against a test environment with mocked external services.
+- Test data: Seed initial roles and prompts via migrations to ensure consistent test state.
 
 **Section sources**
-- [Development.md](file://docs/development/Development.md#L525-L571)
 
-### Building for Production
-#### Build Process
-The build process compiles TypeScript to JavaScript:
-```bash
-npm run build
-```
+- [migrations/1768558636088-InsertDefaultRoles.ts](../../migrations/1768558636088-InsertDefaultRoles.ts)
+- [migrations/1768908760771-AddIndexesToUserRelations.ts](../../migrations/1768908760771-AddIndexesToUserRelations.ts)
+- [migrations/1768977983637-InsertInitialPrompts.ts](../../migrations/1768977983637-InsertInitialPrompts.ts)
 
-**What happens:**
-1. TypeScript compiler (`tsc`) reads `tsconfig.json`
-2. Change module aliases to `build` in `package.json`
-3. All `.ts` files in `src/` are compiled to `.js` files
-4. Output is written to `build/` directory
-5. Type declarations (`.d.ts`) are generated
-6. Source maps are created for debugging
+### D. Contribution Guidelines
 
-#### Starting Production Server
-After building, start the production server:
-```bash
-npm start
-```
+- Branching:
+  - Use feature branches prefixed with feature/, fix/, chore/.
+  - Sync with upstream/main before opening PRs.
+- Pull Requests:
+  - Include a summary, motivation, and test coverage.
+  - Ensure linting and formatting pass locally.
+  - Request reviews from maintainers.
+- Commit hygiene:
+  - Keep commits small and focused.
+  - Reference issues in commit messages.
 
-**Important Notes:**
-- Uses compiled JavaScript from `build/` directory
-- Module aliases resolve to `build/` instead of `src/`
-- No automatic restart (use PM2 or similar in production)
-- Optimized for performance
+[No sources needed since this section provides general guidance]
 
-**Section sources**
-- [Development.md](file://docs/development/Development.md#L380-L413)
+### E. Common Development Tasks
 
-### Additional Resources
-- [TypeScript Documentation](https://www.typescriptlang.org/docs/)
-- [TypeORM Documentation](https://typeorm.io/)
-- [Express.js Guide](https://expressjs.com/en/guide/routing.html)
-- [Socket.IO Documentation](https://socket.io/docs/v4/)
-- [Redis Documentation](https://redis.io/documentation/)
-
-### Support
-For issues and questions:
-- **Bug Reports**: [GitHub Issues](https://github.com/LaunchBoxGlobal/LAL-Backend/issues)
-- **Email**: afshal.hassan@launchboxglobal.co
+- Add a new domain module:
+  - Create controller, service, repo, model, route, dto, enums, and message files under src/modules/<new-module>.
+  - Register routes in app.ts and ensure middleware is applied.
+  - Add entity to TypeORM DataSource entities array.
+  - Add Redis cache keys and queue producers/consumers if needed.
+- Introduce a new queue job:
+  - Define producer in the appropriate service.
+  - Create consumer and register it in server bootstrap.
+  - Add handler logic and error handling.
+- Extend environment variables:
+  - Add to required list in env.config.ts validation.
+  - Export typed value in ENV object.
+  - Update .env.example and docker-compose env_file entries.
 
 **Section sources**
-- [Development.md](file://docs/development/Development.md#L696-L717)
+
+- [src/config/env.config.ts:1-198](../../src/config/env.config.ts#L1-L198)
+- [src/config/data-source.ts:1-80](../../src/config/data-source.ts#L1-L80)
+- [src/server.ts:1-39](../../src/server.ts#L1-L39)
+
+### F. Debugging and Profiling
+
+- Debugging:
+  - Use Node.js inspector with your IDE to attach breakpoints.
+  - Log request context and user info via Sentry integration.
+  - Inspect Redis keys and queue contents using CLI tools.
+- Profiling:
+  - Use Node.js built-in profiler and CPU/heap snapshots.
+  - Monitor slow SQL queries via TypeORM logging and Postgres logs.
+  - Track latency in Socket.IO rooms and queue processing throughput.
+
+**Section sources**
+
+- [src/sentry.ts:1-68](../../src/sentry.ts#L1-L68)
+- [src/config/redis.config.ts:1-29](../../src/config/redis.config.ts#L1-L29)

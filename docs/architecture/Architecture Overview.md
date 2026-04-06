@@ -2,24 +2,26 @@
 
 <cite>
 **Referenced Files in This Document**
-- [package.json](file://package.json)
-- [src/server.ts](file://src/server.ts)
-- [src/app.ts](file://src/app.ts)
-- [src/config/env.config.ts](file://src/config/env.config.ts)
-- [src/config/data-source.ts](file://src/config/data-source.ts)
-- [src/config/redis.config.ts](file://src/config/redis.config.ts)
-- [src/config/aws-s3.config.ts](file://src/config/aws-s3.config.ts)
-- [src/config/aws-rekognition.config.ts](file://src/config/aws-rekognition.config.ts)
-- [src/middlewares/auth.middleware.ts](file://src/middlewares/auth.middleware.ts)
-- [src/middlewares/logging.middleware.ts](file://src/middlewares/logging.middleware.ts)
-- [src/middlewares/global.middleware.ts](file://src/middlewares/global.middleware.ts)
-- [src/utils/cache.util.ts](file://src/utils/cache.util.ts)
-- [src/utils/s3.util.ts](file://src/utils/s3.util.ts)
-- [src/queues/message/message.consumer.ts](file://src/queues/message/message.consumer.ts)
-- [src/queues/notification/notification.consumer.ts](file://src/queues/notification/notification.consumer.ts)
+- [package.json](../../package.json)
+- [app.ts](../../src/app.ts)
+- [server.ts](../../src/server.ts)
+- [env.config.ts](../../src/config/env.config.ts)
+- [data-source.ts](../../src/config/data-source.ts)
+- [redis.config.ts](../../src/config/redis.config.ts)
+- [aws-s3.config.ts](../../src/config/aws-s3.config.ts)
+- [aws-rekognition.config.ts](../../src/config/aws-rekognition.config.ts)
+- [auth.middleware.ts](../../src/middlewares/auth.middleware.ts)
+- [global.middleware.ts](../../src/middlewares/global.middleware.ts)
+- [socket.ts](../../src/modules/chat/socket.ts)
+- [user.controller.ts](../../src/modules/user/controller.ts)
+- [user.service.ts](../../src/modules/user/service.ts)
+- [user.repo.ts](../../src/modules/user/repo.ts)
+- [message.consumer.ts](../../src/queues/message/message.consumer.ts)
+- [notification.consumer.ts](../../src/queues/notification/notification.consumer.ts)
 </cite>
 
 ## Table of Contents
+
 1. [Introduction](#introduction)
 2. [Project Structure](#project-structure)
 3. [Core Components](#core-components)
@@ -29,360 +31,419 @@
 7. [Performance Considerations](#performance-considerations)
 8. [Troubleshooting Guide](#troubleshooting-guide)
 9. [Conclusion](#conclusion)
+10. [Appendices](#appendices)
 
 ## Introduction
-This document presents the architecture of the Look-A-Like Match platform. It describes the high-level system design, layered architecture, modular structure, and component interactions. The platform is built with Express.js, TypeScript, and integrates TypeORM for persistence, Socket.IO for real-time communication, BullMQ for asynchronous job processing, and AWS services (S3 and Rekognition) for media storage and facial recognition. Cross-cutting concerns include authentication, authorization, caching, logging, error handling, and observability via Sentry.
+
+This document presents the architecture of the LAL Backend Platform, a scalable, real-time, and enterprise-grade dating platform. It describes the layered architecture with Domain-Driven Design (DDD) principles, system boundaries, and component interactions across controllers, services, repositories, and external integrations. It also documents the technology stack, infrastructure requirements, scalability considerations, deployment topology, and cross-cutting concerns such as security, monitoring, and error handling.
 
 ## Project Structure
-The backend follows a modular, feature-based structure under src/modules, with shared utilities, configuration, and infrastructure under src/config, src/utils, and src/queues. The application initializes HTTP server, Socket.IO, database, Redis, and background workers during startup.
+
+The backend follows a modular, feature-based structure under src/modules, with clear separation of concerns:
+
+- Application bootstrap and routing live in src/app.ts and src/server.ts
+- Configuration for environment, database, Redis, AWS, and logging resides in src/config
+- Feature modules encapsulate domain logic (e.g., user, chat, notification, subscription)
+- Queues and schedulers manage background jobs and scheduled tasks
+- Middlewares enforce authentication, authorization, and validation
+- Utilities integrate AWS SDKs, caching, and messaging helpers
 
 ```mermaid
 graph TB
-subgraph "Application"
+subgraph "Application Layer"
 A["Express App<br/>src/app.ts"]
-B["Server Bootstrap<br/>src/server.ts"]
-C["TypeORM DataSource<br/>src/config/data-source.ts"]
-D["Redis Client<br/>src/config/redis.config.ts"]
-E["AWS S3 Client<br/>src/config/aws-s3.config.ts"]
-F["AWS Rekognition Client<br/>src/config/aws-rekognition.config.ts"]
+S["HTTP Server<br/>src/server.ts"]
 end
-subgraph "Modules"
-M1["Auth Module"]
-M2["Chat Module"]
-M3["User Module"]
-M4["Notification Module"]
-M5["Admin Module"]
-M6["Other Feature Modules"]
+subgraph "Middlewares"
+M1["Auth Middleware<br/>src/middlewares/auth.middleware.ts"]
+M2["Global Error Handler<br/>src/middlewares/global.middleware.ts"]
 end
-subgraph "Background Jobs"
-Q1["Message Consumer<br/>src/queues/message/message.consumer.ts"]
-Q2["Notification Consumer<br/>src/queues/notification/notification.consumer.ts"]
-end
-B --> A
-B --> C
-B --> D
-B --> Q1
-B --> Q2
-A --> M1
-A --> M2
-A --> M3
-A --> M4
-A --> M5
-A --> M6
-M3 --> C
-M2 --> D
-M2 --> A
-M4 --> D
-M4 --> Q2
-M3 --> E
-M3 --> F
-```
-
-**Diagram sources**
-- [src/server.ts](file://src/server.ts#L1-L37)
-- [src/app.ts](file://src/app.ts#L1-L68)
-- [src/config/data-source.ts](file://src/config/data-source.ts#L1-L70)
-- [src/config/redis.config.ts](file://src/config/redis.config.ts#L1-L25)
-- [src/config/aws-s3.config.ts](file://src/config/aws-s3.config.ts#L1-L11)
-- [src/config/aws-rekognition.config.ts](file://src/config/aws-rekognition.config.ts#L1-L11)
-- [src/queues/message/message.consumer.ts](file://src/queues/message/message.consumer.ts#L1-L49)
-- [src/queues/notification/notification.consumer.ts](file://src/queues/notification/notification.consumer.ts#L1-L52)
-
-**Section sources**
-- [src/server.ts](file://src/server.ts#L1-L37)
-- [src/app.ts](file://src/app.ts#L1-L68)
-
-## Core Components
-- Express Application: Central HTTP server with CORS, JSON parsing, logging, health endpoint, authentication/authorization middleware, routes, and global error handler.
-- Data Access Layer: TypeORM DataSource configured for PostgreSQL with entity registration and migrations.
-- Caching Layer: Redis-backed CacheUtil with helpers for key generation, TTL, filtering-aware caching, and set operations.
-- Real-Time Layer: Socket.IO initialized at server startup for chat and activity events.
-- Background Processing: BullMQ Workers consuming “messages” and “notifications” queues.
-- AWS Integrations: S3 client for uploads/deletes and Rekognition client for facial recognition collection operations.
-- Middleware Stack: Authentication/authorization, global error handling, and structured request/response logging.
-
-**Section sources**
-- [src/app.ts](file://src/app.ts#L1-L68)
-- [src/config/data-source.ts](file://src/config/data-source.ts#L1-L70)
-- [src/config/redis.config.ts](file://src/config/redis.config.ts#L1-L25)
-- [src/utils/cache.util.ts](file://src/utils/cache.util.ts#L1-L347)
-- [src/server.ts](file://src/server.ts#L1-L37)
-- [src/queues/message/message.consumer.ts](file://src/queues/message/message.consumer.ts#L1-L49)
-- [src/queues/notification/notification.consumer.ts](file://src/queues/notification/notification.consumer.ts#L1-L52)
-- [src/config/aws-s3.config.ts](file://src/config/aws-s3.config.ts#L1-L11)
-- [src/config/aws-rekognition.config.ts](file://src/config/aws-rekognition.config.ts#L1-L11)
-
-## Architecture Overview
-The system employs a layered architecture:
-- Presentation Layer: Express routes grouped per module, centralized in src/app.ts.
-- Business Logic Layer: Controllers and Services within each module, with DTO validation and business rules.
-- Data Access Layer: TypeORM repositories and entities, with migrations and connection pooling.
-- Infrastructure Layer: Redis for caching and background jobs, PostgreSQL for persistence, AWS S3/Rekognition for media and facial recognition.
-
-```mermaid
-graph TB
-subgraph "Presentation"
-R["Routes<br/>src/app.ts"]
-end
-subgraph "Business Logic"
-CTRL["Controllers<br/>modules/*/controller.ts"]
-SVC["Services<br/>modules/*/service.ts"]
-DTO["DTOs & Validation<br/>modules/*/dto.ts"]
-end
-subgraph "Data Access"
-ORM["TypeORM Entities & Repositories<br/>src/config/data-source.ts"]
-PG["PostgreSQL"]
+subgraph "Feature Modules"
+U["User Module<br/>controller/service/repo"]
+C["Chat Module<br/>socket/events"]
+NQ["Notification Queue<br/>consumer"]
+MQ["Message Queue<br/>consumer"]
 end
 subgraph "Infrastructure"
-REDIS["Redis"]
-S3["AWS S3"]
-REK["AWS Rekognition"]
-SQS["BullMQ Queues"]
+DB["PostgreSQL via TypeORM<br/>src/config/data-source.ts"]
+R["Redis (BullMQ)<br/>src/config/redis.config.ts"]
+S3["AWS S3<br/>src/config/aws-s3.config.ts"]
+REK["AWS Rekognition<br/>src/config/aws-rekognition.config.ts"]
 end
-R --> CTRL
-CTRL --> SVC
-SVC --> DTO
-SVC --> ORM
-ORM --> PG
-SVC --> REDIS
-SVC --> S3
-SVC --> REK
-SVC --> SQS
+S --> A
+A --> M1
+A --> M2
+A --> U
+A --> C
+A --> NQ
+A --> MQ
+U --> DB
+C --> R
+NQ --> R
+MQ --> R
+U --> S3
+U --> REK
 ```
 
 **Diagram sources**
-- [src/app.ts](file://src/app.ts#L1-L68)
-- [src/config/data-source.ts](file://src/config/data-source.ts#L1-L70)
-- [src/config/redis.config.ts](file://src/config/redis.config.ts#L1-L25)
-- [src/config/aws-s3.config.ts](file://src/config/aws-s3.config.ts#L1-L11)
-- [src/config/aws-rekognition.config.ts](file://src/config/aws-rekognition.config.ts#L1-L11)
-- [src/queues/message/message.consumer.ts](file://src/queues/message/message.consumer.ts#L1-L49)
-- [src/queues/notification/notification.consumer.ts](file://src/queues/notification/notification.consumer.ts#L1-L52)
+
+- [app.ts:1-76](../../src/app.ts#L1-L76)
+- [server.ts:1-39](../../src/server.ts#L1-L39)
+- [auth.middleware.ts:1-226](../../src/middlewares/auth.middleware.ts#L1-L226)
+- [global.middleware.ts:1-58](../../src/middlewares/global.middleware.ts#L1-L58)
+- [data-source.ts:1-80](../../src/config/data-source.ts#L1-L80)
+- [redis.config.ts:1-29](../../src/config/redis.config.ts#L1-L29)
+- [aws-s3.config.ts:1-12](../../src/config/aws-s3.config.ts#L1-L12)
+- [aws-rekognition.config.ts:1-11](../../src/config/aws-rekognition.config.ts#L1-L11)
+- [user.controller.ts:1-373](../../src/modules/user/controller.ts#L1-L373)
+- [user.service.ts:1-793](../../src/modules/user/service.ts#L1-L793)
+- [user.repo.ts:1-800](../../src/modules/user/repo.ts#L1-L800)
+- [socket.ts:1-111](../../src/modules/chat/socket.ts#L1-L111)
+- [message.consumer.ts:1-49](../../src/queues/message/message.consumer.ts#L1-L49)
+- [notification.consumer.ts:1-58](../../src/queues/notification/notification.consumer.ts#L1-L58)
+
+**Section sources**
+
+- [app.ts:1-76](../../src/app.ts#L1-L76)
+- [server.ts:1-39](../../src/server.ts#L1-L39)
+
+## Core Components
+
+- Express application and routing: Centralized in src/app.ts with route registration per module and global error handling.
+- HTTP server initialization: src/server.ts initializes database, Redis, Socket.IO, and starts queue consumers.
+- Environment configuration: src/config/env.config.ts validates and exposes environment variables for app, database, Redis, JWT, SMTP, OAuth, AWS, and encryption.
+- Data access: TypeORM DataSource (PostgreSQL) configured in src/config/data-source.ts with entity mappings and migrations.
+- Real-time communication: Socket.IO server configured in src/modules/chat/socket.ts with middleware and connection lifecycle.
+- Background processing: BullMQ workers consume jobs from Redis for notifications and messages.
+- Authentication and authorization: JWT-based middleware validates tokens, checks suspension status, and enforces role-based access.
+- Cross-cutting concerns: Sentry logging and Winston-based logging are wired for observability and structured logs.
+
+**Section sources**
+
+- [app.ts:1-76](../../src/app.ts#L1-L76)
+- [server.ts:1-39](../../src/server.ts#L1-L39)
+- [env.config.ts:1-198](../../src/config/env.config.ts#L1-L198)
+- [data-source.ts:1-80](../../src/config/data-source.ts#L1-L80)
+- [redis.config.ts:1-29](../../src/config/redis.config.ts#L1-L29)
+- [aws-s3.config.ts:1-12](../../src/config/aws-s3.config.ts#L1-L12)
+- [aws-rekognition.config.ts:1-11](../../src/config/aws-rekognition.config.ts#L1-L11)
+- [auth.middleware.ts:1-226](../../src/middlewares/auth.middleware.ts#L1-L226)
+- [global.middleware.ts:1-58](../../src/middlewares/global.middleware.ts#L1-L58)
+
+## Architecture Overview
+
+The system employs a layered architecture with DDD-style modules:
+
+- Presentation layer: Express routes and controllers orchestrate requests and responses.
+- Application layer: Services encapsulate use-case logic and coordinate repositories and external systems.
+- Domain layer: Repositories abstract persistence and encapsulate complex queries.
+- Infrastructure layer: Database, Redis, AWS SDKs, and logging form the supporting infrastructure.
+
+System boundaries:
+
+- Internal boundaries: Each module (user, chat, notification, etc.) encapsulates its own controller, service, repository, DTOs, and routes.
+- External boundaries: Integrations with PostgreSQL, Redis, AWS S3, AWS Rekognition, Firebase, and Sentry.
+
+```mermaid
+graph TB
+Client["Client Apps / Web"]
+API["REST API Gateway<br/>Express App"]
+Auth["Auth Middleware"]
+Ctrl["Controllers"]
+Svc["Services"]
+Repo["Repositories"]
+DB["PostgreSQL"]
+WS["Socket.IO Server"]
+Q["BullMQ Workers"]
+RDS["Redis"]
+S3["AWS S3"]
+REK["AWS Rekognition"]
+Client --> API
+API --> Auth
+API --> Ctrl
+Ctrl --> Svc
+Svc --> Repo
+Repo --> DB
+API --> WS
+API --> Q
+Q --> RDS
+Svc --> S3
+Svc --> REK
+```
+
+**Diagram sources**
+
+- [app.ts:1-76](../../src/app.ts#L1-L76)
+- [auth.middleware.ts:1-226](../../src/middlewares/auth.middleware.ts#L1-L226)
+- [user.controller.ts:1-373](../../src/modules/user/controller.ts#L1-L373)
+- [user.service.ts:1-793](../../src/modules/user/service.ts#L1-L793)
+- [user.repo.ts:1-800](../../src/modules/user/repo.ts#L1-L800)
+- [data-source.ts:1-80](../../src/config/data-source.ts#L1-L80)
+- [socket.ts:1-111](../../src/modules/chat/socket.ts#L1-L111)
+- [message.consumer.ts:1-49](../../src/queues/message/message.consumer.ts#L1-L49)
+- [notification.consumer.ts:1-58](../../src/queues/notification/notification.consumer.ts#L1-L58)
+- [redis.config.ts:1-29](../../src/config/redis.config.ts#L1-L29)
+- [aws-s3.config.ts:1-12](../../src/config/aws-s3.config.ts#L1-L12)
+- [aws-rekognition.config.ts:1-11](../../src/config/aws-rekognition.config.ts#L1-L11)
 
 ## Detailed Component Analysis
 
-### Authentication and Authorization
-- Authentication middleware verifies bearer tokens against the configured JWT secret and attaches user claims to the request.
-- Authorization middleware enforces role-based access control, allowing admin-only routes only for admin users and restricting general routes to regular users.
-- Public routes bypass authentication checks.
+### Layered Architecture and DDD Modules
 
-```mermaid
-sequenceDiagram
-participant Client as "Client"
-participant App as "Express App"
-participant Auth as "Auth Middleware"
-participant Authz as "Authorization Middleware"
-Client->>App : HTTP Request
-App->>Auth : authenticate()
-Auth->>Auth : validate Authorization header
-Auth->>Auth : verify JWT signature
-Auth-->>App : attach user claims
-App->>Authz : authorize()
-Authz->>Authz : check role and route
-Authz-->>App : pass or deny
-App-->>Client : Response
-```
-
-**Diagram sources**
-- [src/middlewares/auth.middleware.ts](file://src/middlewares/auth.middleware.ts#L1-L173)
-- [src/app.ts](file://src/app.ts#L42-L44)
-
-**Section sources**
-- [src/middlewares/auth.middleware.ts](file://src/middlewares/auth.middleware.ts#L1-L173)
-- [src/config/env.config.ts](file://src/config/env.config.ts#L1-L156)
-
-### Request Logging and Error Handling
-- Logging middleware captures request and response payloads and durations, writing structured logs.
-- Global error middleware standardizes error responses, logs to Sentry, and returns consistent JSON error payloads.
-
-```mermaid
-flowchart TD
-Start(["Incoming Request"]) --> LogReq["Log Request"]
-LogReq --> Route["Route Handler"]
-Route --> Resp["Response Generated"]
-Resp --> LogResp["Log Response<br/>Duration & Status"]
-LogResp --> End(["Exit"])
-```
-
-**Diagram sources**
-- [src/middlewares/logging.middleware.ts](file://src/middlewares/logging.middleware.ts#L1-L55)
-- [src/middlewares/global.middleware.ts](file://src/middlewares/global.middleware.ts#L1-L58)
-
-**Section sources**
-- [src/middlewares/logging.middleware.ts](file://src/middlewares/logging.middleware.ts#L1-L55)
-- [src/middlewares/global.middleware.ts](file://src/middlewares/global.middleware.ts#L1-L58)
-
-### Data Access with TypeORM
-- DataSource configures PostgreSQL connection, registers entities, enables migrations, and sets synchronization mode.
-- Entities are organized per module and registered centrally for discovery.
+- Controllers: Thin orchestration layers that parse requests, delegate to services, and format responses.
+- Services: Business logic orchestrators that coordinate repositories, external systems, and produce outcomes.
+- Repositories: Persistence abstractions implementing complex queries and transactions.
+- Entities and DTOs: Defined within each module to keep domain concepts cohesive.
 
 ```mermaid
 classDiagram
-class AppDataSource {
-+initialize()
-+entities[]
-+migrations[]
+class UserController {
++getUserDetails(req,res)
++getUsersWithSimilarFaces(req,res)
++uploadProfilePictures(req,res)
++verifyUser(req,res)
 }
-class User
-class UserProfile
-class Conversation
-class Message
-class Notification
-AppDataSource --> User : "registers"
-AppDataSource --> UserProfile : "registers"
-AppDataSource --> Conversation : "registers"
-AppDataSource --> Message : "registers"
-AppDataSource --> Notification : "registers"
+class UserService {
++getUserDetailsById(userId,lang,currentUser?)
++getUsersWithSimilarFaces(userId,lang,filters)
++uploadProfilePictures(userId,files,lang)
++verifyUser(userId,file,lang)
++executeTransaction(cb)
+}
+class UserRepository {
++findActiveUserById(id,lang)
++findUserAndVerifiedPictureById(id)
++findActiveUsersById(ids,userId,lang,filters)
++findByEmail(email)
+}
+UserController --> UserService : "delegates"
+UserService --> UserRepository : "uses"
+UserRepository --> DataSource : "TypeORM Repository"
 ```
 
 **Diagram sources**
-- [src/config/data-source.ts](file://src/config/data-source.ts#L1-L70)
+
+- [user.controller.ts:1-373](../../src/modules/user/controller.ts#L1-L373)
+- [user.service.ts:1-793](../../src/modules/user/service.ts#L1-L793)
+- [user.repo.ts:1-800](../../src/modules/user/repo.ts#L1-L800)
+- [data-source.ts:1-80](../../src/config/data-source.ts#L1-L80)
 
 **Section sources**
-- [src/config/data-source.ts](file://src/config/data-source.ts#L1-L70)
 
-### Caching with Redis
-- CacheUtil provides a unified interface for Redis operations: get/set/invalidate, filter-aware caching, set operations, and bulk invalidation by pattern or prefix.
-- Designed to reduce load on downstream services and databases by caching computed or frequently accessed data.
+- [user.controller.ts:1-373](../../src/modules/user/controller.ts#L1-L373)
+- [user.service.ts:1-793](../../src/modules/user/service.ts#L1-L793)
+- [user.repo.ts:1-800](../../src/modules/user/repo.ts#L1-L800)
+
+### Real-Time Communication System
+
+Socket.IO provides real-time bidirectional communication for chat and user activity status. The SocketManager initializes the server, applies middleware, and registers handlers for connection, disconnect, and errors.
+
+```mermaid
+sequenceDiagram
+participant Client as "Client"
+participant Server as "HTTP Server<br/>src/server.ts"
+participant IO as "SocketManager<br/>src/modules/chat/socket.ts"
+participant AuthMW as "Auth Middleware"
+participant Events as "Event Handlers"
+Client->>Server : "HTTP request to initialize Socket.IO"
+Server->>IO : "initializeSocket(server)"
+IO->>IO : "apply middleware (Auth, Payload Size)"
+IO->>AuthMW : "authenticate socket"
+AuthMW-->>IO : "attach user context"
+IO->>Events : "registerHandlers(socket)"
+IO->>IO : "setup disconnect/error handlers"
+Client-->>Events : "emit events (messages, activity)"
+Events-->>Client : "broadcast updates"
+```
+
+**Diagram sources**
+
+- [server.ts:1-39](../../src/server.ts#L1-L39)
+- [socket.ts:1-111](../../src/modules/chat/socket.ts#L1-L111)
+- [auth.middleware.ts:1-226](../../src/middlewares/auth.middleware.ts#L1-L226)
+
+**Section sources**
+
+- [socket.ts:1-111](../../src/modules/chat/socket.ts#L1-L111)
+- [auth.middleware.ts:1-226](../../src/middlewares/auth.middleware.ts#L1-L226)
+
+### Background Job Processing (Queues)
+
+BullMQ workers consume jobs from Redis for notifications and messages. The workers are configured with concurrency and lock settings to ensure reliable processing.
+
+```mermaid
+sequenceDiagram
+participant Producer as "Producers"
+participant Redis as "Redis"
+participant Worker as "BullMQ Worker<br/>NotificationConsumer"
+participant Handler as "Handler Factory"
+participant External as "External Services"
+Producer->>Redis : "Enqueue job (notifications)"
+Worker->>Redis : "Dequeue job"
+Worker->>Handler : "execute(job.data)"
+Handler->>External : "Send push/email/SMS"
+Handler-->>Worker : "acknowledge"
+Worker-->>Redis : "mark completed"
+```
+
+**Diagram sources**
+
+- [notification.consumer.ts:1-58](../../src/queues/notification/notification.consumer.ts#L1-L58)
+- [redis.config.ts:1-29](../../src/config/redis.config.ts#L1-L29)
+
+**Section sources**
+
+- [notification.consumer.ts:1-58](../../src/queues/notification/notification.consumer.ts#L1-L58)
+- [message.consumer.ts:1-49](../../src/queues/message/message.consumer.ts#L1-L49)
+- [redis.config.ts:1-29](../../src/config/redis.config.ts#L1-L29)
+
+### Authentication and Authorization Flow
+
+Requests pass through authentication and authorization middlewares that validate JWT, check suspension status, and enforce role-based access.
 
 ```mermaid
 flowchart TD
-A["CacheUtil.getOrFetch(key, fetchFn, ttl)"] --> B{"Cache Hit?"}
-B --> |Yes| C["Return Cached Data"]
-B --> |No| D["fetchFn() -> Fresh Data"]
-D --> E["Store with TTL"]
-E --> F["Return Fresh Data"]
+Start(["Incoming Request"]) --> CheckPublic["Is Public Route?"]
+CheckPublic --> |Yes| Next1["Proceed to Route"]
+CheckPublic --> |No| GetToken["Extract Bearer Token"]
+GetToken --> HasSecret{"JWT Secret Configured?"}
+HasSecret --> |No| Err500["Return 500"]
+HasSecret --> |Yes| Verify["Verify JWT"]
+Verify --> Valid{"Valid & Not Expired?"}
+Valid --> |No| Err401["Return 401 Unauthorized"]
+Valid --> |Yes| Attach["Attach User Context"]
+Attach --> SuspCheck["Check Suspension Status"]
+SuspCheck --> Susp{"Suspended & Not Exempt?"}
+Susp --> |Yes| Err403["Return 403"]
+Susp --> |No| RoleCheck["Authorize Role"]
+RoleCheck --> RoleOK{"Authorized?"}
+RoleOK --> |No| Err403b["Return 403"]
+RoleOK --> |Yes| Next2["Proceed to Controller"]
 ```
 
 **Diagram sources**
-- [src/utils/cache.util.ts](file://src/utils/cache.util.ts#L1-L347)
-- [src/config/redis.config.ts](file://src/config/redis.config.ts#L1-L25)
+
+- [auth.middleware.ts:1-226](../../src/middlewares/auth.middleware.ts#L1-L226)
 
 **Section sources**
-- [src/utils/cache.util.ts](file://src/utils/cache.util.ts#L1-L347)
-- [src/config/redis.config.ts](file://src/config/redis.config.ts#L1-L25)
 
-### Background Jobs with BullMQ
-- MessageConsumer consumes a “messages” queue with concurrency and lock settings to persist chat messages reliably.
-- NotificationConsumer consumes a “notifications” queue with rate limiting and delegates to a handler factory for delivery.
+- [auth.middleware.ts:1-226](../../src/middlewares/auth.middleware.ts#L1-L226)
 
-```mermaid
-sequenceDiagram
-participant Producer as "Producer"
-participant Queue as "Redis Queue"
-participant Worker as "BullMQ Worker"
-participant Service as "Service"
-Producer->>Queue : Enqueue Job
-Worker->>Queue : Acquire Job
-Worker->>Worker : Process Job
-Worker->>Service : saveManyMessages(...)
-Service-->>Worker : Ack
-Worker-->>Queue : Mark Completed
-```
+### External Integrations
 
-**Diagram sources**
-- [src/queues/message/message.consumer.ts](file://src/queues/message/message.consumer.ts#L1-L49)
-- [src/queues/notification/notification.consumer.ts](file://src/queues/notification/notification.consumer.ts#L1-L52)
+- AWS S3: Upload/download media and verification images.
+- AWS Rekognition: Face detection and similarity matching for identity verification and discovery.
+- Firebase: Used for push notifications and possibly authentication/sign-in.
+- Sentry: Error reporting and profiling.
+- Winston: Structured logging with daily rotation.
 
 **Section sources**
-- [src/queues/message/message.consumer.ts](file://src/queues/message/message.consumer.ts#L1-L49)
-- [src/queues/notification/notification.consumer.ts](file://src/queues/notification/notification.consumer.ts#L1-L52)
 
-### AWS Integrations
-- S3Util encapsulates upload, delete single/multiple/folder operations using the S3 client configured with region and IAM credentials.
-- Rekognition client is configured similarly for facial recognition operations.
+- [aws-s3.config.ts:1-12](../../src/config/aws-s3.config.ts#L1-L12)
+- [aws-rekognition.config.ts:1-11](../../src/config/aws-rekognition.config.ts#L1-L11)
+- [env.config.ts:1-198](../../src/config/env.config.ts#L1-L198)
+- [global.middleware.ts:1-58](../../src/middlewares/global.middleware.ts#L1-L58)
+
+## Dependency Analysis
+
+The system exhibits low coupling and high cohesion within modules, with explicit dependencies to infrastructure services.
 
 ```mermaid
 graph LR
-S3U["S3Util"] --> S3C["AWS S3 Client"]
-REKU["Rekognition Client"] --> REKC["AWS Rekognition Client"]
-S3U --> |"upload/delete"| S3C
-REKU --> |"face ops"| REKC
+App["src/app.ts"] --> Routes["Module Routes"]
+Routes --> Ctrl["Controllers"]
+Ctrl --> Svc["Services"]
+Svc --> Repo["Repositories"]
+Repo --> DS["TypeORM DataSource"]
+Svc --> AWS["AWS SDK Clients"]
+Svc --> Redis["Redis (BullMQ)"]
+App --> MWAuth["Auth Middleware"]
+App --> MWGlobal["Global Error Handler"]
+Server["src/server.ts"] --> DS
+Server --> Redis
+Server --> IO["Socket.IO"]
+Server --> Consumers["Queue Consumers"]
 ```
 
 **Diagram sources**
-- [src/utils/s3.util.ts](file://src/utils/s3.util.ts#L1-L114)
-- [src/config/aws-s3.config.ts](file://src/config/aws-s3.config.ts#L1-L11)
-- [src/config/aws-rekognition.config.ts](file://src/config/aws-rekognition.config.ts#L1-L11)
+
+- [app.ts:1-76](../../src/app.ts#L1-L76)
+- [server.ts:1-39](../../src/server.ts#L1-L39)
+- [data-source.ts:1-80](../../src/config/data-source.ts#L1-L80)
+- [redis.config.ts:1-29](../../src/config/redis.config.ts#L1-L29)
+- [aws-s3.config.ts:1-12](../../src/config/aws-s3.config.ts#L1-L12)
+- [aws-rekognition.config.ts:1-11](../../src/config/aws-rekognition.config.ts#L1-L11)
+- [auth.middleware.ts:1-226](../../src/middlewares/auth.middleware.ts#L1-L226)
+- [global.middleware.ts:1-58](../../src/middlewares/global.middleware.ts#L1-L58)
 
 **Section sources**
-- [src/utils/s3.util.ts](file://src/utils/s3.util.ts#L1-L114)
-- [src/config/aws-s3.config.ts](file://src/config/aws-s3.config.ts#L1-L11)
-- [src/config/aws-rekognition.config.ts](file://src/config/aws-rekognition.config.ts#L1-L11)
 
-### Real-Time Communication
-- Socket.IO is initialized at server startup and integrated with chat modules for real-time messaging and user activity status updates.
-
-```mermaid
-sequenceDiagram
-participant Server as "HTTP Server"
-participant IO as "Socket.IO"
-participant Chat as "Chat Module"
-participant Client as "Client"
-Server->>IO : initializeSocket(server)
-Client->>IO : connect
-IO->>Chat : handle events
-Chat-->>Client : emit updates
-```
-
-**Diagram sources**
-- [src/server.ts](file://src/server.ts#L1-L37)
-
-**Section sources**
-- [src/server.ts](file://src/server.ts#L1-L37)
-
-## Dependency Analysis
-External dependencies include Express, TypeORM, Socket.IO, BullMQ, ioredis, AWS SDK clients, Sentry, Winston, bcrypt, and others. The application script entry points and build pipeline are defined in package.json.
-
-```mermaid
-graph TB
-P["package.json"]
-E["Express"]
-T["TypeORM"]
-SIO["Socket.IO"]
-BMQ["BullMQ"]
-IR["ioredis"]
-AWS["AWS SDK Clients"]
-SEN["Sentry"]
-WIN["Winston"]
-P --> E
-P --> T
-P --> SIO
-P --> BMQ
-P --> IR
-P --> AWS
-P --> SEN
-P --> WIN
-```
-
-**Diagram sources**
-- [package.json](file://package.json#L1-L108)
-
-**Section sources**
-- [package.json](file://package.json#L1-L108)
+- [app.ts:1-76](../../src/app.ts#L1-L76)
+- [server.ts:1-39](../../src/server.ts#L1-L39)
+- [data-source.ts:1-80](../../src/config/data-source.ts#L1-L80)
+- [redis.config.ts:1-29](../../src/config/redis.config.ts#L1-L29)
+- [aws-s3.config.ts:1-12](../../src/config/aws-s3.config.ts#L1-L12)
+- [aws-rekognition.config.ts:1-11](../../src/config/aws-rekognition.config.ts#L1-L11)
+- [auth.middleware.ts:1-226](../../src/middlewares/auth.middleware.ts#L1-L226)
+- [global.middleware.ts:1-58](../../src/middlewares/global.middleware.ts#L1-L58)
 
 ## Performance Considerations
-- Database Pooling: TypeORM DataSource sets a pool size suitable for concurrent requests.
-- Redis Retries: ioredis client uses a retry strategy to handle transient failures.
-- Queue Concurrency: BullMQ workers configure concurrency and lock durations to balance throughput and resource usage.
-- Caching: CacheUtil supports TTL and filter-aware caching to minimize repeated work.
-- Logging Overhead: Structured logging is enabled globally; ensure log levels and formats are tuned for production.
+
+- Database pooling and migrations: TypeORM DataSource configures pool size and migrations for production vs development.
+- Redis-backed queues: BullMQ workers are tuned with concurrency and lock durations to balance throughput and reliability.
+- Socket.IO transport: Locked to WebSocket with tuned timeouts and buffer sizes to reduce transport churn.
+- Query optimization: Repositories use raw SQL with window functions and aggregations to minimize round-trips and compute in DB.
+- Caching: Redis is used for OTP, blocking, removal, and user activity status; AWS CloudFront serves media assets.
 
 [No sources needed since this section provides general guidance]
 
 ## Troubleshooting Guide
-- Environment Validation: The application validates required environment variables at startup and exits on missing keys.
-- Uncaught Exceptions and Rejections: Process listeners log fatal conditions and exit safely.
-- Global Error Handling: Standardized error responses and Sentry logging for unhandled exceptions.
-- Redis Connectivity: ping on connect to confirm availability; errors logged on connection issues.
-- AWS Credentials: Ensure IAM keys and regions are configured; S3 and Rekognition clients rely on these.
+
+- Environment validation: Missing required environment variables cause immediate process exit during startup.
+- Uncaught exceptions and unhandled rejections: Process exits with error code to prevent inconsistent state.
+- Global error handler: Standardized error responses with Sentry logging for diagnostics.
+- Queue failures: Workers log completion and failure events; inspect Redis for stalled jobs and adjust concurrency.
 
 **Section sources**
-- [src/config/env.config.ts](file://src/config/env.config.ts#L1-L156)
-- [src/middlewares/global.middleware.ts](file://src/middlewares/global.middleware.ts#L1-L58)
-- [src/config/redis.config.ts](file://src/config/redis.config.ts#L1-L25)
-- [src/config/aws-s3.config.ts](file://src/config/aws-s3.config.ts#L1-L11)
-- [src/config/aws-rekognition.config.ts](file://src/config/aws-rekognition.config.ts#L1-L11)
+
+- [env.config.ts:1-198](../../src/config/env.config.ts#L1-L198)
+- [global.middleware.ts:1-58](../../src/middlewares/global.middleware.ts#L1-L58)
+- [notification.consumer.ts:1-58](../../src/queues/notification/notification.consumer.ts#L1-L58)
+- [message.consumer.ts:1-49](../../src/queues/message/message.consumer.ts#L1-L49)
 
 ## Conclusion
-The Look-A-Like Match platform is architected as a modular, layered system with clear separation of concerns. Express.js provides the HTTP foundation, TypeORM manages persistence, Redis powers caching and background processing, and AWS services enable media and facial recognition capabilities. Cross-cutting concerns are handled through middleware, centralized logging, error handling, and Sentry. The design supports scalability via queue-based processing, caching, and horizontal deployment strategies.
+
+The LAL Backend Platform is designed around a clean layered architecture with DDD modules, robust middleware for security, and resilient background processing via Redis and BullMQ. Its integration with AWS services enables scalable media and facial recognition capabilities, while Socket.IO delivers real-time engagement. The configuration and environment validation ensure secure and predictable deployments across environments.
+
+## Appendices
+
+### Technology Stack and Compatibility
+
+- Runtime and framework: Node.js, Express 5.x, TypeScript
+- Database: PostgreSQL via TypeORM 0.3.x
+- Caching and queues: Redis (ioredis), BullMQ
+- Real-time: Socket.IO
+- Cloud: AWS S3, Rekognition, Translate, CloudFront
+- Observability: Winston, Sentry
+- DevOps: Docker, PM2 ecosystem, Nodemon, ESLint/Prettier
+
+**Section sources**
+
+- [package.json:1-108](../../package.json#L1-L108)
+
+### Infrastructure Requirements and Deployment Topology
+
+- Database: Managed PostgreSQL with migrations support
+- Cache/Queue: Managed Redis or self-hosted Redis with persistence
+- CDN: AWS CloudFront for media delivery
+- IAM: AWS credentials for S3 and Rekognition
+- Containerization: Dockerfile and docker-compose for local and CI environments
+- Process manager: PM2 ecosystem configuration for production deployments
+
+**Section sources**
+
+- [env.config.ts:1-198](../../src/config/env.config.ts#L1-L198)
+- [data-source.ts:1-80](../../src/config/data-source.ts#L1-L80)
+- [redis.config.ts:1-29](../../src/config/redis.config.ts#L1-L29)
+- [aws-s3.config.ts:1-12](../../src/config/aws-s3.config.ts#L1-L12)
+- [aws-rekognition.config.ts:1-11](../../src/config/aws-rekognition.config.ts#L1-L11)

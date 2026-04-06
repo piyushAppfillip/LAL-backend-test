@@ -2,29 +2,25 @@
 
 <cite>
 **Referenced Files in This Document**
-- [model.ts](file://src/modules/user-profile/model.ts)
-- [dto.ts](file://src/modules/user-profile/dto.ts)
-- [service.ts](file://src/modules/user-profile/service.ts)
-- [controller.ts](file://src/modules/user-profile/controller.ts)
-- [repo.ts](file://src/modules/user-profile/repo.ts)
-- [route.ts](file://src/modules/user-profile/route.ts)
-- [enums.ts](file://src/modules/user-profile/enums.ts)
-- [message.ts](file://src/modules/user-profile/message.ts)
-- [user.model.ts](file://src/modules/user/model.ts)
-- [user-photo.model.ts](file://src/modules/user-photo/model.ts)
-- [user-photo.service.ts](file://src/modules/user-photo/service.ts)
-- [dating-preference.model.ts](file://src/modules/dating-preference/model.ts)
-- [lifestyle-preference.model.ts](file://src/modules/lifestyle-preference/model.ts)
-- [constants.ts](file://src/constants.ts)
-- [user.repo.ts](file://src/modules/user/repo.ts)
-- [interest.model.ts](file://src/modules/interest/model.ts)
-- [interest.repo.ts](file://src/modules/interest/repo.ts)
-- [interest.service.ts](file://src/modules/interest/service.ts)
-- [language.model.ts](file://src/modules/language/model.ts)
-- [language.service.ts](file://src/modules/language/service.ts)
+- [controller.ts](../../../src/modules/user-profile/controller.ts)
+- [service.ts](../../../src/modules/user-profile/service.ts)
+- [model.ts](../../../src/modules/user-profile/model.ts)
+- [dto.ts](../../../src/modules/user-profile/dto.ts)
+- [route.ts](../../../src/modules/user-profile/route.ts)
+- [enums.ts](../../../src/modules/user-profile/enums.ts)
+- [repo.ts](../../../src/modules/user-profile/repo.ts)
+- [message.ts](../../../src/modules/user-profile/message.ts)
+- [mapper.ts](../../../src/modules/user/mapper.ts)
+- [user.model.ts](../../../src/modules/user/model.ts)
+- [language.service.ts](../../../src/modules/language/service.ts)
+- [language.model.ts](../../../src/modules/language/model.ts)
+- [constants.ts](../../../src/constants.ts)
+- [user.service.ts](../../../src/modules/user/service.ts)
+- [User Management System.md](../../../docs/architecture/User Management System.md)
 </cite>
 
 ## Table of Contents
+
 1. [Introduction](#introduction)
 2. [Project Structure](#project-structure)
 3. [Core Components](#core-components)
@@ -37,167 +33,175 @@
 10. [Appendices](#appendices)
 
 ## Introduction
-This document describes the user profile management functionality, focusing on profile creation, modification, and validation. It covers personal information, physical attributes, lifestyle preferences, and profile completeness tracking. It also documents the profile entity structure, field relationships, business rules for updates, integration with preference systems, profile visibility controls, profile completion scoring, API specifications, request schemas, validation requirements, profile photo associations, profile status management, and profile search optimization. Examples of update workflows, validation scenarios, and error handling patterns are included.
+
+This document provides comprehensive documentation for the user profile management functionality. It covers profile creation, editing, and maintenance processes, including personal information management, demographic data handling, and integration with preferences and languages. It documents the user profile controller endpoints, verification workflows, and profile visibility settings. It explains the profile service implementation with data validation, business rule enforcement, and integration with preference systems. It also details the profile model structure, related entities, field constraints, and data relationships. Examples of profile CRUD operations, validation scenarios, and common use cases are included, along with privacy considerations, verification processes, and performance recommendations.
 
 ## Project Structure
-The user profile feature is implemented as a cohesive module with clear separation of concerns:
-- Model defines the database entity and relationships.
-- DTO validates incoming requests.
-- Service encapsulates business logic and transactions.
-- Repository abstracts persistence operations.
-- Controller exposes HTTP endpoints.
-- Route wires endpoints to controllers and DTO validation.
-- Enums define allowed values for enumerated fields.
-- Messages provide localized success responses.
-- Integrations include user photos, dating preferences, lifestyle preferences, interests, and languages.
+
+The user profile management feature is organized into a dedicated module with clear separation of concerns:
+
+- Model: Defines the database entity and its fields.
+- DTO: Validates incoming request payloads.
+- Repository: Encapsulates database operations.
+- Service: Implements business logic and orchestrates transactions.
+- Controller: Exposes HTTP endpoints and handles responses.
+- Routes: Mounts endpoints under a router.
+- Enums: Provides constrained values for demographic and preference fields.
+- Mapper: Transforms persisted data into normalized user-facing responses.
+- Language Integration: Saves and manages user languages via a separate service and model.
 
 ```mermaid
 graph TB
 subgraph "User Profile Module"
-M["UserProfile Model"]
-D["PersonalDetailsDTO"]
-S["UserProfileService"]
-R["UserProfileRepository"]
-C["UserProfileController"]
-RT["Route"]
-E["Enums"]
-MSG["Messages"]
+M["Model (UserProfile)"]
+D["DTO (PersonalDetailsDTO)"]
+R["Repository (UserProfileRepository)"]
+S["Service (UserProfileService)"]
+C["Controller (UserProfileController)"]
+RT["Routes (/personal-details)"]
+E["Enums (BodyTypeEnum, RelationshipStatusEnum, ChildrenEnum, HeightUnit)"]
+MSG["Messages (USER_PROFILE_SUCCESS_MESSAGES)"]
 end
-subgraph "Related Modules"
-U["User Model"]
-UPH["UserPhoto Model"]
-DP["DatingPreference Model"]
-LP["LifestylePreference Model"]
-INT["Interest Model"]
-LANG["Language Model"]
+subgraph "Integration"
+U["User (User)"]
+LSvc["LanguageService"]
+LM["Language (Language)"]
+USvc["UserService (User)"]
+Mapper["transformUserResponse (Mapper)"]
 end
 RT --> C
 C --> S
 S --> R
-S --> LANG
+S --> LSvc
 R --> M
 M --> U
-S --> UPH
-S --> DP
-S --> LP
-S --> INT
-D --> S
-E --> D
-MSG --> C
+LSvc --> LM
+USvc --> Mapper
+S --> MSG
 ```
 
 **Diagram sources**
-- [model.ts](file://src/modules/user-profile/model.ts#L1-L48)
-- [dto.ts](file://src/modules/user-profile/dto.ts#L1-L41)
-- [service.ts](file://src/modules/user-profile/service.ts#L1-L86)
-- [repo.ts](file://src/modules/user-profile/repo.ts#L1-L74)
-- [controller.ts](file://src/modules/user-profile/controller.ts#L1-L20)
-- [route.ts](file://src/modules/user-profile/route.ts#L1-L15)
-- [enums.ts](file://src/modules/user-profile/enums.ts#L1-L31)
-- [message.ts](file://src/modules/user-profile/message.ts#L1-L9)
-- [user.model.ts](file://src/modules/user/model.ts#L1-L86)
-- [user-photo.model.ts](file://src/modules/user-photo/model.ts#L1-L22)
-- [dating-preference.model.ts](file://src/modules/dating-preference/model.ts#L1-L38)
-- [lifestyle-preference.model.ts](file://src/modules/lifestyle-preference/model.ts#L1-L27)
-- [interest.model.ts](file://src/modules/interest/model.ts#L1-L15)
-- [language.model.ts](file://src/modules/language/model.ts#L1-L15)
+
+- [controller.ts:1-27](../../../src/modules/user-profile/controller.ts#L1-L27)
+- [service.ts:1-86](../../../src/modules/user-profile/service.ts#L1-L86)
+- [model.ts:1-48](../../../src/modules/user-profile/model.ts#L1-L48)
+- [dto.ts:1-41](../../../src/modules/user-profile/dto.ts#L1-L41)
+- [repo.ts:1-74](../../../src/modules/user-profile/repo.ts#L1-L74)
+- [enums.ts:1-31](../../../src/modules/user-profile/enums.ts#L1-L31)
+- [message.ts:1-9](../../../src/modules/user-profile/message.ts#L1-L9)
+- [user.model.ts:1-94](../../../src/modules/user/model.ts#L1-L94)
+- [language.service.ts:1-17](../../../src/modules/language/service.ts#L1-L17)
+- [language.model.ts:1-15](../../../src/modules/language/model.ts#L1-L15)
+- [mapper.ts:1-84](../../../src/modules/user/mapper.ts#L1-L84)
+- [user.service.ts:226-546](../../../src/modules/user/service.ts#L226-L546)
 
 **Section sources**
-- [model.ts](file://src/modules/user-profile/model.ts#L1-L48)
-- [dto.ts](file://src/modules/user-profile/dto.ts#L1-L41)
-- [service.ts](file://src/modules/user-profile/service.ts#L1-L86)
-- [repo.ts](file://src/modules/user-profile/repo.ts#L1-L74)
-- [controller.ts](file://src/modules/user-profile/controller.ts#L1-L20)
-- [route.ts](file://src/modules/user-profile/route.ts#L1-L15)
-- [enums.ts](file://src/modules/user-profile/enums.ts#L1-L31)
-- [message.ts](file://src/modules/user-profile/message.ts#L1-L9)
-- [user.model.ts](file://src/modules/user/model.ts#L1-L86)
-- [user-photo.model.ts](file://src/modules/user-photo/model.ts#L1-L22)
-- [dating-preference.model.ts](file://src/modules/dating-preference/model.ts#L1-L38)
-- [lifestyle-preference.model.ts](file://src/modules/lifestyle-preference/model.ts#L1-L27)
-- [interest.model.ts](file://src/modules/interest/model.ts#L1-L15)
-- [language.model.ts](file://src/modules/language/model.ts#L1-L15)
+
+- [controller.ts:1-27](../../../src/modules/user-profile/controller.ts#L1-L27)
+- [service.ts:1-86](../../../src/modules/user-profile/service.ts#L1-L86)
+- [model.ts:1-48](../../../src/modules/user-profile/model.ts#L1-L48)
+- [dto.ts:1-41](../../../src/modules/user-profile/dto.ts#L1-L41)
+- [repo.ts:1-74](../../../src/modules/user-profile/repo.ts#L1-L74)
+- [enums.ts:1-31](../../../src/modules/user-profile/enums.ts#L1-L31)
+- [message.ts:1-9](../../../src/modules/user-profile/message.ts#L1-L9)
+- [user.model.ts:1-94](../../../src/modules/user/model.ts#L1-L94)
+- [language.service.ts:1-17](../../../src/modules/language/service.ts#L1-L17)
+- [language.model.ts:1-15](../../../src/modules/language/model.ts#L1-L15)
+- [mapper.ts:1-84](../../../src/modules/user/mapper.ts#L1-L84)
+- [user.service.ts:226-546](../../../src/modules/user/service.ts#L226-L546)
 
 ## Core Components
-- UserProfile entity: Stores personal and physical attributes linked to a single User via a one-to-one relationship.
-- PersonalDetailsDTO: Validates and transforms incoming personal details update payload.
-- UserProfileService: Orchestrates profile updates, manages transactions, and coordinates with language preferences.
-- UserProfileRepository: Handles insert/update operations with upsert semantics and targeted partial updates.
-- UserProfileController: Exposes endpoint for updating personal details and returns localized success messages.
-- Route: Defines the PATCH endpoint for personal details with DTO validation middleware.
-- Enums: Define allowed values for body type, relationship status, children preference, and height units.
-- Messages: Provides localized success messages for responses.
 
-Key responsibilities:
-- Validation: DTO ensures required fields and enumerated values are present and correct.
-- Transactions: Service wraps language and profile updates in a transaction to maintain consistency.
-- Upsert: Repository supports saving/updating profile records with conflict resolution.
-- Formatting: Service normalizes response shape for client consumption.
+- UserProfile entity defines the profile schema with personal and demographic attributes and maintains referential integrity with the User entity.
+- PersonalDetailsDTO validates demographic updates (e.g., body type, relationship status, children preference, height, unit, languages).
+- UserProfileRepository encapsulates insert-or-update and partial update operations for profiles.
+- UserProfileService coordinates transactional updates, integrates language preferences, and formats responses.
+- UserProfileController exposes a PATCH endpoint for updating personal details and delegates to the service.
+- Routes mount the endpoint and apply DTO validation middleware.
+- Enums constrain values for body type, relationship status, children preference, and height units.
+- Mapper transforms persisted data into normalized user responses, including profile visibility rules.
+- LanguageService and Language model support saving and managing user languages during profile updates.
 
 **Section sources**
-- [model.ts](file://src/modules/user-profile/model.ts#L1-L48)
-- [dto.ts](file://src/modules/user-profile/dto.ts#L1-L41)
-- [service.ts](file://src/modules/user-profile/service.ts#L1-L86)
-- [repo.ts](file://src/modules/user-profile/repo.ts#L1-L74)
-- [controller.ts](file://src/modules/user-profile/controller.ts#L1-L20)
-- [route.ts](file://src/modules/user-profile/route.ts#L1-L15)
-- [enums.ts](file://src/modules/user-profile/enums.ts#L1-L31)
-- [message.ts](file://src/modules/user-profile/message.ts#L1-L9)
+
+- [model.ts:1-48](../../../src/modules/user-profile/model.ts#L1-L48)
+- [dto.ts:1-41](../../../src/modules/user-profile/dto.ts#L1-L41)
+- [repo.ts:1-74](../../../src/modules/user-profile/repo.ts#L1-L74)
+- [service.ts:1-86](../../../src/modules/user-profile/service.ts#L1-L86)
+- [controller.ts:1-27](../../../src/modules/user-profile/controller.ts#L1-L27)
+- [route.ts:1-15](../../../src/modules/user-profile/route.ts#L1-L15)
+- [enums.ts:1-31](../../../src/modules/user-profile/enums.ts#L1-L31)
+- [mapper.ts:1-84](../../../src/modules/user/mapper.ts#L1-L84)
+- [language.service.ts:1-17](../../../src/modules/language/service.ts#L1-L17)
+- [language.model.ts:1-15](../../../src/modules/language/model.ts#L1-L15)
 
 ## Architecture Overview
-The profile update flow integrates with language preferences and maintains transactional integrity. The route validates input, controller delegates to service, service updates languages and profile, and repository persists changes.
+
+The profile management feature follows a layered architecture:
+
+- Presentation: Controller exposes endpoints.
+- Application: Service orchestrates business logic and transactions.
+- Persistence: Repository abstracts database operations.
+- Integration: LanguageService persists language preferences alongside profile updates.
+- Response: Mapper normalizes data for client consumption.
 
 ```mermaid
 sequenceDiagram
 participant Client as "Client"
-participant Route as "Route"
+participant Router as "Route (/personal-details)"
 participant Controller as "UserProfileController"
 participant Service as "UserProfileService"
 participant LangSvc as "LanguageService"
 participant Repo as "UserProfileRepository"
-Client->>Route : "PATCH /personal-details" with PersonalDetailsDTO
-Route->>Controller : "updatePersonalDetails()"
-Controller->>Service : "updatePersonalDetails(userId, data)"
-Service->>LangSvc : "saveLanguages({userId, languages}, manager)"
-LangSvc-->>Service : "void"
-Service->>Repo : "updatePersonalDetailsByUserId(userId, fields, manager)"
-Repo-->>Service : "UserProfile"
-Service-->>Controller : "formatted result"
-Controller-->>Client : "200 OK with localized message"
+participant DB as "Database"
+Client->>Router : PATCH /personal-details (PersonalDetailsDTO)
+Router->>Controller : validateDTO(PersonalDetailsDTO)
+Controller->>Service : updatePersonalDetails(userId, payload)
+Service->>Service : start transaction
+Service->>LangSvc : saveLanguages(userId, languages)
+LangSvc-->>Service : ok
+Service->>Repo : updatePersonalDetailsByUserId(userId, demographics)
+Repo->>DB : UPDATE user_profiles
+DB-->>Repo : row
+Repo-->>Service : updated profile
+Service->>Service : commit transaction
+Service-->>Controller : formatted profile
+Controller-->>Client : {message, result}
 ```
 
 **Diagram sources**
-- [route.ts](file://src/modules/user-profile/route.ts#L1-L15)
-- [controller.ts](file://src/modules/user-profile/controller.ts#L1-L20)
-- [service.ts](file://src/modules/user-profile/service.ts#L1-L86)
-- [repo.ts](file://src/modules/user-profile/repo.ts#L1-L74)
-- [dto.ts](file://src/modules/user-profile/dto.ts#L1-L41)
+
+- [route.ts:8-12](../../../src/modules/user-profile/route.ts#L8-L12)
+- [controller.ts:7-23](../../../src/modules/user-profile/controller.ts#L7-L23)
+- [service.ts:32-64](../../../src/modules/user-profile/service.ts#L32-L64)
+- [language.service.ts:5-13](../../../src/modules/language/service.ts#L5-L13)
+- [repo.ts:39-70](../../../src/modules/user-profile/repo.ts#L39-L70)
 
 ## Detailed Component Analysis
 
-### UserProfile Entity
-The UserProfile entity captures personal and physical attributes and links to a User. It includes:
+### Model: UserProfile
+
+UserProfile is a strongly typed entity with:
+
 - Identity: UUID primary key.
-- Association: OneToOne with User on user_id.
-- Personal: bio, occupation, date of birth, gender.
-- Physical: height, unit.
-- Preferences: body type, relationship status, children preference.
+- Relationship: One-to-one with User via user_id and CASCADE delete.
+- Personal: bio (text), dateOfBirth (date), occupation (varchar), gender (enum).
+- Demographics: height (number), unit (varchar), bodyType (enum), relationshipStatus (enum), childrenPreference (enum).
 
 Constraints and relationships:
-- GenderEnum is enforced via enum.
-- Height unit is constrained to cm or ft.
-- Relationship status and children preference are optional enums.
-- Body type is optional.
+
+- GenderEnum is sourced from constants.
+- Enums for demographics and preferences are defined in enums.ts.
+- The entity supports nullable demographic fields to reflect optional data.
 
 ```mermaid
 classDiagram
 class User {
 +string id
-+string fullName
 +string email
-+boolean isOnboarded
 +boolean isVerified
 +boolean isSuspended
++... other fields
 }
 class UserProfile {
 +string id
@@ -206,333 +210,352 @@ class UserProfile {
 +string unit
 +date dateOfBirth
 +string occupation
-+string gender
-+string bodyType
-+string relationshipStatus
-+string childrenPreference
++GenderEnum gender
++BodyTypeEnum bodyType
++RelationshipStatusEnum relationshipStatus
++ChildrenEnum childrenPreference
++user User
 }
-UserProfile --> User : "OneToOne(user_id)"
+UserProfile --> User : "OneToOne (onDelete=CASCADE)"
 ```
 
 **Diagram sources**
-- [model.ts](file://src/modules/user-profile/model.ts#L1-L48)
-- [user.model.ts](file://src/modules/user/model.ts#L1-L86)
+
+- [model.ts:6-47](../../../src/modules/user-profile/model.ts#L6-L47)
+- [user.model.ts:18-93](../../../src/modules/user/model.ts#L18-L93)
+- [constants.ts:10-16](../../../src/constants.ts#L10-L16)
+- [enums.ts:1-31](../../../src/modules/user-profile/enums.ts#L1-L31)
 
 **Section sources**
-- [model.ts](file://src/modules/user-profile/model.ts#L1-L48)
-- [user.model.ts](file://src/modules/user/model.ts#L1-L86)
 
-### PersonalDetailsDTO Validation
-Validation rules ensure data integrity:
-- Body type: Required enum value from BodyTypeEnum.
-- Relationship status: Required enum value from RelationshipStatusEnum.
-- Children preference: Required enum value from ChildrenEnum.
-- Height: Required numeric value.
-- Unit: Required enum value from HeightUnit.
-- Languages: Non-empty array of trimmed, lowercased strings.
+- [model.ts:1-48](../../../src/modules/user-profile/model.ts#L1-L48)
+- [user.model.ts:1-94](../../../src/modules/user/model.ts#L1-L94)
+- [constants.ts:10-16](../../../src/constants.ts#L10-L16)
+- [enums.ts:1-31](../../../src/modules/user-profile/enums.ts#L1-L31)
 
-These rules prevent invalid or malformed inputs during profile personal details updates.
+### DTO: PersonalDetailsDTO
+
+Validation ensures:
+
+- Demographic fields are present and enum-constrained.
+- Height is numeric and unit is one of the supported units.
+- Languages form a non-empty array of trimmed, lowercase strings.
+
+```mermaid
+flowchart TD
+Start(["Validate PersonalDetailsDTO"]) --> CheckBodyType["Check bodyType enum"]
+CheckBodyType --> CheckRelationship["Check relationshipStatus enum"]
+CheckRelationship --> CheckChildren["Check childrenPreference enum"]
+CheckChildren --> CheckHeight["Check height number"]
+CheckHeight --> CheckUnit["Check unit enum"]
+CheckUnit --> CheckLanguages["Check languages array not empty<br/>and each item is a non-empty string"]
+CheckLanguages --> Valid{"All valid?"}
+Valid --> |Yes| Pass["Accept payload"]
+Valid --> |No| Fail["Reject with validation errors"]
+```
+
+**Diagram sources**
+
+- [dto.ts:5-40](../../../src/modules/user-profile/dto.ts#L5-L40)
 
 **Section sources**
-- [dto.ts](file://src/modules/user-profile/dto.ts#L1-L41)
-- [enums.ts](file://src/modules/user-profile/enums.ts#L1-L31)
 
-### UserProfileService Business Logic
+- [dto.ts:1-41](../../../src/modules/user-profile/dto.ts#L1-L41)
+
+### Repository: UserProfileRepository
+
 Responsibilities:
-- saveUserProfile: Inserts or updates a profile record for a given user with basic fields.
-- updatePersonalDetails: Coordinates language and profile updates in a transaction, then formats the response.
-- formatProfileResponse: Normalizes returned fields for client consumption.
 
-Transactions:
-- Uses a TypeORM query runner to wrap language and profile updates.
-- Commits on success, rolls back on errors, and releases the runner.
+- Save operation performs insert-or-update by user_id returning the inserted/updated row.
+- Partial update supports selective demographic fields and throws if no rows are affected.
 
-Integration points:
-- LanguageService: Persists user languages associated with the user.
-- UserProfileRepository: Performs partial updates for personal details.
+```mermaid
+flowchart TD
+SaveStart(["save(userProfileData)"]) --> BuildColumns["Map keys to column names"]
+BuildColumns --> InsertOrUpdate["INSERT ... OR UPDATE columns ON conflict(user_id)"]
+InsertOrUpdate --> ReturnSaved["Return inserted/updated row"]
+UpdateStart(["updatePersonalDetailsByUserId(userId, data)"]) --> FilterFields["Filter provided fields"]
+FilterFields --> UpdateQuery["UPDATE user_profiles SET ... WHERE user_id = :userId RETURNING *"]
+UpdateQuery --> Found{"Rows affected?"}
+Found --> |Yes| ReturnUpdated["Return updated row"]
+Found --> |No| ThrowError["Throw 'User profile not found'"]
+```
 
-**Section sources**
-- [service.ts](file://src/modules/user-profile/service.ts#L1-L86)
-- [language.service.ts](file://src/modules/language/service.ts#L1-L17)
+**Diagram sources**
 
-### UserProfileRepository Persistence
-Capabilities:
-- save: Insert or update profile records with upsert semantics on user_id, returning the inserted/updated row.
-- updatePersonalDetailsByUserId: Partially update allowed fields for a user, throwing if not found.
-
-Upsert behavior:
-- Uses OR UPDATE to merge changes on user_id conflict.
-
-Partial update:
-- Only provided fields are set, preventing unintended resets.
-
-Error handling:
-- Throws when no rows are affected by the update.
+- [repo.ts:12-37](../../../src/modules/user-profile/repo.ts#L12-L37)
+- [repo.ts:39-70](../../../src/modules/user-profile/repo.ts#L39-L70)
 
 **Section sources**
-- [repo.ts](file://src/modules/user-profile/repo.ts#L1-L74)
 
-### UserProfileController and Route
-- Route: Exposes PATCH /personal-details with validation middleware.
-- Controller: Extracts user ID from request, retrieves language code, calls service, and returns a localized success message.
+- [repo.ts:1-74](../../../src/modules/user-profile/repo.ts#L1-L74)
 
-Middleware:
-- validateDTO(PersonalDetailsDTO) ensures request body conforms to validation rules before invoking controller.
+### Service: UserProfileService
+
+Key behaviors:
+
+- Transactional updatePersonalDetails:
+  - Starts a transaction.
+  - Persists languages via LanguageService.
+  - Updates demographic fields via repository.
+  - Commits on success, rolls back on error, and releases the query runner.
+- Response formatting normalizes database columns to camelCase keys for consumers.
+
+```mermaid
+sequenceDiagram
+participant Caller as "Controller"
+participant Svc as "UserProfileService"
+participant QR as "QueryRunner"
+participant Lang as "LanguageService"
+participant Repo as "UserProfileRepository"
+Caller->>Svc : updatePersonalDetails(userId, payload)
+Svc->>QR : connect() + startTransaction()
+Svc->>Lang : saveLanguages(userId, languages)
+Lang-->>Svc : ok
+Svc->>Repo : updatePersonalDetailsByUserId(userId, demographics)
+Repo-->>Svc : updated profile
+Svc->>QR : commitTransaction()
+Svc-->>Caller : formatted profile
+Note over Svc,QR : On error : rollbackTransaction(), release()
+```
+
+**Diagram sources**
+
+- [service.ts:32-64](../../../src/modules/user-profile/service.ts#L32-L64)
+- [language.service.ts:5-13](../../../src/modules/language/service.ts#L5-L13)
+- [repo.ts:39-70](../../../src/modules/user-profile/repo.ts#L39-L70)
 
 **Section sources**
-- [route.ts](file://src/modules/user-profile/route.ts#L1-L15)
-- [controller.ts](file://src/modules/user-profile/controller.ts#L1-L20)
-- [message.ts](file://src/modules/user-profile/message.ts#L1-L9)
 
-### Enums and Allowed Values
-Enumerations define allowed values for profile fields:
+- [service.ts:1-86](../../../src/modules/user-profile/service.ts#L1-L86)
+- [language.service.ts:1-17](../../../src/modules/language/service.ts#L1-L17)
+
+### Controller: UserProfileController
+
+- Exposes a single endpoint to update personal details.
+- Reads userId from authenticated request context and passes it to the service.
+- Returns localized success messages and the formatted profile result.
+
+```mermaid
+sequenceDiagram
+participant Client as "Client"
+participant Ctrl as "UserProfileController"
+participant Svc as "UserProfileService"
+participant Msg as "Messages"
+Client->>Ctrl : PATCH /personal-details
+Ctrl->>Ctrl : extract userId from request
+Ctrl->>Svc : updatePersonalDetails(userId, body)
+Svc-->>Ctrl : formatted profile
+Ctrl->>Msg : getLocalizedMessage(...)
+Ctrl-->>Client : {message, result}
+```
+
+**Diagram sources**
+
+- [controller.ts:7-23](../../../src/modules/user-profile/controller.ts#L7-L23)
+- [message.ts:1-9](../../../src/modules/user-profile/message.ts#L1-L9)
+
+**Section sources**
+
+- [controller.ts:1-27](../../../src/modules/user-profile/controller.ts#L1-L27)
+- [message.ts:1-9](../../../src/modules/user-profile/message.ts#L1-L9)
+
+### Routes: Mounting Endpoint
+
+- Defines PATCH /personal-details.
+- Applies DTO validation middleware before invoking the controller.
+
+**Section sources**
+
+- [route.ts:1-15](../../../src/modules/user-profile/route.ts#L1-L15)
+
+### Enums: Constraints for Demographics and Preferences
+
 - BodyTypeEnum: slim, athletic, average, curvy, muscular, plus_size, skip_for_now.
 - RelationshipStatusEnum: single, divorced, widowed, separated, skip_for_now.
 - ChildrenEnum: yes, no, maybe, open_to_discussion, skip_for_now.
 - HeightUnit: cm, ft.
 
-These enums are referenced by both the model and DTO to enforce domain constraints.
+These enums are used in both DTO validation and model columns to enforce domain constraints.
 
 **Section sources**
-- [enums.ts](file://src/modules/user-profile/enums.ts#L1-L31)
-- [model.ts](file://src/modules/user-profile/model.ts#L1-L48)
-- [dto.ts](file://src/modules/user-profile/dto.ts#L1-L41)
 
-### Integration with Preference Systems
-- DatingPreference: Stores min/max age, interested_in, and looking_for for matching logic.
-- LifestylePreference: Stores smoking, political views, diet, and workout routine.
-- Interests and Languages: Managed via dedicated models and repositories/services; persisted through LanguageService and InterestService.
+- [enums.ts:1-31](../../../src/modules/user-profile/enums.ts#L1-L31)
 
-These integrations enable comprehensive user profiles used for matching and filtering.
+### Mapper: Normalized User Response
+
+- The mapper transforms persisted data into a normalized shape for clients.
+- It respects visibility rules (e.g., excludes gender when set to prefer-not-to-say) and omits fields marked as skip-for-now.
 
 **Section sources**
-- [dating-preference.model.ts](file://src/modules/dating-preference/model.ts#L1-L38)
-- [lifestyle-preference.model.ts](file://src/modules/lifestyle-preference/model.ts#L1-L27)
-- [interest.model.ts](file://src/modules/interest/model.ts#L1-L15)
-- [interest.repo.ts](file://src/modules/interest/repo.ts#L1-L52)
-- [interest.service.ts](file://src/modules/interest/service.ts#L1-L17)
-- [language.model.ts](file://src/modules/language/model.ts#L1-L15)
-- [language.service.ts](file://src/modules/language/service.ts#L1-L17)
 
-### Profile Photo Associations
-- UserPhoto entity: Links photos to a user with S3 key, primary flag, and verification status.
-- UserPhotoService: Provides methods to save photos, fetch profile and verified pictures, and return combined results.
+- [mapper.ts:1-84](../../../src/modules/user/mapper.ts#L1-L84)
 
-Profile picture retrieval:
-- userPhotoService.getProfilePictureByUserId(userId) returns the primary photo.
-- userPhotoService.getVerifiedPictureByUserId(userId) returns the verified photo.
-- userPhotoService.getProfileAndVerifiedPicturesByUserId(userId) returns both.
+### Verification Workflows and Profile Visibility
 
-These are used by the user repository queries to enrich active user profiles with photo URLs.
-
-**Section sources**
-- [user-photo.model.ts](file://src/modules/user-photo/model.ts#L1-L22)
-- [user-photo.service.ts](file://src/modules/user-photo/service.ts#L1-L30)
-- [user.repo.ts](file://src/modules/user/repo.ts#L197-L324)
-
-### Profile Visibility Controls and Status Management
-Visibility and status flags:
-- User entity includes isVerified, isSuspended, isOnboarded, and notification toggles.
-- UserPhoto includes isPrimary and isVerified flags affecting visibility and presentation.
-
-Search and filtering:
-- User repository queries filter by isSuspended = false and isVerified = true for active listings.
-- Matching pipeline excludes removed users and respects blocking relationships.
-
-These controls ensure only eligible profiles appear in search and matches.
-
-**Section sources**
-- [user.model.ts](file://src/modules/user/model.ts#L1-L86)
-- [user-photo.model.ts](file://src/modules/user-photo/model.ts#L1-L22)
-- [user.repo.ts](file://src/modules/user/repo.ts#L341-L509)
-
-### Profile Search Optimization
-Optimized queries:
-- Aggregation of interests, languages, lifestyle preferences, dating preferences, prompts, and photos in a single query per user.
-- Filtering by interested_in, age range, and height (with unit-aware conversion).
-- Pagination support with window functions for totalCount.
-
-Performance considerations:
-- JOINs and GROUP BY aggregate related data efficiently.
-- Conditional expressions handle unit conversions and selective joins for photos.
-
-**Section sources**
-- [user.repo.ts](file://src/modules/user/repo.ts#L341-L509)
-
-### Profile Completion Scoring
-Scoring mechanism:
-- Not implemented in the current codebase.
-- Recommendation: Compute a percentage score based on presence of bio, height/unit, date_of_birth, occupation, gender, body_type, relationship_status, children_preference, languages, interests, lifestyle preferences, and photos.
-
-Benefits:
-- Enables visibility ranking and onboarding nudges.
-- Supports targeted messaging to encourage profile completion.
-
-[No sources needed since this section proposes a recommendation not present in the codebase]
-
-## Dependency Analysis
-The user profile module depends on:
-- User entity for identity and status.
-- Language and Interest services for associated preferences.
-- UserPhoto service for photo metadata.
-- Enumerations for validation and UI consistency.
+- Verification involves face detection and comparison against the profile picture.
+- Upon successful verification, the user’s verified status is updated, caches are invalidated, and the system proceeds with visibility adjustments.
 
 ```mermaid
-graph LR
-DTO["PersonalDetailsDTO"] --> SVC["UserProfileService"]
-SVC --> REPO["UserProfileRepository"]
-SVC --> LANG["LanguageService"]
-SVC --> UPH["UserPhotoService"]
-REPO --> ENT["UserProfile Entity"]
-ENT --> USER["User Entity"]
-SVC --> DPREF["DatingPreference"]
-SVC --> LPREF["LifestylePreference"]
-SVC --> INT["Interest"]
-ENUM["Enums"] --> DTO
+sequenceDiagram
+participant Client as "Client"
+participant Controller as "UserController"
+participant Service as "UserService"
+participant PhotoSvc as "UserPhotoService"
+participant Rekognition as "RekognitionUtil"
+participant S3 as "S3Util"
+Client->>Controller : POST /verify
+Controller->>Service : verifyUser(userId, file)
+Service->>Service : validateVerificationFile()
+Service->>Service : validateVerificationEligibility()
+Service->>Service : validateVerificationImageHasFace()
+Service->>Rekognition : compareFace(sourceKey, buffer)
+Rekognition-->>Service : similarity score
+Service->>S3 : uploadFile()
+Service->>PhotoSvc : saveVerifiedPicture()
+Service->>Service : markUserAsVerifiedById()
+Service->>Service : invalidate caches()
+Service-->>Controller : {similarity}
+Controller-->>Client : success
 ```
 
 **Diagram sources**
-- [dto.ts](file://src/modules/user-profile/dto.ts#L1-L41)
-- [service.ts](file://src/modules/user-profile/service.ts#L1-L86)
-- [repo.ts](file://src/modules/user-profile/repo.ts#L1-L74)
-- [model.ts](file://src/modules/user-profile/model.ts#L1-L48)
-- [user.model.ts](file://src/modules/user/model.ts#L1-L86)
-- [user-photo.service.ts](file://src/modules/user-photo/service.ts#L1-L30)
-- [dating-preference.model.ts](file://src/modules/dating-preference/model.ts#L1-L38)
-- [lifestyle-preference.model.ts](file://src/modules/lifestyle-preference/model.ts#L1-L27)
-- [interest.model.ts](file://src/modules/interest/model.ts#L1-L15)
-- [enums.ts](file://src/modules/user-profile/enums.ts#L1-L31)
+
+- [user.service.ts:248-546](../../../src/modules/user/service.ts#L248-L546)
+- [User Management System.md:379-414](../../../docs/architecture/User Management System.md#L379-L414)
 
 **Section sources**
-- [dto.ts](file://src/modules/user-profile/dto.ts#L1-L41)
-- [service.ts](file://src/modules/user-profile/service.ts#L1-L86)
-- [repo.ts](file://src/modules/user-profile/repo.ts#L1-L74)
-- [model.ts](file://src/modules/user-profile/model.ts#L1-L48)
-- [user.model.ts](file://src/modules/user/model.ts#L1-L86)
-- [user-photo.service.ts](file://src/modules/user-photo/service.ts#L1-L30)
-- [dating-preference.model.ts](file://src/modules/dating-preference/model.ts#L1-L38)
-- [lifestyle-preference.model.ts](file://src/modules/lifestyle-preference/model.ts#L1-L27)
-- [interest.model.ts](file://src/modules/interest/model.ts#L1-L15)
-- [enums.ts](file://src/modules/user-profile/enums.ts#L1-L31)
+
+- [user.service.ts:248-546](../../../src/modules/user/service.ts#L248-L546)
+- [User Management System.md:379-414](../../../docs/architecture/User Management System.md#L379-L414)
+
+## Dependency Analysis
+
+- Controller depends on Service.
+- Service depends on Repository, LanguageService, and constants/enums.
+- Repository depends on TypeORM DataSource and the UserProfile entity.
+- Model depends on User and enum definitions.
+- Mapper depends on constants and enums for visibility rules.
+- UserService integrates profile updates and verification workflows.
+
+```mermaid
+graph LR
+Controller["UserProfileController"] --> Service["UserProfileService"]
+Service --> Repository["UserProfileRepository"]
+Service --> LanguageSvc["LanguageService"]
+Repository --> Model["UserProfile (entity)"]
+Model --> UserModel["User (entity)"]
+Service --> Enums["Enums (BodyTypeEnum, etc.)"]
+Service --> Constants["Constants (GenderEnum)"]
+Mapper["transformUserResponse"] --> Model
+Mapper --> Enums
+Mapper --> Constants
+UserService["UserService"] --> Mapper
+UserService --> Service
+```
+
+**Diagram sources**
+
+- [controller.ts:1-27](../../../src/modules/user-profile/controller.ts#L1-L27)
+- [service.ts:1-86](../../../src/modules/user-profile/service.ts#L1-L86)
+- [repo.ts:1-74](../../../src/modules/user-profile/repo.ts#L1-L74)
+- [model.ts:1-48](../../../src/modules/user-profile/model.ts#L1-L48)
+- [user.model.ts:1-94](../../../src/modules/user/model.ts#L1-L94)
+- [enums.ts:1-31](../../../src/modules/user-profile/enums.ts#L1-L31)
+- [constants.ts:10-16](../../../src/constants.ts#L10-L16)
+- [mapper.ts:1-84](../../../src/modules/user/mapper.ts#L1-L84)
+- [user.service.ts:226-546](../../../src/modules/user/service.ts#L226-L546)
+
+**Section sources**
+
+- [controller.ts:1-27](../../../src/modules/user-profile/controller.ts#L1-L27)
+- [service.ts:1-86](../../../src/modules/user-profile/service.ts#L1-L86)
+- [repo.ts:1-74](../../../src/modules/user-profile/repo.ts#L1-L74)
+- [model.ts:1-48](../../../src/modules/user-profile/model.ts#L1-L48)
+- [user.model.ts:1-94](../../../src/modules/user/model.ts#L1-L94)
+- [enums.ts:1-31](../../../src/modules/user-profile/enums.ts#L1-L31)
+- [constants.ts:10-16](../../../src/constants.ts#L10-L16)
+- [mapper.ts:1-84](../../../src/modules/user/mapper.ts#L1-L84)
+- [user.service.ts:226-546](../../../src/modules/user/service.ts#L226-L546)
 
 ## Performance Considerations
-- Transaction batching: Group related writes (languages + profile) reduces round-trips.
-- Upsert strategy: Using OR UPDATE avoids separate existence checks.
-- Aggregated queries: Single queries fetch profile, preferences, photos, and lists, minimizing N+1 problems.
-- Filtering early: Apply filters (age, height, interested_in) in SQL to reduce result sets.
-- Indexing: Consider adding indexes on frequently filtered columns (e.g., user_id, is_verified, is_suspended).
+
+- Transactional updates: The service wraps language persistence and profile updates in a single transaction to maintain consistency and reduce partial writes.
+- Upsert pattern: The repository uses an insert-or-update strategy by user_id to avoid separate existence checks.
+- Selective updates: The repository only sets provided fields, minimizing write overhead.
+- Response normalization: The mapper avoids unnecessary fields and applies visibility rules to reduce payload sizes.
+- Caching invalidation: After verification, caches are invalidated to prevent stale data exposure.
 
 [No sources needed since this section provides general guidance]
 
 ## Troubleshooting Guide
+
 Common issues and resolutions:
-- Validation failures: Ensure all required fields are present and enum values match allowed sets.
-- Profile not found: updatePersonalDetails throws when no profile exists for the user; verify user_id and profile creation.
-- Transaction errors: Rollback occurs on exceptions; check language and profile update steps for failures.
-- Missing photos: Verify isPrimary and isVerified flags; use appropriate service methods to retrieve profile or verified pictures.
+
+- Validation failures:
+  - Ensure bodyType, relationshipStatus, childrenPreference, height, unit, and languages meet enum and type constraints.
+  - Verify languages array is non-empty and each element is a non-empty string.
+- Profile not found:
+  - The repository throws an error if no rows are affected by the update; confirm the user has an existing profile.
+- Transaction errors:
+  - If language persistence fails, the transaction rolls back; check language service and database connectivity.
+- Verification errors:
+  - Face detection requires a valid image; ensure the uploaded file contains a detectable face and meets eligibility criteria.
 
 **Section sources**
-- [repo.ts](file://src/modules/user-profile/repo.ts#L65-L67)
-- [service.ts](file://src/modules/user-profile/service.ts#L58-L63)
+
+- [dto.ts:1-41](../../../src/modules/user-profile/dto.ts#L1-L41)
+- [repo.ts:65-69](../../../src/modules/user-profile/repo.ts#L65-L69)
+- [service.ts:58-63](../../../src/modules/user-profile/service.ts#L58-L63)
+- [user.service.ts:489-543](../../../src/modules/user/service.ts#L489-L543)
 
 ## Conclusion
-The user profile management system provides a robust foundation for storing and updating personal and physical attributes, integrating with language preferences and preference modules. The design emphasizes validation, transactional integrity, and efficient querying. Extending the system with profile completion scoring and enhanced visibility controls would further improve user engagement and matching quality.
+
+The user profile management feature provides a robust, validated, and transactionally consistent mechanism for maintaining personal and demographic data. It integrates seamlessly with language preferences and aligns with broader user management workflows, including verification and visibility controls. The modular design ensures maintainability, while the DTOs, enums, and repository patterns enforce data integrity and performance.
+
+[No sources needed since this section summarizes without analyzing specific files]
 
 ## Appendices
 
-### API Specifications
+### API Endpoints
 
-- Base Path: /api/user-profile
-- Content-Type: application/json
-
-Endpoints
 - PATCH /personal-details
-  - Description: Update personal details including physical attributes and languages.
-  - Authentication: Required (user context).
-  - Request Schema (PersonalDetailsDTO):
-    - bodyType: string (required; enum)
-    - relationshipStatus: string (required; enum)
-    - childrenPreference: string (required; enum)
-    - height: number (required; positive)
-    - unit: string (required; enum: cm, ft)
-    - languages: string[] (required; non-empty; each trimmed and lowercased)
+  - Description: Update personal details including demographics and languages.
+  - Authentication: Required.
+  - Request body: PersonalDetailsDTO.
   - Responses:
-    - 200 OK: {
-        message: string,
-        result: {
-          profile: {
-            id: string,
-            userId: string,
-            bio: string,
-            height: number,
-            unit: string,
-            dateOfBirth: date,
-            occupation: string,
-            gender: string,
-            bodyType: string,
-            relationshipStatus: string,
-            childrenPreference: string
-          }
-        }
-      }
-    - 400 Bad Request: Validation errors with field-specific messages.
-    - 500 Internal Server Error: Transaction rollback or persistence failure.
+    - 200 OK: { message, result: formatted profile }.
+    - 400 Bad Request: Validation errors.
+    - 500 Internal Server Error: Transaction failure or internal error.
 
 **Section sources**
-- [route.ts](file://src/modules/user-profile/route.ts#L1-L15)
-- [dto.ts](file://src/modules/user-profile/dto.ts#L1-L41)
-- [controller.ts](file://src/modules/user-profile/controller.ts#L1-L20)
-- [message.ts](file://src/modules/user-profile/message.ts#L1-L9)
 
-### Validation Scenarios
-- Missing required fields: bodyType, relationshipStatus, childrenPreference, height, unit, languages.
-- Invalid enum values: Any value outside defined enums.
-- Empty languages array: Should fail validation.
-- Non-numeric height: Should fail validation.
+- [route.ts:8-12](../../../src/modules/user-profile/route.ts#L8-L12)
+- [controller.ts:7-23](../../../src/modules/user-profile/controller.ts#L7-L23)
+- [dto.ts:1-41](../../../src/modules/user-profile/dto.ts#L1-L41)
 
-**Section sources**
-- [dto.ts](file://src/modules/user-profile/dto.ts#L1-L41)
+### Example Scenarios
 
-### Error Handling Patterns
-- DTO validation: Immediate rejection with field-specific messages.
-- Transaction rollback: On any error during language/profile updates.
-- Profile not found: Explicit error thrown when update affects zero rows.
+- Profile creation:
+  - Occurs via saveUserProfile during onboarding; uses insert-or-update by user_id.
+- Profile editing:
+  - PATCH /personal-details updates demographics and languages within a transaction.
+- Verification:
+  - POST /verify validates faces and compares images, then marks the user as verified and invalidates caches.
 
 **Section sources**
-- [service.ts](file://src/modules/user-profile/service.ts#L58-L63)
-- [repo.ts](file://src/modules/user-profile/repo.ts#L65-L67)
 
-### Profile Update Workflows
-- Workflow 1: Update personal details
-  - Validate DTO.
-  - Save languages (if provided).
-  - Update profile fields.
-  - Commit transaction and return formatted result.
+- [service.ts:10-30](../../../src/modules/user-profile/service.ts#L10-L30)
+- [service.ts:32-64](../../../src/modules/user-profile/service.ts#L32-L64)
+- [user.service.ts:248-546](../../../src/modules/user/service.ts#L248-L546)
 
-- Workflow 2: Upsert profile on initial creation
-  - Save profile with user association.
-  - On subsequent updates, upsert merges changes.
+### Privacy and Visibility
+
+- Gender and other sensitive fields are omitted from user responses when set to prefer-not-to-say.
+- Fields marked as skip_for_now are excluded from personal details to respect user preferences.
 
 **Section sources**
-- [service.ts](file://src/modules/user-profile/service.ts#L10-L30)
-- [service.ts](file://src/modules/user-profile/service.ts#L32-L64)
-- [repo.ts](file://src/modules/user-profile/repo.ts#L12-L37)
 
-### Profile Photo Retrieval Examples
-- Get profile picture: userPhotoService.getProfilePictureByUserId(userId)
-- Get verified picture: userPhotoService.getVerifiedPictureByUserId(userId)
-- Get both: userPhotoService.getProfileAndVerifiedPicturesByUserId(userId)
-
-**Section sources**
-- [user-photo.service.ts](file://src/modules/user-photo/service.ts#L14-L26)
-
-### Profile Search Filters
-- Supported filters:
-  - interestedIn: gender filter (everyone, male, female, prefer_not_to_say)
-  - minAge/maxAge: age range
-  - minHeightCm/maxHeightCm: height range in cm
-  - minHeightFt/maxHeightFt: height range in ft
-- Pagination: page parameter with fixed limit.
-
-**Section sources**
-- [user.repo.ts](file://src/modules/user/repo.ts#L354-L509)
+- [mapper.ts:23-46](../../../src/modules/user/mapper.ts#L23-L46)
+- [constants.ts:10-16](../../../src/constants.ts#L10-L16)
+- [enums.ts:1-31](../../../src/modules/user-profile/enums.ts#L1-L31)

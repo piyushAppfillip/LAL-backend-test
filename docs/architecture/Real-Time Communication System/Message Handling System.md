@@ -2,25 +2,28 @@
 
 <cite>
 **Referenced Files in This Document**
-- [controller.ts](file://src/modules/chat/message/controller.ts)
-- [service.ts](file://src/modules/chat/message/service.ts)
-- [repo.ts](file://src/modules/chat/message/repo.ts)
-- [model.ts](file://src/modules/chat/message/model.ts)
-- [enums.ts](file://src/modules/chat/message/enums.ts)
-- [route.ts](file://src/modules/chat/message/route.ts)
-- [message.ts](file://src/modules/chat/message/message.ts)
-- [message.event.ts](file://src/modules/chat/events/message.event.ts)
-- [socket.ts](file://src/modules/chat/socket.ts)
-- [middleware.ts](file://src/modules/chat/middleware.ts)
-- [types.ts](file://src/modules/chat/types.ts)
-- [message.util.ts](file://src/utils/message.util.ts)
-- [message.producer.ts](file://src/queues/message/message.producer.ts)
-- [message.consumer.ts](file://src/queues/message/message.consumer.ts)
-- [conversation.repo.ts](file://src/modules/chat/conversation/repo.ts)
-- [conversation.model.ts](file://src/modules/chat/conversation/model.ts)
+- [model.ts](../../../src/modules/chat/message/model.ts)
+- [repo.ts](../../../src/modules/chat/message/repo.ts)
+- [service.ts](../../../src/modules/chat/message/service.ts)
+- [controller.ts](../../../src/modules/chat/message/controller.ts)
+- [route.ts](../../../src/modules/chat/message/route.ts)
+- [enums.ts](../../../src/modules/chat/message/enums.ts)
+- [message.ts](../../../src/modules/chat/message/message.ts)
+- [conversation.model.ts](../../../src/modules/chat/conversation/model.ts)
+- [conversation.repo.ts](../../../src/modules/chat/conversation/repo.ts)
+- [conversation.types.ts](../../../src/modules/chat/conversation/types.ts)
+- [socket.ts](../../../src/modules/chat/socket.ts)
+- [message.event.ts](../../../src/modules/chat/events/message.event.ts)
+- [types.ts](../../../src/modules/chat/types.ts)
+- [message.producer.ts](../../../src/queues/message/message.producer.ts)
+- [message.consumer.ts](../../../src/queues/message/message.consumer.ts)
+- [message.queue.ts](../../../src/queues/message/message.queue.ts)
+- [socket-room.util.ts](../../../src/utils/socket-room.util.ts)
+- [message.util.ts](../../../src/utils/message.util.ts)
 </cite>
 
 ## Table of Contents
+
 1. [Introduction](#introduction)
 2. [Project Structure](#project-structure)
 3. [Core Components](#core-components)
@@ -33,24 +36,25 @@
 10. [Appendices](#appendices)
 
 ## Introduction
-This document describes the message handling system within the real-time communication framework. It covers the message controller, service layer, and repository-backed persistence. It explains message creation, retrieval, and management workflows, details message DTOs, validation rules, and business logic, and documents message status tracking, delivery confirmation, and read receipts. Examples of message CRUD operations, bulk message retrieval, and message filtering by conversation or timestamp are included.
+
+This document describes the message handling system responsible for end-to-end message lifecycle management: creation, validation, persistence, retrieval, grouping, real-time delivery, and background processing. It covers the message domain model, repository pattern implementation, service orchestration, queue-backed batch processing, and real-time communication via WebSockets. It also documents DTO-like structures for request/response formatting, threading semantics, pagination, and performance optimization techniques.
 
 ## Project Structure
-The message handling system is organized around a layered architecture:
-- Controller: HTTP endpoints for fetching messages and deleting messages by ID
-- Service: Business logic for saving, grouping, marking as seen, and deleting messages
-- Repository: Data access layer with SQL queries and TypeORM integration
-- Model: ORM entity definition for the messages table
-- Enums: Message types and statuses
-- Routes: Express routes bound to the controller
-- Events and Socket: Real-time message sending, acknowledgment, delivery, seen, and deletion
-- Queue: Producer/consumer for batching message persistence
-- Utilities: Localization helper for success messages
+
+The message handling system is organized around a dedicated chat module with a clear separation of concerns:
+
+- Domain model and relationships
+- Repository for persistence and complex queries
+- Service layer for orchestration and business logic
+- Controller and routing for HTTP endpoints
+- Real-time events and WebSocket infrastructure
+- Queue producers/consumers for asynchronous persistence
+- Utilities for localization, media URLs, and socket rooms
 
 ```mermaid
 graph TB
 subgraph "HTTP Layer"
-R["Route: GET /:conversationId<br/>DELETE /:messageId"]
+R["Route '/message'"]
 C["MessageController"]
 end
 subgraph "Service Layer"
@@ -58,379 +62,530 @@ S["MessageService"]
 end
 subgraph "Persistence"
 Repo["MessageRepository"]
-Model["Message Entity"]
+ConvRepo["ConversationRepository"]
+DS["AppDataSource"]
 end
-subgraph "Realtime"
+subgraph "Real-Time"
+WS["SocketManager"]
 ME["MessageEvent"]
-IO["SocketManager"]
+SRU["SocketRoomUtil"]
 end
-subgraph "Queue"
+subgraph "Background Jobs"
 MP["MessageProducer"]
+MQ["messageQueue"]
 MC["MessageConsumer"]
 end
-R --> C
-C --> S
-S --> Repo
-Repo --> Model
-IO --> ME
-ME --> MP
-MP --> MC
-MC --> S
+subgraph "Models"
+Msg["Message (Entity)"]
+Conv["Conversation (Entity)"]
+end
+R --> C --> S --> Repo
+S --> ConvRepo
+Repo --> DS
+ConvRepo --> DS
+WS --> ME --> MP --> MQ --> MC --> S
+ME --> SRU
+S --> WS
+Msg --> Repo
+Conv --> Repo
 ```
 
 **Diagram sources**
-- [route.ts](file://src/modules/chat/message/route.ts#L1-L10)
-- [controller.ts](file://src/modules/chat/message/controller.ts#L1-L33)
-- [service.ts](file://src/modules/chat/message/service.ts#L1-L139)
-- [repo.ts](file://src/modules/chat/message/repo.ts#L1-L159)
-- [model.ts](file://src/modules/chat/message/model.ts#L1-L45)
-- [message.event.ts](file://src/modules/chat/events/message.event.ts#L1-L211)
-- [socket.ts](file://src/modules/chat/socket.ts#L1-L98)
-- [message.producer.ts](file://src/queues/message/message.producer.ts#L1-L46)
-- [message.consumer.ts](file://src/queues/message/message.consumer.ts#L1-L49)
+
+- [route.ts:1-10](../../../src/modules/chat/message/route.ts#L1-L10)
+- [controller.ts:1-41](../../../src/modules/chat/message/controller.ts#L1-L41)
+- [service.ts:1-143](../../../src/modules/chat/message/service.ts#L1-L143)
+- [repo.ts:1-163](../../../src/modules/chat/message/repo.ts#L1-L163)
+- [conversation.repo.ts:1-282](../../../src/modules/chat/conversation/repo.ts#L1-L282)
+- [socket.ts:1-111](../../../src/modules/chat/socket.ts#L1-L111)
+- [message.event.ts:1-249](../../../src/modules/chat/events/message.event.ts#L1-L249)
+- [message.producer.ts:1-46](../../../src/queues/message/message.producer.ts#L1-L46)
+- [message.consumer.ts:1-49](../../../src/queues/message/message.consumer.ts#L1-L49)
+- [message.queue.ts:1-13](../../../src/queues/message/message.queue.ts#L1-L13)
+- [model.ts:1-45](../../../src/modules/chat/message/model.ts#L1-L45)
+- [conversation.model.ts:1-37](../../../src/modules/chat/conversation/model.ts#L1-L37)
 
 **Section sources**
-- [route.ts](file://src/modules/chat/message/route.ts#L1-L10)
-- [controller.ts](file://src/modules/chat/message/controller.ts#L1-L33)
-- [service.ts](file://src/modules/chat/message/service.ts#L1-L139)
-- [repo.ts](file://src/modules/chat/message/repo.ts#L1-L159)
-- [model.ts](file://src/modules/chat/message/model.ts#L1-L45)
-- [message.event.ts](file://src/modules/chat/events/message.event.ts#L1-L211)
-- [socket.ts](file://src/modules/chat/socket.ts#L1-L98)
-- [message.producer.ts](file://src/queues/message/message.producer.ts#L1-L46)
-- [message.consumer.ts](file://src/queues/message/message.consumer.ts#L1-L49)
+
+- [route.ts:1-10](../../../src/modules/chat/message/route.ts#L1-L10)
+- [controller.ts:1-41](../../../src/modules/chat/message/controller.ts#L1-L41)
+- [service.ts:1-143](../../../src/modules/chat/message/service.ts#L1-L143)
+- [repo.ts:1-163](../../../src/modules/chat/message/repo.ts#L1-L163)
+- [conversation.repo.ts:1-282](../../../src/modules/chat/conversation/repo.ts#L1-L282)
+- [socket.ts:1-111](../../../src/modules/chat/socket.ts#L1-L111)
+- [message.event.ts:1-249](../../../src/modules/chat/events/message.event.ts#L1-L249)
+- [message.producer.ts:1-46](../../../src/queues/message/message.producer.ts#L1-L46)
+- [message.consumer.ts:1-49](../../../src/queues/message/message.consumer.ts#L1-L49)
+- [message.queue.ts:1-13](../../../src/queues/message/message.queue.ts#L1-L13)
+- [model.ts:1-45](../../../src/modules/chat/message/model.ts#L1-L45)
+- [conversation.model.ts:1-37](../../../src/modules/chat/conversation/model.ts#L1-L37)
 
 ## Core Components
-- MessageController: Exposes endpoints to fetch messages by conversation and to delete a message by ID. It delegates to the service and localizes success messages.
-- MessageService: Orchestrates message operations including retrieving grouped messages, saving single or multiple messages, marking as seen, and deleting by ID. It also checks receiver online status via cache.
-- MessageRepository: Implements persistence using TypeORM and raw SQL. Provides methods to save, save many, update status, find by conversation with privacy and soft-delete filters, and delete by ID.
-- Message Entity: Defines the messages table schema with foreign keys to conversations and users, message content/media/type/status, timestamps, and seenAt.
-- Enums: MessageStatus (sent, seen, delivered) and MessageType (text, image, audio, video).
-- Routes: Bind controller methods to HTTP endpoints.
-- MessageEvent: Handles real-time message lifecycle: send acknowledgment, media processing, queue production, delivery notifications, seen updates, and deletions.
-- SocketManager: Initializes Socket.IO with authentication and payload-size middleware, registers handlers, and manages connection lifecycle.
-- MessageProducer/MessageConsumer: Batch message persistence using Redis queue with buffering and concurrency.
-- Message Utility: Localized success message retrieval.
+
+- Message entity defines fields for content, media, type, status, timestamps, and relationships to Conversation and Users.
+- MessageRepository encapsulates persistence and complex SQL queries, including soft-delete filtering, blocking checks, and media URL augmentation.
+- MessageService orchestrates retrieval, grouping by date, online presence detection, and batch persistence via queue.
+- MessageController exposes HTTP endpoints for fetching messages and deleting by ID.
+- MessageEvent handles real-time messaging, validation, acknowledgment, media processing, and dispatch to WebSocket rooms or background jobs.
+- MessageProducer batches messages and enqueues them; MessageConsumer persists them asynchronously.
+- SocketManager initializes WebSocket connections and middleware; SocketRoomUtil provides room membership checks.
 
 **Section sources**
-- [controller.ts](file://src/modules/chat/message/controller.ts#L1-L33)
-- [service.ts](file://src/modules/chat/message/service.ts#L1-L139)
-- [repo.ts](file://src/modules/chat/message/repo.ts#L1-L159)
-- [model.ts](file://src/modules/chat/message/model.ts#L1-L45)
-- [enums.ts](file://src/modules/chat/message/enums.ts#L1-L13)
-- [route.ts](file://src/modules/chat/message/route.ts#L1-L10)
-- [message.event.ts](file://src/modules/chat/events/message.event.ts#L1-L211)
-- [socket.ts](file://src/modules/chat/socket.ts#L1-L98)
-- [message.producer.ts](file://src/queues/message/message.producer.ts#L1-L46)
-- [message.consumer.ts](file://src/queues/message/message.consumer.ts#L1-L49)
-- [message.util.ts](file://src/utils/message.util.ts#L1-L9)
+
+- [model.ts:1-45](../../../src/modules/chat/message/model.ts#L1-L45)
+- [repo.ts:1-163](../../../src/modules/chat/message/repo.ts#L1-L163)
+- [service.ts:1-143](../../../src/modules/chat/message/service.ts#L1-L143)
+- [controller.ts:1-41](../../../src/modules/chat/message/controller.ts#L1-L41)
+- [message.event.ts:1-249](../../../src/modules/chat/events/message.event.ts#L1-L249)
+- [message.producer.ts:1-46](../../../src/queues/message/message.producer.ts#L1-L46)
+- [message.consumer.ts:1-49](../../../src/queues/message/message.consumer.ts#L1-L49)
+- [socket.ts:1-111](../../../src/modules/chat/socket.ts#L1-L111)
+- [socket-room.util.ts:1-64](../../../src/utils/socket-room.util.ts#L1-L64)
 
 ## Architecture Overview
-The system integrates HTTP, queue-based persistence, and real-time sockets:
-- HTTP requests trigger controller actions that delegate to the service.
-- Service operations persist or query the database via the repository.
-- Real-time events originate from Socket.IO, validated by middleware, processed by MessageEvent, and queued for persistence.
-- The queue consumer saves batches of messages to the database.
-- Retrieval endpoints group messages by date and enrich with privacy and soft-delete context.
+
+The system integrates HTTP, WebSocket, and background queues to support immediate acknowledgment, real-time delivery, and reliable persistence.
 
 ```mermaid
 sequenceDiagram
 participant Client as "Client"
-participant Route as "Express Route"
-participant Ctrl as "MessageController"
-participant Svc as "MessageService"
-participant Repo as "MessageRepository"
-Client->>Route : GET /chat/messages/ : conversationId
-Route->>Ctrl : getMessagesByConversationId()
-Ctrl->>Svc : getMessagesByConversationId(userId, conversationId)
-Svc->>Repo : findMessagesByConversationId(userId, conversationId)
-Repo-->>Svc : messages[]
-Svc-->>Ctrl : {isReceiverOnline, isRemovedByReceiver, messages(grouped)}
-Ctrl-->>Client : 200 JSON
-Client->>Route : DELETE /chat/messages/ : messageId
-Route->>Ctrl : deleteById()
-Ctrl->>Svc : deleteById(messageId)
-Svc->>Repo : deleteById(messageId)
-Repo-->>Svc : void
-Svc-->>Ctrl : result
-Ctrl-->>Client : 200 JSON
-```
-
-**Diagram sources**
-- [route.ts](file://src/modules/chat/message/route.ts#L1-L10)
-- [controller.ts](file://src/modules/chat/message/controller.ts#L1-L33)
-- [service.ts](file://src/modules/chat/message/service.ts#L1-L139)
-- [repo.ts](file://src/modules/chat/message/repo.ts#L1-L159)
-
-## Detailed Component Analysis
-
-### Message Controller
-Responsibilities:
-- Fetch messages by conversation ID and return localized success messages.
-- Delete a message by ID and return localized success messages.
-
-Key behaviors:
-- Extracts user ID from request and language code from headers.
-- Delegates to messageService and wraps response with localized messages.
-
-**Section sources**
-- [controller.ts](file://src/modules/chat/message/controller.ts#L1-L33)
-- [message.util.ts](file://src/utils/message.util.ts#L1-L9)
-- [message.ts](file://src/modules/chat/message/message.ts#L1-L33)
-
-### Message Service
-Responsibilities:
-- Retrieve messages by conversation with privacy and soft-delete filters, group by date (today/yesterday/date), and enrich with receiver presence and removal/block flags.
-- Save a single message or a batch of messages.
-- Mark a message as seen or all messages in a conversation as seen.
-- Delete a message by ID.
-
-Important logic:
-- Groups messages by date using midnight-aligned comparisons.
-- Uses UserActivityStatusCache to determine receiver online status.
-- Applies soft-delete and block-window filters during retrieval.
-
-**Section sources**
-- [service.ts](file://src/modules/chat/message/service.ts#L1-L139)
-- [repo.ts](file://src/modules/chat/message/repo.ts#L41-L151)
-
-### Message Repository
-Responsibilities:
-- Persist single and multiple messages.
-- Update message status by message ID or by conversation and receiver.
-- Find messages by conversation with:
-  - Soft-delete filter based on per-user chat-cleared timestamps in the conversation.
-  - Block-window exclusion logic.
-  - Media URL enrichment for non-text types.
-- Delete a message by ID.
-
-SQL highlights:
-- Uses CASE expressions to compute media URLs and flags for blocks/removals.
-- Joins with conversations and applies per-user chat-clear thresholds.
-- Excludes messages that fall inside active block windows.
-
-**Section sources**
-- [repo.ts](file://src/modules/chat/message/repo.ts#L1-L159)
-- [conversation.model.ts](file://src/modules/chat/conversation/model.ts#L1-L35)
-- [conversation.repo.ts](file://src/modules/chat/conversation/repo.ts#L236-L248)
-
-### Message Entity
-Schema:
-- UUID primary key.
-- Foreign keys to Conversation and User (sender/receiver).
-- Text content, optional media JSON, message type enum, status enum, seenAt timestamp, created_at timestamp.
-
-Constraints:
-- Defaults for type and status.
-- Cascading deletes for sender/receiver relationships.
-
-**Section sources**
-- [model.ts](file://src/modules/chat/message/model.ts#L1-L45)
-- [enums.ts](file://src/modules/chat/message/enums.ts#L1-L13)
-
-### Message DTOs and Validation
-DTOs and payloads:
-- SendMessagePayload: conversationId, senderId, receiverId, message text, optional media array.
-- MessageData: normalized structure for message content, type, and metadata.
-- AcknowledgeCallback: callback for immediate acknowledgment with success, messageId, and timestamp.
-- Validation rules observed:
-  - Sender identity must match authenticated user.
-  - Conversation ID is required.
-  - Media count must not exceed 5.
-
-**Section sources**
-- [types.ts](file://src/modules/chat/types.ts#L37-L118)
-- [message.event.ts](file://src/modules/chat/events/message.event.ts#L44-L116)
-
-### Real-Time Message Lifecycle
-End-to-end flow:
-- Authentication: socketAuthMiddleware validates JWT and attaches user info.
-- Payload safety: payloadSizeMiddleware enforces maximum payload size.
-- Send message:
-  - MessageEvent.sendMessage validates payload, checks removal/block caches, processes media, builds message data, acknowledges immediately, and produces to queue.
-  - Delivery: emits DELIVERED status to sender via Socket.IO (persistence pending).
-  - Seen: marks message as seen and persists status via service.
-  - Delete: deletes message by ID via service.
-- SocketManager initializes Socket.IO, registers middleware, and handles connection lifecycle.
-
-```mermaid
-sequenceDiagram
-participant Client as "Client"
-participant IO as "SocketManager"
+participant WS as "SocketManager"
 participant ME as "MessageEvent"
 participant MP as "MessageProducer"
+participant MQ as "messageQueue"
 participant MC as "MessageConsumer"
 participant Svc as "MessageService"
 participant Repo as "MessageRepository"
-Client->>IO : connect (JWT)
-IO->>ME : register handlers
-Client->>ME : sendMessage({conversationId,senderId,receiverId,message,media})
-ME->>ME : validate sender identity, media count
-ME->>ME : process media, build MessageData
-ME->>MP : produce(batch)
-MP->>MC : enqueue job
-MC->>Svc : saveManyMessages(messages)
-Svc->>Repo : insert
-Repo-->>Svc : persisted
-Svc-->>ME : ack (DELIVERED to sender)
-Client->>ME : message-seen
-ME->>Svc : markMessageAsSeen(messageId)
-Svc->>Repo : update status=seen
-Repo-->>Svc : ok
+Client->>WS : "Connect"
+Client->>ME : "sendMessage(payload, ack)"
+ME->>ME : "Validate sender, room, media limits"
+ME->>MP : "produce({message with status})"
+MP->>MQ : "add batch"
+MQ-->>MC : "dispatch job"
+MC->>Svc : "saveManyMessages(batch)"
+Svc->>Repo : "insert messages"
+ME-->>Client : "ack {success, messageId, timestamp}"
+alt Receiver online
+ME->>WS : "emit 'new-message' to room"
+else Receiver offline
+ME->>Client : "emit 'message-status delivered'"
+end
 ```
 
 **Diagram sources**
-- [socket.ts](file://src/modules/chat/socket.ts#L1-L98)
-- [middleware.ts](file://src/modules/chat/middleware.ts#L1-L79)
-- [message.event.ts](file://src/modules/chat/events/message.event.ts#L44-L147)
-- [message.producer.ts](file://src/queues/message/message.producer.ts#L1-L46)
-- [message.consumer.ts](file://src/queues/message/message.consumer.ts#L1-L49)
-- [service.ts](file://src/modules/chat/message/service.ts#L106-L135)
-- [repo.ts](file://src/modules/chat/message/repo.ts#L19-L21)
 
-### Message Status Tracking, Delivery Confirmation, and Read Receipts
-- Status tracking: enums define sent, seen, delivered.
-- Delivery confirmation: MessageEvent emits DELIVERED to the sender’s user room via Socket.IO.
-- Read receipts: Client emits message-seen; MessageEvent invokes service to update status to seen.
+- [socket.ts:1-111](../../../src/modules/chat/socket.ts#L1-L111)
+- [message.event.ts:1-249](../../../src/modules/chat/events/message.event.ts#L1-L249)
+- [message.producer.ts:1-46](../../../src/queues/message/message.producer.ts#L1-L46)
+- [message.consumer.ts:1-49](../../../src/queues/message/message.consumer.ts#L1-L49)
+- [service.ts:109-123](../../../src/modules/chat/message/service.ts#L109-L123)
+- [repo.ts:19-21](../../../src/modules/chat/message/repo.ts#L19-L21)
 
-Note: The repository currently lacks a delivered status column in the SQL query; delivery status persistence is indicated as a TODO in the event handler.
+## Detailed Component Analysis
+
+### Message Model and Relationships
+
+The Message entity captures the core attributes and relationships:
+
+- UUID primary key
+- Enumerations for type and status
+- Timestamps for creation and seen
+- Many-to-one relationships to Conversation and Users (sender and receiver)
+- Optional text content and media JSON field
+
+```mermaid
+classDiagram
+class Message {
++string id
++string message
++string media
++MessageType type
++MessageStatus status
++Date seenAt
++Date createdAt
++conversation : Conversation
++sender : User
++receiver : User
+}
+class Conversation {
++string id
++User user1
++User user2
++Date user1ChatClearedAt
++Date user2ChatClearedAt
++Date createdAt
+}
+class User
+Message --> Conversation : "belongs to"
+Message --> User : "sender"
+Message --> User : "receiver"
+```
+
+**Diagram sources**
+
+- [model.ts:6-44](../../../src/modules/chat/message/model.ts#L6-L44)
+- [conversation.model.ts:13-36](../../../src/modules/chat/conversation/model.ts#L13-L36)
 
 **Section sources**
-- [enums.ts](file://src/modules/chat/message/enums.ts#L1-L13)
-- [message.event.ts](file://src/modules/chat/events/message.event.ts#L118-L137)
-- [repo.ts](file://src/modules/chat/message/repo.ts#L41-L151)
 
-### Message CRUD Operations
-- Create:
-  - Real-time: MessageEvent.sendMessage builds payload, acknowledges immediately, and enqueues for persistence.
-  - HTTP: Not exposed via controller; use real-time path.
-- Retrieve:
-  - By conversation: GET /chat/messages/:conversationId returns grouped messages with privacy and soft-delete context.
-- Update:
-  - Mark as seen: via message-seen event; service updates status.
-- Delete:
-  - By ID: DELETE /chat/messages/:messageId removes the message.
+- [model.ts:1-45](../../../src/modules/chat/message/model.ts#L1-L45)
+- [conversation.model.ts:1-37](../../../src/modules/chat/conversation/model.ts#L1-L37)
+- [enums.ts:1-13](../../../src/modules/chat/message/enums.ts#L1-L13)
+
+### Repository Pattern Implementation
+
+MessageRepository provides:
+
+- Save single and batch insert
+- Update message status by ID and by conversation
+- Complex SQL query to fetch messages with:
+  - Soft-delete filtering per user
+  - Blocking window checks
+  - Media URL augmentation
+  - Presence of removal/block flags
+  - Ordering by creation time descending
+
+ConversationRepository complements with:
+
+- Finding conversations by user pair or IDs
+- Upsert-style save with conflict resolution
+- Pagination-aware listing with last message and unread counts
+- Room-like soft-deletion by updating cleared timestamps
+
+```mermaid
+flowchart TD
+Start(["findMessagesByConversationId(userId, conversationId)"]) --> BuildSQL["Build SQL with joins<br/>and filters"]
+BuildSQL --> ApplySoftDelete["Apply soft-delete filter per user"]
+ApplySoftDelete --> ApplyBlockWindow["Exclude messages during block windows"]
+ApplyBlockWindow --> SelectFields["Select message fields and flags"]
+SelectFields --> OrderBy["ORDER BY created_at DESC"]
+OrderBy --> Return(["Return hydrated rows"])
+```
+
+**Diagram sources**
+
+- [repo.ts:44-155](../../../src/modules/chat/message/repo.ts#L44-L155)
 
 **Section sources**
-- [route.ts](file://src/modules/chat/message/route.ts#L1-L10)
-- [controller.ts](file://src/modules/chat/message/controller.ts#L7-L29)
-- [message.event.ts](file://src/modules/chat/events/message.event.ts#L139-L147)
-- [service.ts](file://src/modules/chat/message/service.ts#L121-L135)
 
-### Bulk Message Retrieval and Filtering
-- Bulk retrieval: MessageService.getMessagesByConversationId returns all messages for a conversation, grouped by date.
-- Filtering:
-  - Soft-delete: Messages after the user’s per-conversation chat-clear timestamp are shown.
-  - Block windows: Messages sent while a block was active are excluded.
-  - Privacy flags: Presence of removal/block flags are returned alongside messages.
+- [repo.ts:1-163](../../../src/modules/chat/message/repo.ts#L1-L163)
+- [conversation.repo.ts:14-282](../../../src/modules/chat/conversation/repo.ts#L14-L282)
+
+### Service Orchestration
+
+MessageService:
+
+- Retrieves grouped messages by date (today/yesterday/date labels)
+- Decrypts message content before returning
+- Detects receiver online/offline status
+- Provides flags for removal/block states
+- Saves single and batch messages
+- Marks messages as seen and updates statuses by conversation
+
+```mermaid
+sequenceDiagram
+participant Ctrl as "MessageController"
+participant Svc as "MessageService"
+participant Repo as "MessageRepository"
+participant Cache as "UserActivityStatusCache"
+Ctrl->>Svc : "getMessagesByConversationId(userId, conversationId)"
+Svc->>Repo : "findMessagesByConversationId(...)"
+Repo-->>Svc : "rows with flags and media"
+Svc->>Cache : "isUserOnline(receiverId)"
+Cache-->>Svc : "boolean"
+Svc->>Svc : "group by today/yesterday/date"
+Svc-->>Ctrl : "{flags, grouped messages}"
+```
+
+**Diagram sources**
+
+- [service.ts:22-93](../../../src/modules/chat/message/service.ts#L22-L93)
+- [repo.ts:44-155](../../../src/modules/chat/message/repo.ts#L44-L155)
 
 **Section sources**
-- [service.ts](file://src/modules/chat/message/service.ts#L20-L91)
-- [repo.ts](file://src/modules/chat/message/repo.ts#L41-L151)
 
-### Message DTOs and Validation Rules
-- MessageData: normalized structure for message content, type, and metadata.
-- SendMessagePayload: required fields and media count validation.
-- Acknowledgment: Immediate ack with success, messageId, and timestamp.
+- [service.ts:1-143](../../../src/modules/chat/message/service.ts#L1-L143)
+
+### HTTP Endpoints and DTOs
+
+- GET /chat/messages/:conversationId returns grouped messages and flags
+- DELETE /chat/messages/:messageId deletes a message by ID
+- Localization helper supports multi-language success messages
+
+DTO-like structures:
+
+- SendMessagePayload, MessageData, MessageSeenPayload, MessageDeletePayload, MessageTypingPayload, and related interfaces define request/response shapes.
+
+```mermaid
+sequenceDiagram
+participant Client as "Client"
+participant Router as "Express Router"
+participant Ctrl as "MessageController"
+participant Svc as "MessageService"
+participant Util as "MessageUtil"
+Client->>Router : "GET /chat/messages/ : conversationId"
+Router->>Ctrl : "getMessagesByConversationId"
+Ctrl->>Svc : "getMessagesByConversationId"
+Svc-->>Ctrl : "result"
+Ctrl->>Util : "getLocalizedMessage"
+Util-->>Ctrl : "localized message"
+Ctrl-->>Client : "200 JSON"
+```
+
+**Diagram sources**
+
+- [route.ts:6-7](../../../src/modules/chat/message/route.ts#L6-L7)
+- [controller.ts:7-23](../../../src/modules/chat/message/controller.ts#L7-L23)
+- [message.util.ts:1-9](../../../src/utils/message.util.ts#L1-L9)
+- [message.ts:1-33](../../../src/modules/chat/message/message.ts#L1-L33)
 
 **Section sources**
-- [types.ts](file://src/modules/chat/types.ts#L88-L118)
-- [message.event.ts](file://src/modules/chat/events/message.event.ts#L44-L116)
+
+- [route.ts:1-10](../../../src/modules/chat/message/route.ts#L1-L10)
+- [controller.ts:1-41](../../../src/modules/chat/message/controller.ts#L1-L41)
+- [types.ts:37-68](../../../src/modules/chat/types.ts#L37-L68)
+- [message.util.ts:1-9](../../../src/utils/message.util.ts#L1-L9)
+- [message.ts:1-33](../../../src/modules/chat/message/message.ts#L1-L33)
+
+### Real-Time Delivery and Threading
+
+MessageEvent:
+
+- Validates sender identity and room membership
+- Enforces media constraints
+- Acknowledges immediately with message ID and timestamp
+- Checks removal/block states via caches/services
+- Produces message to queue with appropriate initial status (seen if receiver online)
+- Emits real-time events to the conversation room or triggers push notifications
+- Supports typing indicators and message deletion
+
+SocketManager:
+
+- Initializes Socket.IO with tuned keep-alive and transport settings
+- Registers authentication and payload size middleware
+- Handles connection, disconnect, and error events
+- Integrates user activity status updates
+
+```mermaid
+sequenceDiagram
+participant Client as "Client"
+participant WS as "SocketManager"
+participant ME as "MessageEvent"
+participant SRU as "SocketRoomUtil"
+participant MP as "MessageProducer"
+Client->>WS : "connect"
+Client->>ME : "sendMessage({conversationId, senderId, receiverId, message, media}, ack)"
+ME->>SRU : "isUserInRoom(conversationId, senderId)"
+ME->>ME : "validate payload and constraints"
+ME->>MP : "produce({message with encrypted content})"
+MP-->>ME : "queued"
+ME-->>Client : "ack {success, messageId, timestamp}"
+alt Receiver in room
+ME->>WS : "emit 'new-message' to conversation room"
+else Receiver not in room
+ME->>Client : "emit 'message-status delivered'"
+end
+```
+
+**Diagram sources**
+
+- [message.event.ts:48-145](../../../src/modules/chat/events/message.event.ts#L48-L145)
+- [socket.ts:30-101](../../../src/modules/chat/socket.ts#L30-L101)
+- [socket-room.util.ts:8-24](../../../src/utils/socket-room.util.ts#L8-L24)
+
+**Section sources**
+
+- [message.event.ts:1-249](../../../src/modules/chat/events/message.event.ts#L1-L249)
+- [socket.ts:1-111](../../../src/modules/chat/socket.ts#L1-L111)
+- [socket-room.util.ts:1-64](../../../src/utils/socket-room.util.ts#L1-L64)
+- [types.ts:88-99](../../../src/modules/chat/types.ts#L88-L99)
+
+### Batch Processing and Persistence
+
+MessageProducer:
+
+- Buffers messages and flushes when reaching BATCH_SIZE or after BATCH_DELAY_MS
+- Adds a batch job to the queue
+
+MessageConsumer:
+
+- Processes jobs with concurrency and lock renewal
+- Persists batched messages via service
+
+```mermaid
+flowchart TD
+A["produce(messageData)"] --> B{"buffer length >= BATCH_SIZE?"}
+B --> |Yes| C["flush()"]
+B --> |No| D["scheduleFlush() after delay"]
+C --> E["clear timer"]
+E --> F["splice buffer -> batch"]
+F --> G["queue.add('messages', {messages: batch})"]
+D --> H["on timeout -> flush()"]
+```
+
+**Diagram sources**
+
+- [message.producer.ts:10-38](../../../src/queues/message/message.producer.ts#L10-L38)
+- [message.consumer.ts:25-28](../../../src/queues/message/message.consumer.ts#L25-L28)
+- [message.queue.ts:4-12](../../../src/queues/message/message.queue.ts#L4-L12)
+
+**Section sources**
+
+- [message.producer.ts:1-46](../../../src/queues/message/message.producer.ts#L1-L46)
+- [message.consumer.ts:1-49](../../../src/queues/message/message.consumer.ts#L1-L49)
+- [message.queue.ts:1-13](../../../src/queues/message/message.queue.ts#L1-L13)
+- [service.ts:109-123](../../../src/modules/chat/message/service.ts#L109-L123)
+
+### Pagination and Filtering
+
+ConversationRepository implements pagination for listing conversations with last message metadata and unread counts. Filters include optional name search and page number.
+
+```mermaid
+flowchart TD
+Start(["findConversationsWithLastMessageByUserId(userId, filters)"]) --> Calc["Compute limit/page/offset"]
+Calc --> Build["Build SQL with window functions and joins"]
+Build --> Filter["Apply name filter (ILIKE)"]
+Filter --> Order["Order by last message desc"]
+Order --> Limit["LIMIT and OFFSET"]
+Limit --> Return(["Return rows with totalCount via COUNT(*) OVER()"])
+```
+
+**Diagram sources**
+
+- [conversation.repo.ts:81-243](../../../src/modules/chat/conversation/repo.ts#L81-L243)
+- [conversation.types.ts:1-5](../../../src/modules/chat/conversation/types.ts#L1-L5)
+
+**Section sources**
+
+- [conversation.repo.ts:81-243](../../../src/modules/chat/conversation/repo.ts#L81-L243)
+- [conversation.types.ts:1-5](../../../src/modules/chat/conversation/types.ts#L1-L5)
 
 ## Dependency Analysis
-High-level dependencies:
-- Controller depends on service and utilities for localization.
-- Service depends on repository and cache for online status.
-- Repository depends on TypeORM and raw SQL with conversation model.
-- MessageEvent depends on socket utilities, queue producer, and service.
-- SocketManager depends on middleware and event handlers.
-- Producer/Consumer depend on Redis and service.
+
+- Controllers depend on Services
+- Services depend on Repositories and external caches/services
+- Repositories depend on TypeORM DataSource
+- MessageEvent depends on Socket.IO, Producer, MediaUtil, and caches/services
+- Producer/Consumer depend on Redis via BullMQ
 
 ```mermaid
 graph LR
 Ctrl["MessageController"] --> Svc["MessageService"]
 Svc --> Repo["MessageRepository"]
-Repo --> Model["Message Entity"]
+Svc --> ConvRepo["ConversationRepository"]
+Repo --> DS["AppDataSource"]
+ConvRepo --> DS
 MEvt["MessageEvent"] --> Svc
 MEvt --> Prod["MessageProducer"]
-Prod --> Cons["MessageConsumer"]
+Prod --> Q["messageQueue"]
+Q --> Cons["MessageConsumer"]
 Cons --> Svc
-IO["SocketManager"] --> MEvt
-Ctrl --> Util["MessageUtil"]
+WS["SocketManager"] --> MEvt
 ```
 
 **Diagram sources**
-- [controller.ts](file://src/modules/chat/message/controller.ts#L1-L33)
-- [service.ts](file://src/modules/chat/message/service.ts#L1-L139)
-- [repo.ts](file://src/modules/chat/message/repo.ts#L1-L159)
-- [model.ts](file://src/modules/chat/message/model.ts#L1-L45)
-- [message.event.ts](file://src/modules/chat/events/message.event.ts#L1-L211)
-- [message.producer.ts](file://src/queues/message/message.producer.ts#L1-L46)
-- [message.consumer.ts](file://src/queues/message/message.consumer.ts#L1-L49)
-- [socket.ts](file://src/modules/chat/socket.ts#L1-L98)
-- [message.util.ts](file://src/utils/message.util.ts#L1-L9)
+
+- [controller.ts:1-41](../../../src/modules/chat/message/controller.ts#L1-L41)
+- [service.ts:1-143](../../../src/modules/chat/message/service.ts#L1-L143)
+- [repo.ts:1-163](../../../src/modules/chat/message/repo.ts#L1-L163)
+- [conversation.repo.ts:1-282](../../../src/modules/chat/conversation/repo.ts#L1-L282)
+- [message.event.ts:1-249](../../../src/modules/chat/events/message.event.ts#L1-L249)
+- [message.producer.ts:1-46](../../../src/queues/message/message.producer.ts#L1-L46)
+- [message.consumer.ts:1-49](../../../src/queues/message/message.consumer.ts#L1-L49)
+- [socket.ts:1-111](../../../src/modules/chat/socket.ts#L1-L111)
 
 **Section sources**
-- [controller.ts](file://src/modules/chat/message/controller.ts#L1-L33)
-- [service.ts](file://src/modules/chat/message/service.ts#L1-L139)
-- [repo.ts](file://src/modules/chat/message/repo.ts#L1-L159)
-- [model.ts](file://src/modules/chat/message/model.ts#L1-L45)
-- [message.event.ts](file://src/modules/chat/events/message.event.ts#L1-L211)
-- [message.producer.ts](file://src/queues/message/message.producer.ts#L1-L46)
-- [message.consumer.ts](file://src/queues/message/message.consumer.ts#L1-L49)
-- [socket.ts](file://src/modules/chat/socket.ts#L1-L98)
-- [message.util.ts](file://src/utils/message.util.ts#L1-L9)
+
+- [controller.ts:1-41](../../../src/modules/chat/message/controller.ts#L1-L41)
+- [service.ts:1-143](../../../src/modules/chat/message/service.ts#L1-L143)
+- [repo.ts:1-163](../../../src/modules/chat/message/repo.ts#L1-L163)
+- [conversation.repo.ts:1-282](../../../src/modules/chat/conversation/repo.ts#L1-L282)
+- [message.event.ts:1-249](../../../src/modules/chat/events/message.event.ts#L1-L249)
+- [message.producer.ts:1-46](../../../src/queues/message/message.producer.ts#L1-L46)
+- [message.consumer.ts:1-49](../../../src/queues/message/message.consumer.ts#L1-L49)
+- [socket.ts:1-111](../../../src/modules/chat/socket.ts#L1-L111)
 
 ## Performance Considerations
-- Queue batching: Producer buffers up to a batch size and flushes after a short delay to reduce Redis load.
-- Concurrency: Consumer worker runs with fixed concurrency and lock renewal to prevent duplicate processing.
-- SQL efficiency: Repository uses indexed joins and CASE-based media URL building to minimize overhead.
-- Soft-delete and block-window filtering: Applied at query time to avoid client-side filtering.
-- Payload limits: Socket payload-size middleware prevents oversized events.
+
+- Asynchronous persistence: Use MessageProducer to batch and enqueue messages, reducing HTTP latency and database load.
+- Concurrency control: MessageConsumer runs with controlled concurrency and lock renewal to avoid duplicate processing.
+- Efficient retrieval: MessageRepository’s SQL query precomputes flags and augments media URLs to minimize post-processing overhead.
+- Soft-delete and blocking filters: Applied at query time to avoid unnecessary client-side filtering.
+- Real-time delivery: Immediate acknowledgment plus targeted emit to the conversation room reduces round-trips.
+- Pagination: Conversation listing uses LIMIT/OFFSET with totalCount to support efficient client-side pagination.
+- Payload size limits: Socket middleware and explicit media count checks prevent oversized payloads.
 
 [No sources needed since this section provides general guidance]
 
 ## Troubleshooting Guide
-Common issues and resolutions:
-- Authentication errors on socket: Ensure a valid JWT is provided; middleware verifies tokens and attaches user info.
-- Payload too large: Socket payload-size middleware rejects events exceeding the configured maximum; reduce media count or size.
-- Unauthorized sender identity: MessageEvent requires senderId to match authenticated user; mismatch throws an error.
-- Media validation: Maximum 5 media files per message; exceeding this count triggers an error.
-- Delivery status persistence: DELIVERED acknowledgments are emitted to the sender; database persistence is noted as a TODO in the event handler.
-- Seen status not updating: Ensure the client emits message-seen; MessageEvent calls service to update status.
+
+Common issues and remedies:
+
+- Unauthorized sender identity: Ensure the authenticated user matches the sender ID in the payload.
+- Not in conversation room: Verify the user is joined to the conversation room before sending.
+- Media constraints exceeded: Respect the maximum allowed media items per message.
+- Removal/block states: If either party has removed or blocked the other, prevent sending or receiving further messages.
+- Queue failures: Inspect consumer logs for job failures and retry policies.
+- Missing receiver online flag: Confirm user activity cache is populated and recent.
 
 **Section sources**
-- [middleware.ts](file://src/modules/chat/middleware.ts#L6-L31)
-- [middleware.ts](file://src/modules/chat/middleware.ts#L58-L79)
-- [message.event.ts](file://src/modules/chat/events/message.event.ts#L44-L116)
-- [message.event.ts](file://src/modules/chat/events/message.event.ts#L118-L137)
+
+- [message.event.ts:58-111](../../../src/modules/chat/events/message.event.ts#L58-L111)
+- [message.consumer.ts:40-42](../../../src/queues/message/message.consumer.ts#L40-L42)
 
 ## Conclusion
-The message handling system combines HTTP endpoints, a robust service layer, and a repository with privacy-aware SQL queries. Real-time capabilities are integrated via Socket.IO and a Redis-backed queue for efficient batch persistence. Message status tracking supports seen receipts, and delivery acknowledgments are emitted to clients. The design emphasizes scalability, privacy, and reliability through soft-delete and block-window filtering.
+
+The message handling system combines robust persistence, real-time communication, and background processing to provide a scalable and responsive messaging experience. Its layered architecture ensures clear separation of concerns, while DTO-like structures and utilities standardize request/response formatting and localization. Pagination and filtering enable efficient browsing, and batching optimizes throughput.
 
 [No sources needed since this section summarizes without analyzing specific files]
 
 ## Appendices
 
-### API Endpoints Summary
-- GET /chat/messages/:conversationId
-  - Description: Fetch messages for a conversation, grouped by date, with privacy and soft-delete context.
-  - Response: JSON with localized success message and grouped messages.
-- DELETE /chat/messages/:messageId
-  - Description: Delete a message by ID.
-  - Response: JSON with localized success message and result.
+### Practical Examples of Message Operations
+
+- Sending a text message:
+  - Client emits sendMessage with conversationId, senderId, receiverId, and message content.
+  - Server acknowledges immediately and enqueues the message.
+  - If receiver is online, the message is emitted to the room; otherwise, a delivered status is emitted to the sender.
+- Fetching conversation messages:
+  - Client calls GET /chat/messages/:conversationId.
+  - Server returns grouped messages by date along with flags for removal/block and online presence.
+- Deleting a message:
+  - Client calls DELETE /chat/messages/:messageId.
+  - Server removes the message and responds with a localized success message.
 
 **Section sources**
-- [route.ts](file://src/modules/chat/message/route.ts#L1-L10)
-- [controller.ts](file://src/modules/chat/message/controller.ts#L7-L29)
-- [message.ts](file://src/modules/chat/message/message.ts#L20-L31)
 
-### Message DTO Reference
-- MessageData
-  - Fields: conversationId, senderId, receiverId, message (id, type, content, createdAt), media.
-- SendMessagePayload
-  - Fields: conversationId, senderId, receiverId, message, media[].
+- [message.event.ts:48-145](../../../src/modules/chat/events/message.event.ts#L48-L145)
+- [controller.ts:7-37](../../../src/modules/chat/message/controller.ts#L7-L37)
+- [route.ts:6-7](../../../src/modules/chat/message/route.ts#L6-L7)
+
+### Error Handling and Validation
+
+- Validation occurs in MessageEvent for sender identity, room membership, and media constraints.
+- Repository queries enforce soft-delete and blocking window rules.
+- HTTP controller wraps operations and forwards errors to centralized handlers.
+- Queue consumer logs failures and retries according to configured backoff.
 
 **Section sources**
-- [types.ts](file://src/modules/chat/types.ts#L88-L118)
-- [types.ts](file://src/modules/chat/types.ts#L37-L43)
+
+- [message.event.ts:58-111](../../../src/modules/chat/events/message.event.ts#L58-L111)
+- [repo.ts:121-147](../../../src/modules/chat/message/repo.ts#L121-L147)
+- [controller.ts:20-22](../../../src/modules/chat/message/controller.ts#L20-L22)
+- [message.consumer.ts:36-42](../../../src/queues/message/message.consumer.ts#L36-L42)
+
+### Performance Optimization Techniques
+
+- Batch enqueueing with configurable batch size and delay.
+- Controlled concurrency and lock renewal in consumers.
+- Precomputed flags and media URL augmentation in SQL.
+- Pagination with totalCount for efficient client-side navigation.
+- Socket transport tuning and middleware to prevent overload.
+
+**Section sources**
+
+- [message.producer.ts:3-18](../../../src/queues/message/message.producer.ts#L3-L18)
+- [message.consumer.ts:14-19](../../../src/queues/message/message.consumer.ts#L14-L19)
+- [repo.ts:44-155](../../../src/modules/chat/message/repo.ts#L44-L155)
+- [conversation.repo.ts:81-243](../../../src/modules/chat/conversation/repo.ts#L81-L243)
+- [socket.ts:11-28](../../../src/modules/chat/socket.ts#L11-L28)

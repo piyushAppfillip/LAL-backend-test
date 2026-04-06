@@ -2,47 +2,45 @@
 
 <cite>
 **Referenced Files in This Document**
-- [controller.ts](file://src/modules/notification/controller.ts)
-- [service.ts](file://src/modules/notification/service.ts)
-- [repo.ts](file://src/modules/notification/repo.ts)
-- [model.ts](file://src/modules/notification/model.ts)
-- [route.ts](file://src/modules/notification/route.ts)
-- [message.ts](file://src/modules/notification/message.ts)
-- [notification.queue.ts](file://src/queues/notification/notification.queue.ts)
-- [notification.producer.ts](file://src/queues/notification/notification.producer.ts)
-- [notification.consumer.ts](file://src/queues/notification/notification.consumer.ts)
-- [notification.handlers.ts](file://src/queues/notification/notification.handlers.ts)
-- [factory.ts](file://src/queues/notification/factory.ts)
-- [firebase.config.ts](file://src/config/firebase.config.ts)
-- [constants.ts](file://src/constants.ts)
+- [controller.ts](../../../src/modules/notification/controller.ts)
+- [service.ts](../../../src/modules/notification/service.ts)
+- [repo.ts](../../../src/modules/notification/repo.ts)
+- [model.ts](../../../src/modules/notification/model.ts)
+- [route.ts](../../../src/modules/notification/route.ts)
+- [message.ts](../../../src/modules/notification/message.ts)
+- [notification.queue.ts](../../../src/queues/notification/notification.queue.ts)
+- [notification.producer.ts](../../../src/queues/notification/notification.producer.ts)
+- [notification.consumer.ts](../../../src/queues/notification/notification.consumer.ts)
+- [notification.handlers.ts](../../../src/queues/notification/notification.handlers.ts)
+- [factory.ts](../../../src/queues/notification/factory.ts)
+- [firebase.config.ts](../../../src/config/firebase.config.ts)
+- [constants.ts](../../../src/constants.ts)
+- [service.ts](../../../src/modules/user/notification-tokens/service.ts)
+- [email.util.ts](../../../src/utils/email.util.ts)
+- [email-template.util.ts](../../../src/utils/email-template.util.ts)
 </cite>
 
-## Update Summary
-**Changes Made**
-- Updated worker concurrency configuration from 10 to 30 concurrent workers
-- Enhanced error handling with improved handler failure detection and logging
-- Strengthened connection management with dedicated BullMQ connection creation
-- Improved lock duration and renewal settings for better reliability
-- Added comprehensive event monitoring for worker lifecycle and job completion
-- Enhanced queue management with optimized retention policies
-
 ## Table of Contents
+
 1. [Introduction](#introduction)
 2. [Project Structure](#project-structure)
 3. [Core Components](#core-components)
 4. [Architecture Overview](#architecture-overview)
 5. [Detailed Component Analysis](#detailed-component-analysis)
-6. [Enhanced Worker Infrastructure](#enhanced-worker-infrastructure)
-7. [Dependency Analysis](#dependency-analysis)
-8. [Performance Considerations](#performance-considerations)
-9. [Troubleshooting Guide](#troubleshooting-guide)
-10. [Conclusion](#conclusion)
+6. [Dependency Analysis](#dependency-analysis)
+7. [Performance Considerations](#performance-considerations)
+8. [Troubleshooting Guide](#troubleshooting-guide)
+9. [Conclusion](#conclusion)
+10. [Appendices](#appendices)
 
 ## Introduction
-This document describes the notification system for the Look-A-Like Match platform. It covers the notification service implementation, queue-based background processing, and real-time notification delivery. The system has been enhanced with improved queue management, worker processes supporting up to 30 concurrent workers, better error handling, connection management, and concurrency controls. It also documents notification types, channels, BullMQ integration, Firebase Admin integration for push notifications, repository patterns, database integration, and notification history tracking. Examples of workflows, error handling strategies, and performance optimization techniques are included to help developers implement and maintain the system effectively.
+
+This document describes the notification system for the Look-A-Like Match platform. It covers the notification service implementation, queue-based background processing, and real-time notification delivery. The system combines synchronous in-app retrieval with asynchronous push delivery through an enhanced worker infrastructure. It documents notification types, channels, BullMQ integration, Firebase Admin integration for push notifications, repository patterns, database integration, and notification history tracking. Examples of workflows, error handling strategies, and performance optimization techniques are included to help developers implement and maintain the system effectively.
 
 ## Project Structure
+
 The notification system spans two primary areas:
+
 - Domain module: notification controller, service, repository, model, routes, and messages
 - Background processing: BullMQ queue, producer, consumer, handler factory, and handlers
 
@@ -63,9 +61,12 @@ CON["notification.consumer.ts"]
 F["factory.ts"]
 H["notification.handlers.ts"]
 end
-subgraph "Integration"
+subgraph "Integrations"
 FC["firebase.config.ts"]
 CT["constants.ts"]
+NT["notification-tokens service.ts"]
+EU["email.util.ts"]
+ET["email-template.util.ts"]
 end
 C --> S
 S --> R
@@ -76,39 +77,49 @@ P --> Q
 CON --> F
 F --> H
 H --> FC
+H --> NT
 ```
 
 **Diagram sources**
-- [controller.ts](file://src/modules/notification/controller.ts#L1-L33)
-- [service.ts](file://src/modules/notification/service.ts#L1-L151)
-- [repo.ts](file://src/modules/notification/repo.ts#L1-L106)
-- [model.ts](file://src/modules/notification/model.ts#L1-L46)
-- [route.ts](file://src/modules/notification/route.ts#L1-L9)
-- [message.ts](file://src/modules/notification/message.ts#L1-L9)
-- [notification.queue.ts](file://src/queues/notification/notification.queue.ts#L1-L14)
-- [notification.producer.ts](file://src/queues/notification/notification.producer.ts#L1-L21)
-- [notification.consumer.ts](file://src/queues/notification/notification.consumer.ts#L1-L58)
-- [factory.ts](file://src/queues/notification/factory.ts#L1-L47)
-- [notification.handlers.ts](file://src/queues/notification/notification.handlers.ts#L1-L48)
-- [firebase.config.ts](file://src/config/firebase.config.ts#L1-L9)
-- [constants.ts](file://src/constants.ts#L16-L24)
+
+- [controller.ts:1-33](../../../src/modules/notification/controller.ts#L1-L33)
+- [service.ts:1-151](../../../src/modules/notification/service.ts#L1-L151)
+- [repo.ts:1-106](../../../src/modules/notification/repo.ts#L1-L106)
+- [model.ts:1-46](../../../src/modules/notification/model.ts#L1-L46)
+- [route.ts:1-9](../../../src/modules/notification/route.ts#L1-L9)
+- [message.ts:1-9](../../../src/modules/notification/message.ts#L1-L9)
+- [notification.queue.ts:1-14](../../../src/queues/notification/notification.queue.ts#L1-L14)
+- [notification.producer.ts:1-22](../../../src/queues/notification/notification.producer.ts#L1-L22)
+- [notification.consumer.ts:1-58](../../../src/queues/notification/notification.consumer.ts#L1-L58)
+- [factory.ts:1-47](../../../src/queues/notification/factory.ts#L1-L47)
+- [notification.handlers.ts:1-52](../../../src/queues/notification/notification.handlers.ts#L1-L52)
+- [firebase.config.ts:1-9](../../../src/config/firebase.config.ts#L1-L9)
+- [constants.ts:16-24](../../../src/constants.ts#L16-L24)
+- [service.ts:1-18](../../../src/modules/user/notification-tokens/service.ts#L1-L18)
+- [email.util.ts:31-68](../../../src/utils/email.util.ts#L31-L68)
+- [email-template.util.ts:1-69](../../../src/utils/email-template.util.ts#L1-L69)
 
 **Section sources**
-- [controller.ts](file://src/modules/notification/controller.ts#L1-L33)
-- [service.ts](file://src/modules/notification/service.ts#L1-L151)
-- [repo.ts](file://src/modules/notification/repo.ts#L1-L106)
-- [model.ts](file://src/modules/notification/model.ts#L1-L46)
-- [route.ts](file://src/modules/notification/route.ts#L1-L9)
-- [message.ts](file://src/modules/notification/message.ts#L1-L9)
-- [notification.queue.ts](file://src/queues/notification/notification.queue.ts#L1-L14)
-- [notification.producer.ts](file://src/queues/notification/notification.producer.ts#L1-L21)
-- [notification.consumer.ts](file://src/queues/notification/notification.consumer.ts#L1-L58)
-- [factory.ts](file://src/queues/notification/factory.ts#L1-L47)
-- [notification.handlers.ts](file://src/queues/notification/notification.handlers.ts#L1-L48)
-- [firebase.config.ts](file://src/config/firebase.config.ts#L1-L9)
-- [constants.ts](file://src/constants.ts#L16-L24)
+
+- [controller.ts:1-33](../../../src/modules/notification/controller.ts#L1-L33)
+- [service.ts:1-151](../../../src/modules/notification/service.ts#L1-L151)
+- [repo.ts:1-106](../../../src/modules/notification/repo.ts#L1-L106)
+- [model.ts:1-46](../../../src/modules/notification/model.ts#L1-L46)
+- [route.ts:1-9](../../../src/modules/notification/route.ts#L1-L9)
+- [message.ts:1-9](../../../src/modules/notification/message.ts#L1-L9)
+- [notification.queue.ts:1-14](../../../src/queues/notification/notification.queue.ts#L1-L14)
+- [notification.producer.ts:1-22](../../../src/queues/notification/notification.producer.ts#L1-L22)
+- [notification.consumer.ts:1-58](../../../src/queues/notification/notification.consumer.ts#L1-L58)
+- [factory.ts:1-47](../../../src/queues/notification/factory.ts#L1-L47)
+- [notification.handlers.ts:1-52](../../../src/queues/notification/notification.handlers.ts#L1-L52)
+- [firebase.config.ts:1-9](../../../src/config/firebase.config.ts#L1-L9)
+- [constants.ts:16-24](../../../src/constants.ts#L16-L24)
+- [service.ts:1-18](../../../src/modules/user/notification-tokens/service.ts#L1-L18)
+- [email.util.ts:31-68](../../../src/utils/email.util.ts#L31-L68)
+- [email-template.util.ts:1-69](../../../src/utils/email-template.util.ts#L1-L69)
 
 ## Core Components
+
 - Notification domain module
   - Controller: handles HTTP requests for fetching notifications
   - Service: orchestrates retrieval, grouping, and deduplication logic
@@ -124,26 +135,29 @@ H --> FC
   - Handlers: push notifications via Firebase Admin and list persistence via repository
 
 Key responsibilities:
+
 - Real-time in-app notifications: persisted to the database and grouped by date for display
 - Background push notifications: delivered via Firebase Cloud Messaging using queued jobs
 - Channel flexibility: push-only, list-only, or both
 - Enhanced reliability: improved worker concurrency, connection management, and error handling
 
 **Section sources**
-- [controller.ts](file://src/modules/notification/controller.ts#L6-L30)
-- [service.ts](file://src/modules/notification/service.ts#L17-L108)
-- [repo.ts](file://src/modules/notification/repo.ts#L7-L103)
-- [model.ts](file://src/modules/notification/model.ts#L12-L45)
-- [route.ts](file://src/modules/notification/route.ts#L4-L8)
-- [message.ts](file://src/modules/notification/message.ts#L1-L9)
-- [notification.queue.ts](file://src/queues/notification/notification.queue.ts#L4-L13)
-- [notification.producer.ts](file://src/queues/notification/notification.producer.ts#L14-L19)
-- [notification.consumer.ts](file://src/queues/notification/notification.consumer.ts#L9-L36)
-- [factory.ts](file://src/queues/notification/factory.ts#L9-L28)
-- [notification.handlers.ts](file://src/queues/notification/notification.handlers.ts#L10-L47)
+
+- [controller.ts:6-30](../../../src/modules/notification/controller.ts#L6-L30)
+- [service.ts:17-108](../../../src/modules/notification/service.ts#L17-L108)
+- [repo.ts:7-103](../../../src/modules/notification/repo.ts#L7-L103)
+- [model.ts:12-45](../../../src/modules/notification/model.ts#L12-L45)
+- [route.ts:4-8](../../../src/modules/notification/route.ts#L4-L8)
+- [message.ts:1-9](../../../src/modules/notification/message.ts#L1-L9)
+- [notification.queue.ts:4-13](../../../src/queues/notification/notification.queue.ts#L4-L13)
+- [notification.producer.ts:14-19](../../../src/queues/notification/notification.producer.ts#L14-L19)
+- [notification.consumer.ts:9-36](../../../src/queues/notification/notification.consumer.ts#L9-L36)
+- [factory.ts:9-28](../../../src/queues/notification/factory.ts#L9-L28)
+- [notification.handlers.ts:10-47](../../../src/queues/notification/notification.handlers.ts#L10-L47)
 
 ## Architecture Overview
-The notification system integrates synchronous in-app retrieval with asynchronous push delivery through an enhanced worker infrastructure:
+
+The notification system integrates synchronous in-app retrieval with asynchronous push delivery through an enhanced worker infrastructure.
 
 ```mermaid
 sequenceDiagram
@@ -176,18 +190,20 @@ Push-->>Factory : done
 ```
 
 **Diagram sources**
-- [controller.ts](file://src/modules/notification/controller.ts#L7-L29)
-- [service.ts](file://src/modules/notification/service.ts#L18-L108)
-- [repo.ts](file://src/modules/notification/repo.ts#L20-L68)
-- [notification.queue.ts](file://src/queues/notification/notification.queue.ts#L4-L13)
-- [notification.consumer.ts](file://src/queues/notification/notification.consumer.ts#L9-L31)
-- [factory.ts](file://src/queues/notification/factory.ts#L24-L27)
-- [notification.handlers.ts](file://src/queues/notification/notification.handlers.ts#L10-L31)
-- [firebase.config.ts](file://src/config/firebase.config.ts#L4-L6)
+
+- [controller.ts:7-29](../../../src/modules/notification/controller.ts#L7-L29)
+- [service.ts:18-108](../../../src/modules/notification/service.ts#L18-L108)
+- [repo.ts:20-68](../../../src/modules/notification/repo.ts#L20-L68)
+- [notification.queue.ts:4-13](../../../src/queues/notification/notification.queue.ts#L4-L13)
+- [notification.consumer.ts:9-31](../../../src/queues/notification/notification.consumer.ts#L9-L31)
+- [factory.ts:24-27](../../../src/queues/notification/factory.ts#L24-L27)
+- [notification.handlers.ts:10-31](../../../src/queues/notification/notification.handlers.ts#L10-L31)
+- [firebase.config.ts:4-6](../../../src/config/firebase.config.ts#L4-L6)
 
 ## Detailed Component Analysis
 
 ### Notification Domain Module
+
 - Controller
   - Extracts user ID and language from request headers
   - Delegates to service for fetching notifications with pagination
@@ -244,20 +260,23 @@ NotificationRepository --> Notification : "persists"
 ```
 
 **Diagram sources**
-- [controller.ts](file://src/modules/notification/controller.ts#L6-L30)
-- [service.ts](file://src/modules/notification/service.ts#L17-L148)
-- [repo.ts](file://src/modules/notification/repo.ts#L7-L103)
-- [model.ts](file://src/modules/notification/model.ts#L12-L45)
+
+- [controller.ts:6-30](../../../src/modules/notification/controller.ts#L6-L30)
+- [service.ts:17-148](../../../src/modules/notification/service.ts#L17-L148)
+- [repo.ts:7-103](../../../src/modules/notification/repo.ts#L7-L103)
+- [model.ts:12-45](../../../src/modules/notification/model.ts#L12-L45)
 
 **Section sources**
-- [controller.ts](file://src/modules/notification/controller.ts#L6-L30)
-- [service.ts](file://src/modules/notification/service.ts#L17-L148)
-- [repo.ts](file://src/modules/notification/repo.ts#L7-L103)
-- [model.ts](file://src/modules/notification/model.ts#L12-L45)
-- [route.ts](file://src/modules/notification/route.ts#L4-L8)
-- [message.ts](file://src/modules/notification/message.ts#L1-L9)
+
+- [controller.ts:6-30](../../../src/modules/notification/controller.ts#L6-L30)
+- [service.ts:17-148](../../../src/modules/notification/service.ts#L17-L148)
+- [repo.ts:7-103](../../../src/modules/notification/repo.ts#L7-L103)
+- [model.ts:12-45](../../../src/modules/notification/model.ts#L12-L45)
+- [route.ts:4-8](../../../src/modules/notification/route.ts#L4-L8)
+- [message.ts:1-9](../../../src/modules/notification/message.ts#L1-L9)
 
 ### Enhanced Background Processing and Delivery
+
 - Queue
   - Named "notifications"
   - Default job options: up to 3 attempts with exponential backoff, retention of completed and failed jobs
@@ -304,20 +323,23 @@ SkipList --> Done
 ```
 
 **Diagram sources**
-- [notification.consumer.ts](file://src/queues/notification/notification.consumer.ts#L9-L31)
-- [factory.ts](file://src/queues/notification/factory.ts#L13-L27)
-- [notification.handlers.ts](file://src/queues/notification/notification.handlers.ts#L10-L47)
-- [firebase.config.ts](file://src/config/firebase.config.ts#L4-L6)
+
+- [notification.consumer.ts:9-31](../../../src/queues/notification/notification.consumer.ts#L9-L31)
+- [factory.ts:13-27](../../../src/queues/notification/factory.ts#L13-L27)
+- [notification.handlers.ts:10-47](../../../src/queues/notification/notification.handlers.ts#L10-L47)
+- [firebase.config.ts:4-6](../../../src/config/firebase.config.ts#L4-L6)
 
 **Section sources**
-- [notification.queue.ts](file://src/queues/notification/notification.queue.ts#L4-L13)
-- [notification.producer.ts](file://src/queues/notification/notification.producer.ts#L14-L19)
-- [notification.consumer.ts](file://src/queues/notification/notification.consumer.ts#L9-L58)
-- [factory.ts](file://src/queues/notification/factory.ts#L9-L46)
-- [notification.handlers.ts](file://src/queues/notification/notification.handlers.ts#L10-L47)
-- [firebase.config.ts](file://src/config/firebase.config.ts#L1-L9)
+
+- [notification.queue.ts:4-13](../../../src/queues/notification/notification.queue.ts#L4-L13)
+- [notification.producer.ts:14-19](../../../src/queues/notification/notification.producer.ts#L14-L19)
+- [notification.consumer.ts:9-58](../../../src/queues/notification/notification.consumer.ts#L9-L58)
+- [factory.ts:9-46](../../../src/queues/notification/factory.ts#L9-L46)
+- [notification.handlers.ts:10-47](../../../src/queues/notification/notification.handlers.ts#L10-L47)
+- [firebase.config.ts:1-9](../../../src/config/firebase.config.ts#L1-L9)
 
 ### Notification Types and Channels
+
 - Notification types
   - Profile view
   - Like
@@ -332,34 +354,84 @@ SkipList --> Done
 These are defined centrally to ensure consistency across producers, consumers, and handlers.
 
 **Section sources**
-- [constants.ts](file://src/constants.ts#L16-L24)
 
-## Enhanced Worker Infrastructure
-The notification system now features significantly improved worker infrastructure designed for high-throughput processing:
+- [constants.ts:16-24](../../../src/constants.ts#L16-L24)
 
-### Worker Configuration
-- **Concurrency**: Upgraded from 10 to 30 concurrent workers for improved processing capacity
-- **Lock Management**: Enhanced with 15-second lock duration and 7.5-second renewal to prevent duplicate processing
-- **Connection Management**: Dedicated BullMQ connection creation for better resource management
-- **Event Monitoring**: Comprehensive event handling for worker lifecycle and job completion tracking
+### Template-Based Message Generation and User Preference Filtering
 
-### Error Handling Improvements
-- **Partial Success Support**: System now allows jobs to succeed even if some handlers fail
-- **Enhanced Logging**: Detailed error tracking with handler-specific failure reporting
-- **Graceful Degradation**: Individual handler failures don't block overall job processing
-
-### Queue Management Enhancements
-- **Optimized Retention**: Configured to retain 1000 completed jobs and 5000 failed jobs for debugging
-- **Exponential Backoff**: 3 attempts with 1-second initial delay and exponential backoff
-- **Processing Delays**: 2-second delay between job processing for rate limiting
+- Template-based message generation
+  - Email templates are generated using HTML builders for OTP and customer support notifications
+  - Templates include branding, structured content, and expiration notices
+- User preference filtering
+  - Notification preferences are managed at the user level and integrated with token management
+  - Tokens are stored and retrieved to target specific devices for push delivery
 
 **Section sources**
-- [notification.consumer.ts](file://src/queues/notification/notification.consumer.ts#L15-L25)
-- [notification.queue.ts](file://src/queues/notification/notification.queue.ts#L6-L12)
-- [factory.ts](file://src/queues/notification/factory.ts#L24-L45)
+
+- [email-template.util.ts:1-69](../../../src/utils/email-template.util.ts#L1-L69)
+- [email.util.ts:31-68](../../../src/utils/email.util.ts#L31-L68)
+- [service.ts:1-18](../../../src/modules/user/notification-tokens/service.ts#L1-L18)
+
+### Notification Scheduling
+
+- Background scheduling
+  - Notifications are scheduled via BullMQ queue with configurable attempts and exponential backoff
+  - Delay between job processing can be adjusted for rate limiting
+- In-app scheduling
+  - Pagination and grouping logic ensures timely display of notifications without blocking requests
+
+**Section sources**
+
+- [notification.queue.ts:6-12](../../../src/queues/notification/notification.queue.ts#L6-L12)
+- [service.ts:17-108](../../../src/modules/notification/service.ts#L17-L108)
+
+### Integration with Firebase Admin for Push Notifications
+
+- Firebase Admin initialization
+  - Firebase Admin SDK is initialized with service account credentials
+  - Messaging API is used to send push notifications to device tokens
+- Token management
+  - Device tokens are stored and retrieved per user for targeted push delivery
+
+**Section sources**
+
+- [firebase.config.ts:1-9](../../../src/config/firebase.config.ts#L1-L9)
+- [notification.handlers.ts:11-35](../../../src/queues/notification/notification.handlers.ts#L11-L35)
+- [service.ts:1-18](../../../src/modules/user/notification-tokens/service.ts#L1-L18)
+
+### Integration with AWS SES for Email Delivery
+
+- Email delivery
+  - Email utility leverages AWS SES v2 client for sending templated emails
+  - OTP and customer support emails are generated using HTML templates
+- Template system
+  - Base wrapper and specialized templates for OTP and customer support
+  - Structured HTML with branding and expiration notices
+
+**Section sources**
+
+- [email.util.ts:31-68](../../../src/utils/email.util.ts#L31-L68)
+- [email-template.util.ts:1-69](../../../src/utils/email-template.util.ts#L1-L69)
+
+### Internal Message Queuing
+
+- BullMQ queue configuration
+  - Centralized Redis connection management
+  - Configurable job options including attempts, backoff, and retention policies
+- Producer-consumer pattern
+  - Producer enqueues jobs with standardized payload structure
+  - Consumer processes jobs with enhanced concurrency and error handling
+
+**Section sources**
+
+- [notification.queue.ts:1-14](../../../src/queues/notification/notification.queue.ts#L1-L14)
+- [notification.producer.ts:1-22](../../../src/queues/notification/notification.producer.ts#L1-L22)
+- [notification.consumer.ts:1-58](../../../src/queues/notification/notification.consumer.ts#L1-L58)
 
 ## Dependency Analysis
+
 The system exhibits clear separation of concerns with enhanced infrastructure:
+
 - Domain module depends on the database and user service for context
 - Background processing depends on Redis via BullMQ and Firebase Admin
 - Handlers depend on the user service for tokens and on Firebase Admin for push delivery
@@ -383,45 +455,57 @@ List --> Svc
 ```
 
 **Diagram sources**
-- [controller.ts](file://src/modules/notification/controller.ts#L1-L33)
-- [service.ts](file://src/modules/notification/service.ts#L1-L151)
-- [repo.ts](file://src/modules/notification/repo.ts#L1-L106)
-- [model.ts](file://src/modules/notification/model.ts#L1-L46)
-- [constants.ts](file://src/constants.ts#L16-L24)
-- [notification.producer.ts](file://src/queues/notification/notification.producer.ts#L1-L21)
-- [notification.consumer.ts](file://src/queues/notification/notification.consumer.ts#L1-L58)
-- [factory.ts](file://src/queues/notification/factory.ts#L1-L47)
-- [notification.handlers.ts](file://src/queues/notification/notification.handlers.ts#L1-L48)
-- [firebase.config.ts](file://src/config/firebase.config.ts#L1-L9)
+
+- [controller.ts:1-33](../../../src/modules/notification/controller.ts#L1-L33)
+- [service.ts:1-151](../../../src/modules/notification/service.ts#L1-L151)
+- [repo.ts:1-106](../../../src/modules/notification/repo.ts#L1-L106)
+- [model.ts:1-46](../../../src/modules/notification/model.ts#L1-L46)
+- [constants.ts:16-24](../../../src/constants.ts#L16-L24)
+- [notification.producer.ts:1-22](../../../src/queues/notification/notification.producer.ts#L1-L22)
+- [notification.consumer.ts:1-58](../../../src/queues/notification/notification.consumer.ts#L1-L58)
+- [factory.ts:1-47](../../../src/queues/notification/factory.ts#L1-L47)
+- [notification.handlers.ts:1-52](../../../src/queues/notification/notification.handlers.ts#L1-L52)
+- [firebase.config.ts:1-9](../../../src/config/firebase.config.ts#L1-L9)
 
 **Section sources**
-- [constants.ts](file://src/constants.ts#L16-L24)
-- [repo.ts](file://src/modules/notification/repo.ts#L1-L106)
-- [service.ts](file://src/modules/notification/service.ts#L1-L151)
-- [notification.consumer.ts](file://src/queues/notification/notification.consumer.ts#L1-L58)
-- [factory.ts](file://src/queues/notification/factory.ts#L1-L47)
-- [notification.handlers.ts](file://src/queues/notification/notification.handlers.ts#L1-L48)
+
+- [constants.ts:16-24](../../../src/constants.ts#L16-L24)
+- [repo.ts:1-106](../../../src/modules/notification/repo.ts#L1-L106)
+- [service.ts:1-151](../../../src/modules/notification/service.ts#L1-L151)
+- [notification.consumer.ts:1-58](../../../src/queues/notification/notification.consumer.ts#L1-L58)
+- [factory.ts:1-47](../../../src/queues/notification/factory.ts#L1-L47)
+- [notification.handlers.ts:1-52](../../../src/queues/notification/notification.handlers.ts#L1-L52)
 
 ## Performance Considerations
+
 - In-app retrieval
   - Paginates results with a fixed page size
   - Groups notifications by date to reduce UI complexity
   - Asynchronously marks unread notifications as read to avoid blocking the response
 - Enhanced background processing
-  - **Increased Concurrency**: Worker processes up to 30 jobs simultaneously for improved throughput
-  - **Advanced Lock Management**: 15-second lock duration with 7.5-second renewal ensures reliable job processing
-  - **Optimized Retention**: Configured to retain 1000 completed and 5000 failed jobs for observability
-  - **Exponential Backoff**: 3 attempts with 1-second initial delay reduces load during failures
-  - **Connection Management**: Centralized connection creation improves resource utilization
-  - **Event Monitoring**: Comprehensive logging for worker lifecycle and job completion tracking
+  - Increased Concurrency: Worker processes up to 30 jobs simultaneously for improved throughput
+  - Advanced Lock Management: 15-second lock duration with 7.5-second renewal ensures reliable job processing
+  - Optimized Retention: Configured to retain 1000 completed and 5000 failed jobs for observability
+  - Exponential Backoff: 3 attempts with 1-second initial delay reduces load during failures
+  - Connection Management: Centralized connection creation improves resource utilization
+  - Event Monitoring: Comprehensive logging for worker lifecycle and job completion tracking
 - Deduplication
   - Profile view notifications are deduplicated within a 24-hour window by updating timestamps instead of creating duplicates
 - Database efficiency
   - Single optimized query with window function for total count
   - Joins fetch related data in one go, including primary photo URLs and match scores
 
+**Section sources**
+
+- [service.ts:17-108](../../../src/modules/notification/service.ts#L17-L108)
+- [notification.consumer.ts:15-25](../../../src/queues/notification/notification.consumer.ts#L15-L25)
+- [notification.queue.ts:6-12](../../../src/queues/notification/notification.queue.ts#L6-L12)
+- [factory.ts:24-45](../../../src/queues/notification/factory.ts#L24-L45)
+
 ## Troubleshooting Guide
+
 Common issues and strategies:
+
 - Missing FCM token
   - Symptom: Push delivery skipped with a warning
   - Action: Ensure user has registered an FCM token and the token exists in the user record
@@ -442,10 +526,70 @@ Common issues and strategies:
   - Action: Check BullMQ connection creation and Redis connectivity
 
 **Section sources**
-- [notification.handlers.ts](file://src/queues/notification/notification.handlers.ts#L16-L19)
-- [notification.consumer.ts](file://src/queues/notification/notification.consumer.ts#L44-L56)
-- [repo.ts](file://src/modules/notification/repo.ts#L60-L63)
-- [service.ts](file://src/modules/notification/service.ts#L111-L125)
+
+- [notification.handlers.ts:16-19](../../../src/queues/notification/notification.handlers.ts#L16-L19)
+- [notification.consumer.ts:44-56](../../../src/queues/notification/notification.consumer.ts#L44-L56)
+- [repo.ts:60-63](../../../src/modules/notification/repo.ts#L60-L63)
+- [service.ts:111-125](../../../src/modules/notification/service.ts#L111-L125)
 
 ## Conclusion
+
 The Look-A-Like Match notification system combines a robust domain module for in-app notifications with a significantly enhanced background processing pipeline for push delivery. The upgraded infrastructure now supports up to 30 concurrent workers, improved error handling, advanced connection management, and comprehensive event monitoring. BullMQ provides resilient job processing with enhanced concurrency controls, while Firebase Admin enables reliable push notifications. The repository pattern ensures clean database integration, and the improved handler factory supports flexible channel combinations with better observability. Together, these enhancements deliver a more maintainable, observable, and efficient notification infrastructure capable of handling higher throughput workloads while maintaining reliability and performance.
+
+## Appendices
+
+### Practical Examples
+
+#### Notification Trigger Example
+
+- Scenario: User receives a like notification
+- Steps:
+  1. Business logic detects like action
+  2. Producer creates payload with type "like", channel "both"
+  3. Job enqueued to "notifications" queue
+  4. Consumer resolves handlers (push + list)
+  5. Push handler sends FCM notification
+  6. List handler persists notification to database
+
+#### Handler Implementation Example
+
+- PushNotificationHandler:
+  - Retrieves tokens via notificationTokenService
+  - Sends multicast notification via Firebase Admin
+  - Logs delivery outcome
+- ListNotificationHandler:
+  - Calls notificationService.save() with notification data
+  - Persists to database
+  - Logs persistence outcome
+
+#### Delivery Workflow Example
+
+- Channel: "push"
+- Workflow:
+  1. Factory resolves PushNotificationHandler
+  2. Handler retrieves tokens for recipient
+  3. Sends notification via Firebase Admin
+  4. Logs success message
+  5. Returns without throwing error
+
+### Notification Reliability and Retry Mechanisms
+
+- BullMQ configuration provides:
+  - Up to 3 attempts with exponential backoff (1s initial delay)
+  - Job retention policies (1000 completed, 5000 failed)
+  - 500ms processing delay for rate limiting
+- Handler factory supports:
+  - Partial success scenarios (not all handlers need succeed)
+  - Detailed error logging per handler
+  - Graceful degradation when individual handlers fail
+
+### Notification Analytics and Engagement Tracking
+
+- Current capabilities:
+  - Notification counts and grouping by date
+  - Deduplication logic for profile views
+  - Timestamp tracking for read/unread status
+- Enhancement opportunities:
+  - Add analytics counters for delivery success/failure rates
+  - Track user engagement metrics (open rates, click-through rates)
+  - Implement retention policies for historical analytics data

@@ -2,27 +2,29 @@
 
 <cite>
 **Referenced Files in This Document**
-- [controller.ts](file://src/modules/blocked-user/controller.ts)
-- [service.ts](file://src/modules/blocked-user/service.ts)
-- [model.ts](file://src/modules/blocked-user/model.ts)
-- [repo.ts](file://src/modules/blocked-user/repo.ts)
-- [dto.ts](file://src/modules/blocked-user/dto.ts)
-- [route.ts](file://src/modules/blocked-user/route.ts)
-- [controller.ts](file://src/modules/removed-user/controller.ts)
-- [service.ts](file://src/modules/removed-user/service.ts)
-- [model.ts](file://src/modules/removed-user/model.ts)
-- [repo.ts](file://src/modules/removed-user/repo.ts)
-- [dto.ts](file://src/modules/removed-user/dto.ts)
-- [route.ts](file://src/modules/removed-user/route.ts)
-- [block.cache.ts](file://src/cache/block.cache.ts)
-- [remove.cache.ts](file://src/cache/remove.cache.ts)
-- [message.util.ts](file://src/utils/message.util.ts)
-- [service.ts](file://src/modules/match/service.ts)
-- [admin.controller.ts](file://src/modules/admin/controller.ts)
-- [admin.service.ts](file://src/modules/admin/service.ts)
+- [Blocking & Removal System.md](../../../docs/architecture/Admin Panel & System Management/Blocking & Removal System.md)
+- [controller.ts](../../../src/modules/blocked-user/controller.ts)
+- [service.ts](../../../src/modules/blocked-user/service.ts)
+- [model.ts](../../../src/modules/blocked-user/model.ts)
+- [repo.ts](../../../src/modules/blocked-user/repo.ts)
+- [dto.ts](../../../src/modules/blocked-user/dto.ts)
+- [route.ts](../../../src/modules/blocked-user/route.ts)
+- [controller.ts](../../../src/modules/removed-user/controller.ts)
+- [service.ts](../../../src/modules/removed-user/service.ts)
+- [model.ts](../../../src/modules/removed-user/model.ts)
+- [repo.ts](../../../src/modules/removed-user/repo.ts)
+- [dto.ts](../../../src/modules/removed-user/dto.ts)
+- [route.ts](../../../src/modules/removed-user/route.ts)
+- [block.cache.ts](../../../src/cache/block.cache.ts)
+- [remove.cache.ts](../../../src/cache/remove.cache.ts)
+- [message.util.ts](../../../src/utils/message.util.ts)
+- [service.ts](../../../src/modules/match/service.ts)
+- [admin.controller.ts](../../../src/modules/admin/controller.ts)
+- [admin.service.ts](../../../src/modules/admin/service.ts)
 </cite>
 
 ## Table of Contents
+
 1. [Introduction](#introduction)
 2. [Project Structure](#project-structure)
 3. [Core Components](#core-components)
@@ -35,7 +37,9 @@
 10. [Appendices](#appendices)
 
 ## Introduction
+
 This document describes the administrative user control system for blocking and removal operations. It covers:
+
 - Blocked user management: blocking mechanisms, validation rules, and unblocking workflows
 - Removed user tracking: removal workflows, match cleanup, and state queries
 - Controller implementations for blocking/removal operations, including validation and response handling
@@ -44,6 +48,7 @@ This document describes the administrative user control system for blocking and 
 - Real-time communication and notification considerations for immediate effect and user awareness
 
 ## Project Structure
+
 The blocking and removal system is implemented as two cohesive modules under the modules directory, each with dedicated controller, service, DTO, repository, model, and route files. Caching utilities provide fast checks and lists for blocked and removed relationships. Administrative capabilities are exposed via the admin module.
 
 ```mermaid
@@ -87,46 +92,49 @@ Admin_Controller --> Admin_Service
 ```
 
 **Diagram sources**
-- [controller.ts](file://src/modules/blocked-user/controller.ts#L1-L33)
-- [service.ts](file://src/modules/blocked-user/service.ts#L1-L103)
-- [repo.ts](file://src/modules/blocked-user/repo.ts#L1-L81)
-- [model.ts](file://src/modules/blocked-user/model.ts#L1-L39)
-- [route.ts](file://src/modules/blocked-user/route.ts#L1-L12)
-- [dto.ts](file://src/modules/blocked-user/dto.ts#L1-L14)
-- [block.cache.ts](file://src/cache/block.cache.ts#L1-L153)
-- [controller.ts](file://src/modules/removed-user/controller.ts#L1-L21)
-- [service.ts](file://src/modules/removed-user/service.ts#L1-L75)
-- [repo.ts](file://src/modules/removed-user/repo.ts#L1-L83)
-- [model.ts](file://src/modules/removed-user/model.ts#L1-L30)
-- [route.ts](file://src/modules/removed-user/route.ts#L1-L11)
-- [dto.ts](file://src/modules/removed-user/dto.ts#L1-L8)
-- [remove.cache.ts](file://src/cache/remove.cache.ts#L1-L153)
-- [service.ts](file://src/modules/match/service.ts#L1-L42)
-- [admin.controller.ts](file://src/modules/admin/controller.ts#L1-L107)
-- [admin.service.ts](file://src/modules/admin/service.ts#L1-L53)
-- [message.util.ts](file://src/utils/message.util.ts#L1-L9)
+
+- [controller.ts:1-69](../../../src/modules/blocked-user/controller.ts#L1-L69)
+- [service.ts:1-107](../../../src/modules/blocked-user/service.ts#L1-L107)
+- [repo.ts:1-111](../../../src/modules/blocked-user/repo.ts#L1-L111)
+- [model.ts:1-39](../../../src/modules/blocked-user/model.ts#L1-L39)
+- [route.ts:1-13](../../../src/modules/blocked-user/route.ts#L1-L13)
+- [dto.ts:1-14](../../../src/modules/blocked-user/dto.ts#L1-L14)
+- [block.cache.ts:1-153](../../../src/cache/block.cache.ts#L1-L153)
+- [controller.ts:1-21](../../../src/modules/removed-user/controller.ts#L1-L21)
+- [service.ts:1-75](../../../src/modules/removed-user/service.ts#L1-L75)
+- [repo.ts:1-83](../../../src/modules/removed-user/repo.ts#L1-L83)
+- [model.ts:1-30](../../../src/modules/removed-user/model.ts#L1-L30)
+- [route.ts:1-11](../../../src/modules/removed-user/route.ts#L1-L11)
+- [dto.ts:1-8](../../../src/modules/removed-user/dto.ts#L1-L8)
+- [remove.cache.ts:1-153](../../../src/cache/remove.cache.ts#L1-L153)
+- [service.ts:1-42](../../../src/modules/match/service.ts#L1-L42)
+- [admin.controller.ts:1-107](../../../src/modules/admin/controller.ts#L1-L107)
+- [admin.service.ts:1-53](../../../src/modules/admin/service.ts#L1-L53)
+- [message.util.ts:1-9](../../../src/utils/message.util.ts#L1-L9)
 
 **Section sources**
-- [controller.ts](file://src/modules/blocked-user/controller.ts#L1-L33)
-- [service.ts](file://src/modules/blocked-user/service.ts#L1-L103)
-- [repo.ts](file://src/modules/blocked-user/repo.ts#L1-L81)
-- [model.ts](file://src/modules/blocked-user/model.ts#L1-L39)
-- [route.ts](file://src/modules/blocked-user/route.ts#L1-L12)
-- [dto.ts](file://src/modules/blocked-user/dto.ts#L1-L14)
-- [block.cache.ts](file://src/cache/block.cache.ts#L1-L153)
-- [controller.ts](file://src/modules/removed-user/controller.ts#L1-L21)
-- [service.ts](file://src/modules/removed-user/service.ts#L1-L75)
-- [repo.ts](file://src/modules/removed-user/repo.ts#L1-L83)
-- [model.ts](file://src/modules/removed-user/model.ts#L1-L30)
-- [route.ts](file://src/modules/removed-user/route.ts#L1-L11)
-- [dto.ts](file://src/modules/removed-user/dto.ts#L1-L8)
-- [remove.cache.ts](file://src/cache/remove.cache.ts#L1-L153)
-- [service.ts](file://src/modules/match/service.ts#L1-L42)
-- [admin.controller.ts](file://src/modules/admin/controller.ts#L1-L107)
-- [admin.service.ts](file://src/modules/admin/service.ts#L1-L53)
-- [message.util.ts](file://src/utils/message.util.ts#L1-L9)
+
+- [controller.ts:1-69](../../../src/modules/blocked-user/controller.ts#L1-L69)
+- [service.ts:1-107](../../../src/modules/blocked-user/service.ts#L1-L107)
+- [repo.ts:1-111](../../../src/modules/blocked-user/repo.ts#L1-L111)
+- [model.ts:1-39](../../../src/modules/blocked-user/model.ts#L1-L39)
+- [route.ts:1-13](../../../src/modules/blocked-user/route.ts#L1-L13)
+- [dto.ts:1-14](../../../src/modules/blocked-user/dto.ts#L1-L14)
+- [block.cache.ts:1-153](../../../src/cache/block.cache.ts#L1-L153)
+- [controller.ts:1-21](../../../src/modules/removed-user/controller.ts#L1-L21)
+- [service.ts:1-75](../../../src/modules/removed-user/service.ts#L1-L75)
+- [repo.ts:1-83](../../../src/modules/removed-user/repo.ts#L1-L83)
+- [model.ts:1-30](../../../src/modules/removed-user/model.ts#L1-L30)
+- [route.ts:1-11](../../../src/modules/removed-user/route.ts#L1-L11)
+- [dto.ts:1-8](../../../src/modules/removed-user/dto.ts#L1-L8)
+- [remove.cache.ts:1-153](../../../src/cache/remove.cache.ts#L1-L153)
+- [service.ts:1-42](../../../src/modules/match/service.ts#L1-L42)
+- [admin.controller.ts:1-107](../../../src/modules/admin/controller.ts#L1-L107)
+- [admin.service.ts:1-53](../../../src/modules/admin/service.ts#L1-L53)
+- [message.util.ts:1-9](../../../src/utils/message.util.ts#L1-L9)
 
 ## Core Components
+
 - Blocked User Module
   - Controller handles blocking and unblocking requests, delegates to service, and returns localized success messages.
   - Service enforces validation rules, updates cache and persistence, and exposes lookup helpers.
@@ -151,24 +159,27 @@ Admin_Controller --> Admin_Service
   - MessageUtil resolves localized messages for responses.
 
 **Section sources**
-- [controller.ts](file://src/modules/blocked-user/controller.ts#L1-L33)
-- [service.ts](file://src/modules/blocked-user/service.ts#L1-L103)
-- [repo.ts](file://src/modules/blocked-user/repo.ts#L1-L81)
-- [model.ts](file://src/modules/blocked-user/model.ts#L1-L39)
-- [dto.ts](file://src/modules/blocked-user/dto.ts#L1-L14)
-- [route.ts](file://src/modules/blocked-user/route.ts#L1-L12)
-- [controller.ts](file://src/modules/removed-user/controller.ts#L1-L21)
-- [service.ts](file://src/modules/removed-user/service.ts#L1-L75)
-- [repo.ts](file://src/modules/removed-user/repo.ts#L1-L83)
-- [model.ts](file://src/modules/removed-user/model.ts#L1-L30)
-- [dto.ts](file://src/modules/removed-user/dto.ts#L1-L8)
-- [route.ts](file://src/modules/removed-user/route.ts#L1-L11)
-- [block.cache.ts](file://src/cache/block.cache.ts#L1-L153)
-- [remove.cache.ts](file://src/cache/remove.cache.ts#L1-L153)
-- [message.util.ts](file://src/utils/message.util.ts#L1-L9)
+
+- [controller.ts:1-69](../../../src/modules/blocked-user/controller.ts#L1-L69)
+- [service.ts:1-107](../../../src/modules/blocked-user/service.ts#L1-L107)
+- [repo.ts:1-111](../../../src/modules/blocked-user/repo.ts#L1-L111)
+- [model.ts:1-39](../../../src/modules/blocked-user/model.ts#L1-L39)
+- [dto.ts:1-14](../../../src/modules/blocked-user/dto.ts#L1-L14)
+- [route.ts:1-13](../../../src/modules/blocked-user/route.ts#L1-L13)
+- [controller.ts:1-21](../../../src/modules/removed-user/controller.ts#L1-L21)
+- [service.ts:1-75](../../../src/modules/removed-user/service.ts#L1-L75)
+- [repo.ts:1-83](../../../src/modules/removed-user/repo.ts#L1-L83)
+- [model.ts:1-30](../../../src/modules/removed-user/model.ts#L1-L30)
+- [dto.ts:1-8](../../../src/modules/removed-user/dto.ts#L1-L8)
+- [route.ts:1-11](../../../src/modules/removed-user/route.ts#L1-L11)
+- [block.cache.ts:1-153](../../../src/cache/block.cache.ts#L1-L153)
+- [remove.cache.ts:1-153](../../../src/cache/remove.cache.ts#L1-L153)
+- [message.util.ts:1-9](../../../src/utils/message.util.ts#L1-L9)
 
 ## Architecture Overview
+
 The system follows a layered architecture:
+
 - Controllers accept requests, extract user identity, and delegate to services.
 - Services encapsulate business logic, enforce validation, manage transactions, and coordinate persistence and cache updates.
 - Repositories handle persistence using TypeORM entities.
@@ -200,16 +211,18 @@ Ctrl-->>Client : "201 Created + localized message"
 ```
 
 **Diagram sources**
-- [route.ts](file://src/modules/blocked-user/route.ts#L1-L12)
-- [controller.ts](file://src/modules/blocked-user/controller.ts#L1-L33)
-- [service.ts](file://src/modules/blocked-user/service.ts#L1-L103)
-- [block.cache.ts](file://src/cache/block.cache.ts#L1-L153)
-- [repo.ts](file://src/modules/blocked-user/repo.ts#L1-L81)
-- [model.ts](file://src/modules/blocked-user/model.ts#L1-L39)
+
+- [route.ts:1-13](../../../src/modules/blocked-user/route.ts#L1-L13)
+- [controller.ts:1-69](../../../src/modules/blocked-user/controller.ts#L1-L69)
+- [service.ts:1-107](../../../src/modules/blocked-user/service.ts#L1-L107)
+- [block.cache.ts:1-153](../../../src/cache/block.cache.ts#L1-L153)
+- [repo.ts:1-111](../../../src/modules/blocked-user/repo.ts#L1-L111)
+- [model.ts:1-39](../../../src/modules/blocked-user/model.ts#L1-L39)
 
 ## Detailed Component Analysis
 
 ### Blocked User Management
+
 - Blocking Mechanism
   - Validates that the actor does not block themselves.
   - Checks cache for existing active block relationship.
@@ -234,12 +247,14 @@ classDiagram
 class BlockUserController {
 +block(req,res) Promise~void~
 +unblock(req,res) Promise~void~
++getBlockersList(req,res) Promise~void~
 }
 class BlockUserService {
 +block(userId,data,lang) Promise~BlockedUser~
 +unblock(userId,data,lang) Promise~void~
 +isUserBlocked(userId,blockedId) Promise~boolean~
 +getBlockerIdsByBlockedId(blockedId) Promise~string[]~
++getBlockersList(userId, filters) Promise~any~
 -validateNotSelfBlock(userId,blockedId,lang) void
 -validateNotAlreadyBlocked(userId,blockedId,lang) Promise~void~
 -validateNotSelfUnblock(userId,blockedId,lang) void
@@ -252,6 +267,7 @@ class BlockedUserRepository {
 +findBlockedIdsByBlockerId(blockerId) Promise~string[]~
 +updateBlockStatus(blockerId,blockedId) Promise~void~
 +isBlocked(blockerId,blockedId) Promise~boolean~
++findBlockedUsersWithDetails(blockerId, filters) Promise~any~
 }
 class BlockedUser {
 +id : string
@@ -267,21 +283,24 @@ BlockedUserRepository --> BlockedUser : "maps to"
 ```
 
 **Diagram sources**
-- [controller.ts](file://src/modules/blocked-user/controller.ts#L1-L33)
-- [service.ts](file://src/modules/blocked-user/service.ts#L1-L103)
-- [repo.ts](file://src/modules/blocked-user/repo.ts#L1-L81)
-- [model.ts](file://src/modules/blocked-user/model.ts#L1-L39)
+
+- [controller.ts:1-69](../../../src/modules/blocked-user/controller.ts#L1-L69)
+- [service.ts:1-107](../../../src/modules/blocked-user/service.ts#L1-L107)
+- [repo.ts:1-111](../../../src/modules/blocked-user/repo.ts#L1-L111)
+- [model.ts:1-39](../../../src/modules/blocked-user/model.ts#L1-L39)
 
 **Section sources**
-- [controller.ts](file://src/modules/blocked-user/controller.ts#L1-L33)
-- [service.ts](file://src/modules/blocked-user/service.ts#L1-L103)
-- [repo.ts](file://src/modules/blocked-user/repo.ts#L1-L81)
-- [model.ts](file://src/modules/blocked-user/model.ts#L1-L39)
-- [dto.ts](file://src/modules/blocked-user/dto.ts#L1-L14)
-- [route.ts](file://src/modules/blocked-user/route.ts#L1-L12)
-- [block.cache.ts](file://src/cache/block.cache.ts#L1-L153)
+
+- [controller.ts:1-69](../../../src/modules/blocked-user/controller.ts#L1-L69)
+- [service.ts:1-107](../../../src/modules/blocked-user/service.ts#L1-L107)
+- [repo.ts:1-111](../../../src/modules/blocked-user/repo.ts#L1-L111)
+- [model.ts:1-39](../../../src/modules/blocked-user/model.ts#L1-L39)
+- [dto.ts:1-14](../../../src/modules/blocked-user/dto.ts#L1-L14)
+- [route.ts:1-13](../../../src/modules/blocked-user/route.ts#L1-L13)
+- [block.cache.ts:1-153](../../../src/cache/block.cache.ts#L1-L153)
 
 ### Removed User Tracking
+
 - Removal Workflow
   - Validates that the actor has not already removed the target.
   - Deletes any matching relationship between the two users (match cleanup).
@@ -321,23 +340,25 @@ Ctrl-->>Client : "201 Created + localized message"
 ```
 
 **Diagram sources**
-- [route.ts](file://src/modules/removed-user/route.ts#L1-L11)
-- [controller.ts](file://src/modules/removed-user/controller.ts#L1-L21)
-- [service.ts](file://src/modules/removed-user/service.ts#L1-L75)
-- [remove.cache.ts](file://src/cache/remove.cache.ts#L1-L153)
-- [repo.ts](file://src/modules/removed-user/repo.ts#L1-L83)
-- [model.ts](file://src/modules/removed-user/model.ts#L1-L30)
-- [service.ts](file://src/modules/match/service.ts#L1-L42)
+
+- [route.ts:1-11](../../../src/modules/removed-user/route.ts#L1-L11)
+- [controller.ts:1-21](../../../src/modules/removed-user/controller.ts#L1-L21)
+- [service.ts:1-75](../../../src/modules/removed-user/service.ts#L1-L75)
+- [remove.cache.ts:1-153](../../../src/cache/remove.cache.ts#L1-L153)
+- [repo.ts:1-83](../../../src/modules/removed-user/repo.ts#L1-L83)
+- [model.ts:1-30](../../../src/modules/removed-user/model.ts#L1-L30)
+- [service.ts:1-42](../../../src/modules/match/service.ts#L1-L42)
 
 **Section sources**
-- [controller.ts](file://src/modules/removed-user/controller.ts#L1-L21)
-- [service.ts](file://src/modules/removed-user/service.ts#L1-L75)
-- [repo.ts](file://src/modules/removed-user/repo.ts#L1-L83)
-- [model.ts](file://src/modules/removed-user/model.ts#L1-L30)
-- [dto.ts](file://src/modules/removed-user/dto.ts#L1-L8)
-- [route.ts](file://src/modules/removed-user/route.ts#L1-L11)
-- [remove.cache.ts](file://src/cache/remove.cache.ts#L1-L153)
-- [service.ts](file://src/modules/match/service.ts#L1-L42)
+
+- [controller.ts:1-21](../../../src/modules/removed-user/controller.ts#L1-L21)
+- [service.ts:1-75](../../../src/modules/removed-user/service.ts#L1-L75)
+- [repo.ts:1-83](../../../src/modules/removed-user/repo.ts#L1-L83)
+- [model.ts:1-30](../../../src/modules/removed-user/model.ts#L1-L30)
+- [dto.ts:1-8](../../../src/modules/removed-user/dto.ts#L1-L8)
+- [route.ts:1-11](../../../src/modules/removed-user/route.ts#L1-L11)
+- [remove.cache.ts:1-153](../../../src/cache/remove.cache.ts#L1-L153)
+- [service.ts:1-42](../../../src/modules/match/service.ts#L1-L42)
 
 ### API Specifications
 
@@ -370,39 +391,46 @@ Ctrl-->>Client : "201 Created + localized message"
       - 400 Bad Request: Validation errors or attempting to remove an already removed user.
 
 Notes:
-- Localization is handled via the request’s language code and success messages are resolved accordingly.
+
+- Localization is handled via the request's language code and success messages are resolved accordingly.
 - DTO validation is enforced by the route wiring.
 
 **Section sources**
-- [route.ts](file://src/modules/blocked-user/route.ts#L1-L12)
-- [dto.ts](file://src/modules/blocked-user/dto.ts#L1-L14)
-- [controller.ts](file://src/modules/blocked-user/controller.ts#L1-L33)
-- [route.ts](file://src/modules/removed-user/route.ts#L1-L11)
-- [dto.ts](file://src/modules/removed-user/dto.ts#L1-L8)
-- [controller.ts](file://src/modules/removed-user/controller.ts#L1-L21)
-- [message.util.ts](file://src/utils/message.util.ts#L1-L9)
+
+- [route.ts:1-13](../../../src/modules/blocked-user/route.ts#L1-L13)
+- [dto.ts:1-14](../../../src/modules/blocked-user/dto.ts#L1-L14)
+- [controller.ts:1-69](../../../src/modules/blocked-user/controller.ts#L1-L69)
+- [route.ts:1-11](../../../src/modules/removed-user/route.ts#L1-L11)
+- [dto.ts:1-8](../../../src/modules/removed-user/dto.ts#L1-L8)
+- [controller.ts:1-21](../../../src/modules/removed-user/controller.ts#L1-L21)
+- [message.util.ts:1-9](../../../src/utils/message.util.ts#L1-L9)
 
 ### Appeal Processes and Administrative Controls
+
 - Administrative Dashboard
   - The admin module provides endpoints to retrieve dashboard statistics, manage announcements, and manage prompts. While not directly performing blocking/removal, it offers administrative controls that complement user management.
 - Appeals
   - There is no dedicated appeal module in the current codebase. Administrators can leverage the dashboard and user listings to review and act upon user-related concerns.
 
 **Section sources**
-- [admin.controller.ts](file://src/modules/admin/controller.ts#L1-L107)
-- [admin.service.ts](file://src/modules/admin/service.ts#L1-L53)
+
+- [admin.controller.ts:1-107](../../../src/modules/admin/controller.ts#L1-L107)
+- [admin.service.ts:1-53](../../../src/modules/admin/service.ts#L1-L53)
 
 ### Real-Time Communication and Notifications
+
 - Immediate Effect
   - Blocking/Unblocking and Removal are persisted immediately. Caching ensures subsequent reads reflect the latest state.
 - Notification Systems
   - There is no dedicated notification module wired to blocking/removal actions in the current codebase. No real-time event emissions are present for these operations.
 
 **Section sources**
-- [block.cache.ts](file://src/cache/block.cache.ts#L1-L153)
-- [remove.cache.ts](file://src/cache/remove.cache.ts#L1-L153)
+
+- [block.cache.ts:1-153](../../../src/cache/block.cache.ts#L1-L153)
+- [remove.cache.ts:1-153](../../../src/cache/remove.cache.ts#L1-L153)
 
 ## Dependency Analysis
+
 - Cohesion and Coupling
   - Each module (blocked-user, removed-user) is cohesive around a single responsibility and depends on shared utilities (DTOs, repositories, caches).
   - Services depend on repositories and caches, minimizing controller logic.
@@ -428,34 +456,37 @@ SvcRU --> MsgUtil
 ```
 
 **Diagram sources**
-- [route.ts](file://src/modules/blocked-user/route.ts#L1-L12)
-- [controller.ts](file://src/modules/blocked-user/controller.ts#L1-L33)
-- [service.ts](file://src/modules/blocked-user/service.ts#L1-L103)
-- [repo.ts](file://src/modules/blocked-user/repo.ts#L1-L81)
-- [block.cache.ts](file://src/cache/block.cache.ts#L1-L153)
-- [route.ts](file://src/modules/removed-user/route.ts#L1-L11)
-- [controller.ts](file://src/modules/removed-user/controller.ts#L1-L21)
-- [service.ts](file://src/modules/removed-user/service.ts#L1-L75)
-- [repo.ts](file://src/modules/removed-user/repo.ts#L1-L83)
-- [remove.cache.ts](file://src/cache/remove.cache.ts#L1-L153)
-- [service.ts](file://src/modules/match/service.ts#L1-L42)
-- [message.util.ts](file://src/utils/message.util.ts#L1-L9)
+
+- [route.ts:1-13](../../../src/modules/blocked-user/route.ts#L1-L13)
+- [controller.ts:1-69](../../../src/modules/blocked-user/controller.ts#L1-L69)
+- [service.ts:1-107](../../../src/modules/blocked-user/service.ts#L1-L107)
+- [repo.ts:1-111](../../../src/modules/blocked-user/repo.ts#L1-L111)
+- [block.cache.ts:1-153](../../../src/cache/block.cache.ts#L1-L153)
+- [route.ts:1-11](../../../src/modules/removed-user/route.ts#L1-L11)
+- [controller.ts:1-21](../../../src/modules/removed-user/controller.ts#L1-L21)
+- [service.ts:1-75](../../../src/modules/removed-user/service.ts#L1-L75)
+- [repo.ts:1-83](../../../src/modules/removed-user/repo.ts#L1-L83)
+- [remove.cache.ts:1-153](../../../src/cache/remove.cache.ts#L1-L153)
+- [service.ts:1-42](../../../src/modules/match/service.ts#L1-L42)
+- [message.util.ts:1-9](../../../src/utils/message.util.ts#L1-L9)
 
 **Section sources**
-- [route.ts](file://src/modules/blocked-user/route.ts#L1-L12)
-- [controller.ts](file://src/modules/blocked-user/controller.ts#L1-L33)
-- [service.ts](file://src/modules/blocked-user/service.ts#L1-L103)
-- [repo.ts](file://src/modules/blocked-user/repo.ts#L1-L81)
-- [block.cache.ts](file://src/cache/block.cache.ts#L1-L153)
-- [route.ts](file://src/modules/removed-user/route.ts#L1-L11)
-- [controller.ts](file://src/modules/removed-user/controller.ts#L1-L21)
-- [service.ts](file://src/modules/removed-user/service.ts#L1-L75)
-- [repo.ts](file://src/modules/removed-user/repo.ts#L1-L83)
-- [remove.cache.ts](file://src/cache/remove.cache.ts#L1-L153)
-- [service.ts](file://src/modules/match/service.ts#L1-L42)
-- [message.util.ts](file://src/utils/message.util.ts#L1-L9)
+
+- [route.ts:1-13](../../../src/modules/blocked-user/route.ts#L1-L13)
+- [controller.ts:1-69](../../../src/modules/blocked-user/controller.ts#L1-L69)
+- [service.ts:1-107](../../../src/modules/blocked-user/service.ts#L1-L107)
+- [repo.ts:1-111](../../../src/modules/blocked-user/repo.ts#L1-L111)
+- [block.cache.ts:1-153](../../../src/cache/block.cache.ts#L1-L153)
+- [route.ts:1-11](../../../src/modules/removed-user/route.ts#L1-L11)
+- [controller.ts:1-21](../../../src/modules/removed-user/controller.ts#L1-L21)
+- [service.ts:1-75](../../../src/modules/removed-user/service.ts#L1-L75)
+- [repo.ts:1-83](../../../src/modules/removed-user/repo.ts#L1-L83)
+- [remove.cache.ts:1-153](../../../src/cache/remove.cache.ts#L1-L153)
+- [service.ts:1-42](../../../src/modules/match/service.ts#L1-L42)
+- [message.util.ts:1-9](../../../src/utils/message.util.ts#L1-L9)
 
 ## Performance Considerations
+
 - Caching Strategy
   - Uses set-based caches for O(1) membership checks and fast retrieval of blocked/removed lists.
   - Batch loading utilities enable efficient initialization of caches from database results.
@@ -469,9 +500,8 @@ SvcRU --> MsgUtil
   - Consider background jobs to periodically sync caches from database for consistency.
   - Add pagination and filtering for endpoints that expose lists of blockers/removers.
 
-[No sources needed since this section provides general guidance]
-
 ## Troubleshooting Guide
+
 - Common Validation Errors
   - Attempting to block or unblock oneself.
   - Attempting to block an already blocked user or unblock an already unblocked user.
@@ -482,19 +512,20 @@ SvcRU --> MsgUtil
   - Console logs indicate successful cache updates for blocking/removal operations. For production, integrate structured audit logs capturing administrative actions and user state changes.
 
 **Section sources**
-- [service.ts](file://src/modules/blocked-user/service.ts#L48-L99)
-- [service.ts](file://src/modules/removed-user/service.ts#L42-L71)
-- [block.cache.ts](file://src/cache/block.cache.ts#L22-L51)
-- [remove.cache.ts](file://src/cache/remove.cache.ts#L22-L51)
+
+- [service.ts:48-103](../../../src/modules/blocked-user/service.ts#L48-L103)
+- [service.ts:42-71](../../../src/modules/removed-user/service.ts#L42-L71)
+- [block.cache.ts:22-51](../../../src/cache/block.cache.ts#L22-L51)
+- [remove.cache.ts:22-51](../../../src/cache/remove.cache.ts#L22-L51)
 
 ## Conclusion
-The blocking and removal system provides robust, transactional, and cache-backed operations for administrative user control. It enforces strong validation rules, maintains clear persistence models, and integrates with caching for performance. While immediate operational effects are guaranteed, no built-in notification or real-time event system is present for user awareness. Administrative dashboards offer complementary oversight capabilities.
 
-[No sources needed since this section summarizes without analyzing specific files]
+The blocking and removal system provides robust, transactional, and cache-backed operations for administrative user control. It enforces strong validation rules, maintains clear persistence models, and integrates with caching for performance. While immediate operational effects are guaranteed, no built-in notification or real-time event system is present for user awareness. Administrative dashboards offer complementary oversight capabilities.
 
 ## Appendices
 
 ### Data Models Overview
+
 ```mermaid
 erDiagram
 BLOCKED_USERS {
@@ -518,5 +549,6 @@ USERS ||--o{ REMOVED_USERS : "removed"
 ```
 
 **Diagram sources**
-- [model.ts](file://src/modules/blocked-user/model.ts#L1-L39)
-- [model.ts](file://src/modules/removed-user/model.ts#L1-L30)
+
+- [model.ts:1-39](../../../src/modules/blocked-user/model.ts#L1-L39)
+- [model.ts:1-30](../../../src/modules/removed-user/model.ts#L1-L30)

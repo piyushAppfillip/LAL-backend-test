@@ -194,9 +194,8 @@ Edit `.env` with your configuration:
 # ==============================================
 # APPLICATION SETTINGS
 # ==============================================
-NODE_ENV=development                    # development | production | staging
 PORT=3000                               # API server port
-API_VERSION=v1                          # API version prefix
+NODE_ENV=development                    # development | production | staging
 
 # ==============================================
 # DATABASE CONFIGURATION (PostgreSQL)
@@ -205,10 +204,27 @@ DB_HOST=localhost                       # Database host
 DB_PORT=5432                            # Database port
 DB_USERNAME=your_db_user                # Database username
 DB_PASSWORD=your_db_password            # Database password
-DB_NAME=lookalikematch_dev              # Database name
-DB_SYNCHRONIZE=false                    # Auto-sync entities (NEVER true in production)
-DB_LOGGING=true                         # Enable SQL query logging
-DB_POOL_SIZE=10                         # Connection pool size
+DB_DATABASE=lookalikematch_dev          # Database name
+
+# ==============================================
+# OAUTH
+# ==============================================
+
+# Google
+GOOGLE_OAUTH_API_URL=https://www.googleapis.com/oauth2/v3/userinfo
+
+# Apple
+APPLE_PRIVATE_KEY=your_apple_private_key
+APPLE_TEAM_ID=your_apple_team_id
+APPLE_CLIENT_ID=your_apple_client_id
+APPLE_KEY_ID=your_apple_key_id
+APPLE_REDIRECT_URI=https://your-domain.com/auth/apple/callback
+
+# ==============================================
+# JWT AUTHENTICATION
+# ==============================================
+JWT_SECRET=your-super-secret-jwt-key-change-this-in-production
+JWT_EXPIRES_IN=7d                       # Token expiration (e.g., 7d, 24h, 60m)
 
 # ==============================================
 # REDIS CONFIGURATION (Caching & Sessions)
@@ -216,113 +232,52 @@ DB_POOL_SIZE=10                         # Connection pool size
 REDIS_HOST=localhost                    # Redis host
 REDIS_PORT=6379                         # Redis port
 REDIS_PASSWORD=                         # Redis password (leave empty if none)
-REDIS_DB=0                              # Redis database number
-REDIS_TTL=3600                          # Cache TTL in seconds
-
-# ==============================================
-# JWT AUTHENTICATION
-# ==============================================
-JWT_SECRET=your-super-secret-jwt-key-change-this-in-production
-JWT_EXPIRES_IN=7d                       # Token expiration (e.g., 7d, 24h, 60m)
-JWT_REFRESH_SECRET=your-refresh-token-secret
-JWT_REFRESH_EXPIRES_IN=30d              # Refresh token expiration
-
-# ==============================================
-# AWS SERVICES
-# ==============================================
-# AWS Credentials
-AWS_REGION=us-east-1                    # AWS region
-AWS_ACCESS_KEY_ID=your_aws_access_key
-AWS_SECRET_ACCESS_KEY=your_aws_secret_key
-
-# S3 Configuration
-AWS_S3_BUCKET=your-s3-bucket-name       # S3 bucket for file uploads
-AWS_S3_REGION=us-east-1                 # S3 bucket region
-
-# AWS Rekognition (Face recognition)
-AWS_REKOGNITION_COLLECTION_ID=lookalike-faces
-AWS_REKOGNITION_MIN_CONFIDENCE=90       # Minimum confidence for face detection
-
-# AWS Translate
-AWS_TRANSLATE_ENABLED=true              # Enable/disable translation service
-
-# ==============================================
-# FIREBASE CONFIGURATION (Push Notifications)
-# ==============================================
-FIREBASE_PROJECT_ID=your-firebase-project-id
-FIREBASE_PRIVATE_KEY=your-firebase-private-key
-FIREBASE_CLIENT_EMAIL=your-firebase-client-email
-FIREBASE_DATABASE_URL=https://your-project.firebaseio.com
+REDIS_URL=redis://localhost:6379        # Full Redis connection URL
 
 # ==============================================
 # EMAIL CONFIGURATION (SMTP)
 # ==============================================
-SMTP_HOST=smtp.gmail.com                # SMTP server host
-SMTP_PORT=587                           # SMTP port (587 for TLS)
-SMTP_SECURE=false                       # Use SSL (true for port 465)
-SMTP_USER=your-email@gmail.com          # SMTP username
-SMTP_PASSWORD=your-app-password         # SMTP password or app password
-SMTP_FROM_NAME=Look-A-Like Match
-SMTP_FROM_EMAIL=noreply@lookalikematch.com
+SMTP_EMAIL_USER=your-email@gmail.com    # SMTP username
+SMTP_EMAIL_PASSWORD=your-app-password   # SMTP password or app password
 
 # ==============================================
-# RATE LIMITING
+# OTP EXPIRY (seconds)
 # ==============================================
-RATE_LIMIT_WINDOW_MS=900000             # 15 minutes in milliseconds
-RATE_LIMIT_MAX_REQUESTS=100             # Max requests per window
+SIGNUP_OTP_EXPIRY_SECONDS=300
+FORGOT_PASSWORD_OTP_EXPIRY_SECONDS=300
+EDIT_EMAIL_OTP_EXPIRY_SECONDS=300
+DELETE_PROFILE_OTP_EXPIRY_SECONDS=300
 
 # ==============================================
-# CORS CONFIGURATION
+# AWS SERVICES
 # ==============================================
-CORS_ORIGIN=http://localhost:3001       # Allowed origins (comma-separated)
-CORS_CREDENTIALS=true                   # Allow credentials
+
+# CloudFront
+AWS_CLOUDFRONT_URL=https://your-distribution.cloudfront.net
+
+# S3 Configuration
+AWS_S3_BUCKET_REGION=us-east-1         # S3 bucket region
+AWS_S3_BUCKET_NAME=your-s3-bucket-name # S3 bucket for file uploads
+
+# AWS Rekognition (Face recognition)
+AWS_REKOGNITION_REGION=us-east-1
+AWS_REKOGNITION_COLLECTION_ID=lookalike-faces
+
+# AWS IAM Credentials
+AWS_ACCESS_KEY_ID=your_aws_access_key_id
+AWS_SECRET_ACCESS_KEY=your_aws_secret_access_key
 
 # ==============================================
-# FILE UPLOAD LIMITS
+# SUBSCRIPTION
 # ==============================================
-MAX_FILE_SIZE=10485760                  # 10MB in bytes
-MAX_FILES_PER_UPLOAD=5                  # Maximum files per request
-ALLOWED_FILE_TYPES=image/jpeg,image/png,image/webp,video/mp4
+
+# Google Play
+GOOGLE_PACKAGE_NAME=com.your.app
 
 # ==============================================
-# GEOLOCATION
+# ENCRYPTION
 # ==============================================
-MAX_DISTANCE_KM=50                      # Maximum match distance in kilometers
-DEFAULT_DISTANCE_KM=25                  # Default search radius
-
-# ==============================================
-# SOCKET.IO CONFIGURATION
-# ==============================================
-SOCKET_IO_CORS_ORIGIN=http://localhost:3001
-SOCKET_IO_PATH=/socket.io
-SOCKET_IO_PING_TIMEOUT=60000            # 60 seconds
-SOCKET_IO_PING_INTERVAL=25000           # 25 seconds
-
-# ==============================================
-# MONITORING & LOGGING
-# ==============================================
-# Sentry (Error tracking)
-SENTRY_DSN=your-sentry-dsn-url
-SENTRY_ENVIRONMENT=development
-SENTRY_TRACES_SAMPLE_RATE=1.0           # 1.0 = 100% sampling
-
-# Logging
-LOG_LEVEL=info                          # error | warn | info | debug | verbose
-LOG_FILE_PATH=logs/app.log              # Log file location
-
-# ==============================================
-# CRON JOBS
-# ==============================================
-ENABLE_CRON_JOBS=true                   # Enable scheduled tasks
-CLEANUP_CRON_SCHEDULE=0 2 * * *         # Daily at 2 AM
-
-# ==============================================
-# FEATURE FLAGS
-# ==============================================
-ENABLE_SWAGGER_DOCS=true                # Enable API documentation
-ENABLE_SOCIAL_LOGIN=true                # Enable social authentication
-ENABLE_VIDEO_CALLS=true                 # Enable video call features
-ENABLE_AI_MATCHING=true                 # Enable AI-powered matching
+ENCRYPTION_KEY=your-32-character-encryption-key
 ```
 
 ### Important Security Notes

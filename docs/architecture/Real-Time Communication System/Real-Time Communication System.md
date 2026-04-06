@@ -1,25 +1,29 @@
-# Real-Time Communication System
+# Real-time Communication System
 
 <cite>
 **Referenced Files in This Document**
-- [server.ts](file://src/server.ts)
-- [app.ts](file://src/app.ts)
-- [socket.ts](file://src/modules/chat/socket.ts)
-- [middleware.ts](file://src/modules/chat/middleware.ts)
-- [types.ts](file://src/modules/chat/types.ts)
-- [events/index.ts](file://src/modules/chat/events/index.ts)
-- [events/message.event.ts](file://src/modules/chat/events/message.event.ts)
-- [events/conversation.event.ts](file://src/modules/chat/events/conversation.event.ts)
-- [events/user-activity-status.event.ts](file://src/modules/chat/events/user-activity-status.event.ts)
-- [socket-room.util.ts](file://src/utils/socket-room.util.ts)
-- [message.service.ts](file://src/modules/chat/message/service.ts)
-- [conversation.service.ts](file://src/modules/chat/conversation/service.ts)
-- [message.producer.ts](file://src/queues/message/message.producer.ts)
-- [message.consumer.ts](file://src/queues/message/message.consumer.ts)
-- [user-activity-status.cache.ts](file://src/cache/user-activity-status.cache.ts)
+- [server.ts](../../../src/server.ts)
+- [app.ts](../../../src/app.ts)
+- [socket.ts](../../../src/modules/chat/socket.ts)
+- [middleware.ts](../../../src/modules/chat/middleware.ts)
+- [types.ts](../../../src/modules/chat/types.ts)
+- [events/index.ts](../../../src/modules/chat/events/index.ts)
+- [events/message.event.ts](../../../src/modules/chat/events/message.event.ts)
+- [events/conversation.event.ts](../../../src/modules/chat/events/conversation.event.ts)
+- [events/user-activity-status.event.ts](../../../src/modules/chat/events/user-activity-status.event.ts)
+- [socket-room.util.ts](../../../src/utils/socket-room.util.ts)
+- [message.service.ts](../../../src/modules/chat/message/service.ts)
+- [conversation.service.ts](../../../src/modules/chat/conversation/service.ts)
+- [message.producer.ts](../../../src/queues/message/message.producer.ts)
+- [message.consumer.ts](../../../src/queues/message/message.consumer.ts)
+- [user-activity-status.cache.ts](../../../src/cache/user-activity-status.cache.ts)
+- [media.util.ts](../../../src/utils/media.util.ts)
+- [conversation.repo.ts](../../../src/modules/chat/conversation/repo.ts)
+- [message.repo.ts](../../../src/modules/chat/message/repo.ts)
 </cite>
 
 ## Table of Contents
+
 1. [Introduction](#introduction)
 2. [Project Structure](#project-structure)
 3. [Core Components](#core-components)
@@ -32,10 +36,13 @@
 10. [Appendices](#appendices)
 
 ## Introduction
+
 This document describes the real-time communication system powering the Look-A-Like Match platform. It focuses on the Socket.IO implementation for real-time messaging, connection management, and event-driven architecture. It documents the chat system architecture, message handling workflows, conversation management, user activity status broadcasting, and room management. It also explains WebSocket connection protocols, message serialization formats, and client-server communication patterns, along with practical guidance for client-side implementation and error handling.
 
 ## Project Structure
+
 The real-time system spans several modules:
+
 - HTTP server bootstrap initializes Express and Socket.IO.
 - Socket manager configures Socket.IO, middleware, and connection lifecycle.
 - Event handlers manage conversation and message events.
@@ -78,22 +85,25 @@ UA --> UAC
 ```
 
 **Diagram sources**
-- [server.ts](file://src/server.ts#L18-L35)
-- [socket.ts](file://src/modules/chat/socket.ts#L21-L47)
-- [middleware.ts](file://src/modules/chat/middleware.ts#L6-L31)
-- [events/index.ts](file://src/modules/chat/events/index.ts#L17-L29)
-- [events/message.event.ts](file://src/modules/chat/events/message.event.ts#L19-L21)
-- [message.producer.ts](file://src/queues/message/message.producer.ts#L6-L19)
-- [message.consumer.ts](file://src/queues/message/message.consumer.ts#L5-L23)
-- [message.service.ts](file://src/modules/chat/message/service.ts#L19-L104)
-- [socket-room.util.ts](file://src/utils/socket-room.util.ts#L4-L24)
-- [user-activity-status.cache.ts](file://src/cache/user-activity-status.cache.ts#L3-L19)
+
+- [server.ts:18-35](../../../src/server.ts#L18-L35)
+- [socket.ts:21-47](../../../src/modules/chat/socket.ts#L21-L47)
+- [middleware.ts:6-31](../../../src/modules/chat/middleware.ts#L6-L31)
+- [events/index.ts:17-29](../../../src/modules/chat/events/index.ts#L17-L29)
+- [events/message.event.ts:19-21](../../../src/modules/chat/events/message.event.ts#L19-L21)
+- [message.producer.ts:6-19](../../../src/queues/message/message.producer.ts#L6-L19)
+- [message.consumer.ts:5-23](../../../src/queues/message/message.consumer.ts#L5-L23)
+- [message.service.ts:19-104](../../../src/modules/chat/message/service.ts#L19-L104)
+- [socket-room.util.ts:4-24](../../../src/utils/socket-room.util.ts#L4-L24)
+- [user-activity-status.cache.ts:3-19](../../../src/cache/user-activity-status.cache.ts#L3-L19)
 
 **Section sources**
-- [server.ts](file://src/server.ts#L18-L35)
-- [app.ts](file://src/app.ts#L24-L67)
+
+- [server.ts:18-35](../../../src/server.ts#L18-L35)
+- [app.ts:24-67](../../../src/app.ts#L24-L67)
 
 ## Core Components
+
 - Socket Manager: Initializes Socket.IO with CORS, transport, and payload limits; registers middleware and connection handlers; manages user presence and event registration.
 - Middlewares: JWT-based authentication and payload size validation.
 - Event Handlers: Conversation join/leave and message lifecycle (typing, send, seen, delete).
@@ -102,15 +112,17 @@ UA --> UAC
 - Caches: User online status stored in Redis-backed cache.
 
 **Section sources**
-- [socket.ts](file://src/modules/chat/socket.ts#L21-L47)
-- [middleware.ts](file://src/modules/chat/middleware.ts#L6-L31)
-- [events/index.ts](file://src/modules/chat/events/index.ts#L17-L29)
-- [message.producer.ts](file://src/queues/message/message.producer.ts#L6-L19)
-- [message.consumer.ts](file://src/queues/message/message.consumer.ts#L5-L23)
-- [socket-room.util.ts](file://src/utils/socket-room.util.ts#L4-L24)
-- [user-activity-status.cache.ts](file://src/cache/user-activity-status.cache.ts#L3-L19)
+
+- [socket.ts:21-47](../../../src/modules/chat/socket.ts#L21-L47)
+- [middleware.ts:6-31](../../../src/modules/chat/middleware.ts#L6-L31)
+- [events/index.ts:17-29](../../../src/modules/chat/events/index.ts#L17-L29)
+- [message.producer.ts:6-19](../../../src/queues/message/message.producer.ts#L6-L19)
+- [message.consumer.ts:5-23](../../../src/queues/message/message.consumer.ts#L5-L23)
+- [socket-room.util.ts:4-24](../../../src/utils/socket-room.util.ts#L4-L24)
+- [user-activity-status.cache.ts:3-19](../../../src/cache/user-activity-status.cache.ts#L3-L19)
 
 ## Architecture Overview
+
 The system integrates HTTP routes with Socket.IO for real-time features. On connection, the server authenticates the client, marks the user online, and registers event handlers. Messages are acknowledged immediately and enqueued for asynchronous persistence. Live delivery occurs when the receiver is present in the conversation room; otherwise, push notifications are produced.
 
 ```mermaid
@@ -142,20 +154,22 @@ IO->>Client : "new-message {conversationId,...}"
 ```
 
 **Diagram sources**
-- [server.ts](file://src/server.ts#L20-L35)
-- [socket.ts](file://src/modules/chat/socket.ts#L26-L47)
-- [middleware.ts](file://src/modules/chat/middleware.ts#L6-L31)
-- [events/index.ts](file://src/modules/chat/events/index.ts#L95-L132)
-- [events/message.event.ts](file://src/modules/chat/events/message.event.ts#L44-L116)
-- [message.producer.ts](file://src/queues/message/message.producer.ts#L10-L19)
-- [message.consumer.ts](file://src/queues/message/message.consumer.ts#L25-L27)
-- [message.service.ts](file://src/modules/chat/message/service.ts#L106-L119)
+
+- [server.ts:20-35](../../../src/server.ts#L20-L35)
+- [socket.ts:26-47](../../../src/modules/chat/socket.ts#L26-L47)
+- [middleware.ts:6-31](../../../src/modules/chat/middleware.ts#L6-L31)
+- [events/index.ts:95-132](../../../src/modules/chat/events/index.ts#L95-L132)
+- [events/message.event.ts:44-116](../../../src/modules/chat/events/message.event.ts#L44-L116)
+- [message.producer.ts:10-19](../../../src/queues/message/message.producer.ts#L10-L19)
+- [message.consumer.ts:25-27](../../../src/queues/message/message.consumer.ts#L25-L27)
+- [message.service.ts:106-119](../../../src/modules/chat/message/service.ts#L106-L119)
 
 ## Detailed Component Analysis
 
 ### Socket Manager and Connection Lifecycle
+
 - Initializes Socket.IO with CORS allowing all methods and WebSocket transport only.
-- Enforces payload size limit matching the server’s maxHttpBufferSize.
+- Enforces payload size limit matching the server's maxHttpBufferSize.
 - Registers authentication middleware and payload size middleware.
 - On connection:
   - Validates authenticated user.
@@ -177,16 +191,19 @@ Disconnect --> Offline["Mark User Offline<br/>Clear Caches"]
 ```
 
 **Diagram sources**
-- [socket.ts](file://src/modules/chat/socket.ts#L26-L47)
-- [socket.ts](file://src/modules/chat/socket.ts#L61-L87)
-- [events/user-activity-status.event.ts](file://src/modules/chat/events/user-activity-status.event.ts#L9-L29)
+
+- [socket.ts:26-47](../../../src/modules/chat/socket.ts#L26-L47)
+- [socket.ts:61-87](../../../src/modules/chat/socket.ts#L61-L87)
+- [events/user-activity-status.event.ts:9-29](../../../src/modules/chat/events/user-activity-status.event.ts#L9-L29)
 
 **Section sources**
-- [socket.ts](file://src/modules/chat/socket.ts#L11-L19)
-- [socket.ts](file://src/modules/chat/socket.ts#L49-L53)
-- [socket.ts](file://src/modules/chat/socket.ts#L55-L87)
+
+- [socket.ts:11-19](../../../src/modules/chat/socket.ts#L11-L19)
+- [socket.ts:49-53](../../../src/modules/chat/socket.ts#L49-L53)
+- [socket.ts:55-87](../../../src/modules/chat/socket.ts#L55-L87)
 
 ### Authentication and Payload Validation
+
 - Token extraction from handshake auth or Authorization header.
 - JWT verification attaches user identity to the socket.
 - Payload size middleware blocks oversized events and emits a structured error.
@@ -204,14 +221,17 @@ G --> |Yes| I["Attach socket.userId/socket.user"]
 ```
 
 **Diagram sources**
-- [middleware.ts](file://src/modules/chat/middleware.ts#L58-L78)
-- [middleware.ts](file://src/modules/chat/middleware.ts#L6-L31)
+
+- [middleware.ts:58-78](../../../src/modules/chat/middleware.ts#L58-L78)
+- [middleware.ts:6-31](../../../src/modules/chat/middleware.ts#L6-L31)
 
 **Section sources**
-- [middleware.ts](file://src/modules/chat/middleware.ts#L6-L31)
-- [middleware.ts](file://src/modules/chat/middleware.ts#L58-L78)
+
+- [middleware.ts:6-31](../../../src/modules/chat/middleware.ts#L6-L31)
+- [middleware.ts:58-78](../../../src/modules/chat/middleware.ts#L58-L78)
 
 ### Event-Driven Chat System
+
 - Conversation events:
   - Join conversation: server-side marks all messages as seen and joins the room.
   - Leave conversation: leaves the room.
@@ -249,17 +269,20 @@ ME-->>C : "message-deleted {messageId}"
 ```
 
 **Diagram sources**
-- [events/index.ts](file://src/modules/chat/events/index.ts#L65-L164)
-- [events/message.event.ts](file://src/modules/chat/events/message.event.ts#L28-L116)
-- [socket-room.util.ts](file://src/utils/socket-room.util.ts#L8-L24)
+
+- [events/index.ts:65-164](../../../src/modules/chat/events/index.ts#L65-L164)
+- [events/message.event.ts:28-116](../../../src/modules/chat/events/message.event.ts#L28-L116)
+- [socket-room.util.ts:8-24](../../../src/utils/socket-room.util.ts#L8-L24)
 
 **Section sources**
-- [events/index.ts](file://src/modules/chat/events/index.ts#L31-L63)
-- [events/index.ts](file://src/modules/chat/events/index.ts#L65-L164)
-- [events/conversation.event.ts](file://src/modules/chat/events/conversation.event.ts#L4-L17)
-- [events/message.event.ts](file://src/modules/chat/events/message.event.ts#L28-L116)
+
+- [events/index.ts:31-63](../../../src/modules/chat/events/index.ts#L31-L63)
+- [events/index.ts:65-164](../../../src/modules/chat/events/index.ts#L65-L164)
+- [events/conversation.event.ts:4-17](../../../src/modules/chat/events/conversation.event.ts#L4-L17)
+- [events/message.event.ts:28-116](../../../src/modules/chat/events/message.event.ts#L28-L116)
 
 ### Message Persistence Pipeline
+
 - Producer buffers messages and flushes when batch size or delay threshold is reached.
 - Consumer runs a worker with concurrency and lock renewal to persist batches to the database.
 
@@ -277,15 +300,18 @@ Dequeue --> Save["messageService.saveManyMessages()"]
 ```
 
 **Diagram sources**
-- [events/message.event.ts](file://src/modules/chat/events/message.event.ts#L108-L116)
-- [message.producer.ts](file://src/queues/message/message.producer.ts#L10-L38)
-- [message.consumer.ts](file://src/queues/message/message.consumer.ts#L25-L27)
+
+- [events/message.event.ts:108-116](../../../src/modules/chat/events/message.event.ts#L108-L116)
+- [message.producer.ts:10-38](../../../src/queues/message/message.producer.ts#L10-L38)
+- [message.consumer.ts:25-27](../../../src/queues/message/message.consumer.ts#L25-L27)
 
 **Section sources**
-- [message.producer.ts](file://src/queues/message/message.producer.ts#L6-L19)
-- [message.consumer.ts](file://src/queues/message/message.consumer.ts#L5-L23)
+
+- [message.producer.ts:6-19](../../../src/queues/message/message.producer.ts#L6-L19)
+- [message.consumer.ts:5-23](../../../src/queues/message/message.consumer.ts#L5-L23)
 
 ### Room Management and Presence Tracking
+
 - Rooms:
   - Users join rooms keyed by conversationId to receive live messages.
   - Presence checks determine whether to emit live or push notifications.
@@ -302,51 +328,59 @@ class SocketRoomUtil {
 +roomExists(io,roomId) boolean
 }
 class UserActivityStatusCache {
-+setOnlineStatus(userId,isOnline) Promise~void~
-+isUserOnline(userId) Promise~boolean|nil~
-+getOnlineUsers() Promise~string[]~
-+getOnlineUserCount() Promise~number~
-+clearAllOnlineUsers() Promise~void~
++setOnlineStatus(userId,isOnline) Promise<void>
++isUserOnline(userId) Promise<boolean|nil>
++getOnlineUsers() Promise<string[]>
++getOnlineUserCount() Promise<number>
++clearAllOnlineUsers() Promise<void>
 }
 class UserActivityStatusEvent {
-+markUserOnline(socket) Promise~void~
-+markUserOffline(socket) Promise~void~
++markUserOnline(socket) Promise<void>
++markUserOffline(socket) Promise<void>
 }
 SocketRoomUtil ..> Socket : "uses"
 UserActivityStatusEvent --> UserActivityStatusCache : "reads/writes"
 ```
 
 **Diagram sources**
-- [socket-room.util.ts](file://src/utils/socket-room.util.ts#L4-L63)
-- [user-activity-status.cache.ts](file://src/cache/user-activity-status.cache.ts#L3-L53)
-- [events/user-activity-status.event.ts](file://src/modules/chat/events/user-activity-status.event.ts#L9-L48)
+
+- [socket-room.util.ts:4-63](../../../src/utils/socket-room.util.ts#L4-L63)
+- [user-activity-status.cache.ts:3-53](../../../src/cache/user-activity-status.cache.ts#L3-L53)
+- [events/user-activity-status.event.ts:9-48](../../../src/modules/chat/events/user-activity-status.event.ts#L9-L48)
 
 **Section sources**
-- [socket-room.util.ts](file://src/utils/socket-room.util.ts#L8-L24)
-- [user-activity-status.cache.ts](file://src/cache/user-activity-status.cache.ts#L11-L28)
-- [events/user-activity-status.event.ts](file://src/modules/chat/events/user-activity-status.event.ts#L9-L29)
+
+- [socket-room.util.ts:8-24](../../../src/utils/socket-room.util.ts#L8-L24)
+- [user-activity-status.cache.ts:11-28](../../../src/cache/user-activity-status.cache.ts#L11-L28)
+- [events/user-activity-status.event.ts:9-29](../../../src/modules/chat/events/user-activity-status.event.ts#L9-L29)
 
 ### Conversation Management
+
 - Ensures conversations exist or are created between two users.
 - Applies block/remove checks before returning conversation details.
 - Formats paginated conversation lists with last message and counts.
 
 **Section sources**
-- [conversation.service.ts](file://src/modules/chat/conversation/service.ts#L16-L51)
-- [conversation.service.ts](file://src/modules/chat/conversation/service.ts#L53-L64)
-- [conversation.service.ts](file://src/modules/chat/conversation/service.ts#L100-L146)
+
+- [conversation.service.ts:16-51](../../../src/modules/chat/conversation/service.ts#L16-L51)
+- [conversation.service.ts:53-64](../../../src/modules/chat/conversation/service.ts#L53-L64)
+- [conversation.service.ts:100-146](../../../src/modules/chat/conversation/service.ts#L100-L146)
 
 ### Message Handling and Grouping
+
 - Retrieves messages grouped by date (today, yesterday, or formatted date).
 - Determines receiver presence and blocking/removed states for UI context.
 - Saves single or batch messages to the database.
 
 **Section sources**
-- [message.service.ts](file://src/modules/chat/message/service.ts#L20-L91)
-- [message.service.ts](file://src/modules/chat/message/service.ts#L93-L135)
+
+- [message.service.ts:20-91](../../../src/modules/chat/message/service.ts#L20-L91)
+- [message.service.ts:93-135](../../../src/modules/chat/message/service.ts#L93-L135)
 
 ## Dependency Analysis
+
 The real-time system exhibits layered dependencies:
+
 - Server bootstraps HTTP app, Socket.IO, Redis, and workers.
 - Socket manager depends on middlewares and event handlers.
 - Event handlers depend on services, room utilities, and caches.
@@ -370,20 +404,23 @@ UA["events/user-activity-status.event.ts"] --> UAC["user-activity-status.cache.t
 ```
 
 **Diagram sources**
-- [server.ts](file://src/server.ts#L20-L35)
-- [socket.ts](file://src/modules/chat/socket.ts#L26-L47)
-- [events/index.ts](file://src/modules/chat/events/index.ts#L17-L29)
-- [events/message.event.ts](file://src/modules/chat/events/message.event.ts#L19-L21)
-- [message.producer.ts](file://src/queues/message/message.producer.ts#L6-L19)
-- [message.consumer.ts](file://src/queues/message/message.consumer.ts#L5-L23)
-- [user-activity-status.cache.ts](file://src/cache/user-activity-status.cache.ts#L3-L19)
+
+- [server.ts:20-35](../../../src/server.ts#L20-L35)
+- [socket.ts:26-47](../../../src/modules/chat/socket.ts#L26-L47)
+- [events/index.ts:17-29](../../../src/modules/chat/events/index.ts#L17-L29)
+- [events/message.event.ts:19-21](../../../src/modules/chat/events/message.event.ts#L19-L21)
+- [message.producer.ts:6-19](../../../src/queues/message/message.producer.ts#L6-L19)
+- [message.consumer.ts:5-23](../../../src/queues/message/message.consumer.ts#L5-L23)
+- [user-activity-status.cache.ts:3-19](../../../src/cache/user-activity-status.cache.ts#L3-L19)
 
 **Section sources**
-- [server.ts](file://src/server.ts#L20-L35)
-- [socket.ts](file://src/modules/chat/socket.ts#L26-L47)
-- [events/index.ts](file://src/modules/chat/events/index.ts#L17-L29)
+
+- [server.ts:20-35](../../../src/server.ts#L20-L35)
+- [socket.ts:26-47](../../../src/modules/chat/socket.ts#L26-L47)
+- [events/index.ts:17-29](../../../src/modules/chat/events/index.ts#L17-L29)
 
 ## Performance Considerations
+
 - Transport and buffer sizing:
   - WebSocket-only transport reduces overhead.
   - 10 MB maxHttpBufferSize and matching payload size middleware prevent memory pressure.
@@ -395,10 +432,10 @@ UA["events/user-activity-status.event.ts"] --> UAC["user-activity-status.cache.t
 - Caching:
   - Online user set enables efficient broadcast and UI updates.
 
-[No sources needed since this section provides general guidance]
-
 ## Troubleshooting Guide
+
 Common issues and remedies:
+
 - Authentication failures:
   - Ensure the client passes a valid JWT token in handshake auth or Authorization header.
   - On invalid token, the server emits an error and rejects the connection.
@@ -413,41 +450,46 @@ Common issues and remedies:
   - User presence is broadcast on connect/disconnect; verify the user joined the correct room.
 
 **Section sources**
-- [middleware.ts](file://src/modules/chat/middleware.ts#L12-L31)
-- [middleware.ts](file://src/modules/chat/middleware.ts#L62-L78)
-- [socket.ts](file://src/modules/chat/socket.ts#L64-L68)
-- [events/message.event.ts](file://src/modules/chat/events/message.event.ts#L59-L64)
-- [events/message.event.ts](file://src/modules/chat/events/message.event.ts#L103-L123)
-- [events/user-activity-status.event.ts](file://src/modules/chat/events/user-activity-status.event.ts#L50-L61)
+
+- [middleware.ts:12-31](../../../src/modules/chat/middleware.ts#L12-L31)
+- [middleware.ts:62-78](../../../src/modules/chat/middleware.ts#L62-L78)
+- [socket.ts:64-68](../../../src/modules/chat/socket.ts#L64-L68)
+- [events/message.event.ts:59-64](../../../src/modules/chat/events/message.event.ts#L59-L64)
+- [events/message.event.ts:103-123](../../../src/modules/chat/events/message.event.ts#L103-L123)
+- [events/user-activity-status.event.ts:50-61](../../../src/modules/chat/events/user-activity-status.event.ts#L50-L61)
 
 ## Conclusion
-The Look-A-Like Match real-time system combines Socket.IO for live messaging, BullMQ for reliable persistence, and Redis-backed caching for presence. It provides robust event-driven features including typing indicators, message delivery acknowledgments, seen receipts, and room-based broadcasting. The architecture balances responsiveness with scalability through batching and asynchronous processing.
 
-[No sources needed since this section summarizes without analyzing specific files]
+The Look-A-Like Match real-time system combines Socket.IO for live messaging, BullMQ for reliable persistence, and Redis-backed caching for presence. It provides robust event-driven features including typing indicators, message delivery acknowledgments, seen receipts, and room-based broadcasting. The architecture balances responsiveness with scalability through batching and asynchronous processing.
 
 ## Appendices
 
 ### WebSocket Protocol and Handshake
+
 - Transport: WebSocket only.
 - Handshake: Client must supply a JWT token either in handshake auth or Authorization header.
 - Room naming: Conversation rooms identified by conversationId; user-specific rooms by user:{id}.
 
 **Section sources**
-- [socket.ts](file://src/modules/chat/socket.ts#L11-L19)
-- [middleware.ts](file://src/modules/chat/middleware.ts#L12-L24)
-- [events/user-activity-status.event.ts](file://src/modules/chat/events/user-activity-status.event.ts#L13-L13)
+
+- [socket.ts:11-19](../../../src/modules/chat/socket.ts#L11-L19)
+- [middleware.ts:12-24](../../../src/modules/chat/middleware.ts#L12-L24)
+- [events/user-activity-status.event.ts:13-13](../../../src/modules/chat/events/user-activity-status.event.ts#L13-L13)
 
 ### Message Serialization and Acknowledgment
+
 - Send message payload includes conversationId, senderId, receiverId, message content, and optional media array.
 - Immediate acknowledgment includes success flag, messageId, and timestamp.
 - Media URLs are constructed server-side using CloudFront base URL.
 
 **Section sources**
-- [types.ts](file://src/modules/chat/types.ts#L37-L43)
-- [events/message.event.ts](file://src/modules/chat/events/message.event.ts#L59-L64)
-- [events/message.event.ts](file://src/modules/chat/events/message.event.ts#L149-L154)
+
+- [types.ts:37-43](../../../src/modules/chat/types.ts#L37-L43)
+- [events/message.event.ts:59-64](../../../src/modules/chat/events/message.event.ts#L59-L64)
+- [events/message.event.ts:149-154](../../../src/modules/chat/events/message.event.ts#L149-L154)
 
 ### Client Implementation Examples
+
 - Connect:
   - Initialize Socket.IO client with the server URL and pass the JWT token in options.auth.
 - Join conversation:
@@ -465,6 +507,7 @@ The Look-A-Like Match real-time system combines Socket.IO for live messaging, Bu
   - Emit leave-conversation with conversationId.
 
 **Section sources**
-- [events/index.ts](file://src/modules/chat/events/index.ts#L32-L62)
-- [events/index.ts](file://src/modules/chat/events/index.ts#L66-L164)
-- [events/message.event.ts](file://src/modules/chat/events/message.event.ts#L28-L41)
+
+- [events/index.ts:32-62](../../../src/modules/chat/events/index.ts#L32-L62)
+- [events/index.ts:66-164](../../../src/modules/chat/events/index.ts#L66-L164)
+- [events/message.event.ts:28-41](../../../src/modules/chat/events/message.event.ts#L28-L41)

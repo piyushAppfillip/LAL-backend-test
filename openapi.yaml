@@ -1,8 +1,31 @@
 openapi: 3.0.0
 info:
-  title: LookALike API
-  description: Fully updated LookALike dating application API documentation (auto-generated from code)
-  version: 1.0.1
+  title: LookALike Dating Platform API
+  description: |
+    Enterprise-grade dating platform API built with Node.js, Express, TypeScript, and TypeORM.
+
+    ## Features
+    - User authentication with JWT and social login (Google, Apple)
+    - AI-powered matching and recommendations
+    - Real-time messaging with Socket.IO
+    - Photo management with AWS Rekognition facial recognition
+    - Subscription management with flexible billing
+    - Multi-channel notifications
+    - Admin controls and content moderation
+
+    ## Authentication
+    All endpoints require Bearer token authentication (except auth endpoints).
+    Include the JWT token in the Authorization header: `Authorization: Bearer <token>`
+
+    ## Version & Support
+    For latest documentation and support, visit the [docs](./docs/) folder.
+  version: 1.1.0
+  contact:
+    name: Launchbox Global Team
+    email: afshal.hassan@launchboxglobal.co
+  license:
+    name: UNLICENSED
+    url: https://example.com/license
 servers:
   - url: http://localhost:3000
     description: Development
@@ -12,14 +35,35 @@ security:
   - bearerAuth: []
 tags:
   - name: Auth
+    description: Authentication and authorization endpoints
   - name: Users
+    description: User profile and account management
   - name: OTP
+    description: One-time password operations
   - name: Prompt
+    description: User prompts and admin prompts
   - name: Reaction
+    description: Like/dislike and engagement tracking
   - name: Chat
+    description: Real-time messaging
   - name: Preferences
+    description: Dating and lifestyle preferences
   - name: Block
+    description: User blocking and removal
+  - name: Notification
+    description: Notification endpoints
+  - name: Match
+    description: Matching and recommendations
+  - name: Subscription
+    description: Subscription management and billing
+  - name: Media
+    description: Photo and media management
+  - name: Admin
+    description: Administrative operations
+  - name: Health
+    description: System health and status
   - name: System
+    description: System operations
 paths:
   # Auth
   /auth/signup:
@@ -489,6 +533,363 @@ paths:
                 properties:
                   message:
                     example: Created
+  # Health Check
+  /health:
+    get:
+      tags: [Health]
+      security: []
+      responses:
+        '200':
+          description: API is healthy
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    example: ok
+                  message:
+                    example: Server is running
+  # Chat
+  /chat/conversations:
+    get:
+      tags: [Chat]
+      parameters:
+        - name: page
+          in: query
+          schema:
+            type: integer
+        - name: limit
+          in: query
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: List of conversations
+          content:
+            application/json:
+              schema:
+                type: object
+  /chat/messages/{conversationId}:
+    get:
+      tags: [Chat]
+      parameters:
+        - name: conversationId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: page
+          in: query
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: Messages in conversation
+          content:
+            application/json:
+              schema:
+                type: object
+  /chat/send:
+    post:
+      tags: [Chat]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SendMessageDto'
+      responses:
+        '201':
+          description: Message sent
+          content:
+            application/json:
+              schema:
+                type: object
+  # Notification
+  /notification:
+    get:
+      tags: [Notification]
+      parameters:
+        - name: page
+          in: query
+          schema:
+            type: integer
+        - name: limit
+          in: query
+          schema:
+            type: integer
+        - name: read
+          in: query
+          schema:
+            type: boolean
+      responses:
+        '200':
+          description: User notifications
+          content:
+            application/json:
+              schema:
+                type: object
+  /notification/{id}/read:
+    patch:
+      tags: [Notification]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Notification marked as read
+          content:
+            application/json:
+              schema:
+                type: object
+  /notification/read-all:
+    patch:
+      tags: [Notification]
+      responses:
+        '200':
+          description: All notifications marked as read
+          content:
+            application/json:
+              schema:
+                type: object
+  # Match
+  /match/discover:
+    get:
+      tags: [Match]
+      parameters:
+        - name: page
+          in: query
+          schema:
+            type: integer
+        - name: limit
+          in: query
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: Recommended matches
+          content:
+            application/json:
+              schema:
+                type: object
+  /match/mutual:
+    get:
+      tags: [Match]
+      parameters:
+        - name: page
+          in: query
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: Mutual matches
+          content:
+            application/json:
+              schema:
+                type: object
+  /match/activity:
+    get:
+      tags: [Match]
+      responses:
+        '200':
+          description: Match activity history
+          content:
+            application/json:
+              schema:
+                type: object
+  # Media
+  /media/upload:
+    post:
+      tags: [Media]
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                file:
+                  type: string
+                  format: binary
+      responses:
+        '201':
+          description: File uploaded
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  url:
+                    example: https://aws-s3-url.com/file.jpg
+  /media/{id}:
+    delete:
+      tags: [Media]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: File deleted
+          content:
+            application/json:
+              schema:
+                type: object
+  # Subscription
+  /subscription:
+    get:
+      tags: [Subscription]
+      responses:
+        '200':
+          description: Current subscription
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SubscriptionDto'
+  /subscription/plans:
+    get:
+      tags: [Subscription]
+      security: []
+      responses:
+        '200':
+          description: Available subscription plans
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/SubscriptionPlanDto'
+  /subscription/purchase:
+    post:
+      tags: [Subscription]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PurchaseSubscriptionDto'
+      responses:
+        '201':
+          description: Subscription purchased
+          content:
+            application/json:
+              schema:
+                type: object
+  /subscription/cancel:
+    post:
+      tags: [Subscription]
+      responses:
+        '200':
+          description: Subscription cancelled
+          content:
+            application/json:
+              schema:
+                type: object
+  # Admin
+  /admin/users:
+    get:
+      tags: [Admin]
+      parameters:
+        - name: page
+          in: query
+          schema:
+            type: integer
+        - name: search
+          in: query
+          schema:
+            type: string
+      responses:
+        '200':
+          description: List of users
+          content:
+            application/json:
+              schema:
+                type: object
+  /admin/users/{id}/suspend:
+    patch:
+      tags: [Admin]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SuspendUserDto'
+      responses:
+        '200':
+          description: User suspended
+          content:
+            application/json:
+              schema:
+                type: object
+  /admin/announcements:
+    post:
+      tags: [Admin]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateAnnouncementDto'
+      responses:
+        '201':
+          description: Announcement created
+          content:
+            application/json:
+              schema:
+                type: object
+  /admin/content/report:
+    get:
+      tags: [Admin]
+      parameters:
+        - name: page
+          in: query
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: Content reports
+          content:
+            application/json:
+              schema:
+                type: object
+  # Interest
+  /interest:
+    get:
+      tags: [Users]
+      responses:
+        '200':
+          description: Available interests
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: string
+  # Language
+  /language:
+    get:
+      tags: [Users]
+      responses:
+        '200':
+          description: Available languages
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: string
 components:
   securitySchemes:
     bearerAuth:
@@ -744,3 +1145,101 @@ components:
           minLength: 10
           maxLength: 150
           example: Example prompt question
+    SendMessageDto:
+      type: object
+      properties:
+        receiverId:
+          type: string
+          format: uuid
+          example: user-uuid
+        message:
+          type: string
+          minLength: 1
+          maxLength: 5000
+          example: Hello, how are you?
+    SubscriptionDto:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        planId:
+          type: string
+          format: uuid
+        status:
+          type: string
+          example: active
+        startDate:
+          type: string
+          format: date-time
+        endDate:
+          type: string
+          format: date-time
+        autoRenew:
+          type: boolean
+    SubscriptionPlanDto:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          example: Premium
+        price:
+          type: number
+          example: 9.99
+        currency:
+          type: string
+          example: USD
+        durationMonths:
+          type: integer
+          example: 1
+        features:
+          type: array
+          items:
+            type: string
+          example: [Unlimited likes, Advanced filters, See who liked you]
+    PurchaseSubscriptionDto:
+      type: object
+      properties:
+        planId:
+          type: string
+          format: uuid
+        paymentMethodId:
+          type: string
+          example: stripe-payment-method-id
+    SuspendUserDto:
+      type: object
+      properties:
+        reason:
+          type: string
+          example: Violation of community guidelines
+        durationDays:
+          type: integer
+          example: 7
+    CreateAnnouncementDto:
+      type: object
+      properties:
+        title:
+          type: string
+          minLength: 5
+          maxLength: 200
+          example: New Features Available
+        description:
+          type: string
+          minLength: 10
+          maxLength: 5000
+          example: We're excited to announce new features
+        type:
+          type: string
+          example: info
+          enum: [info, warning, promotion]
+        targetAudience:
+          type: string
+          example: all
+          enum: [all, premium, free]
+        priority:
+          type: string
+          example: normal
+          enum: [low, normal, high]

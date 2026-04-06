@@ -2,25 +2,26 @@
 
 <cite>
 **Referenced Files in This Document**
-- [socket.ts](file://src/modules/chat/socket.ts)
-- [index.ts](file://src/modules/chat/events/index.ts)
-- [user-activity-status.event.ts](file://src/modules/chat/events/user-activity-status.event.ts)
-- [conversation.event.ts](file://src/modules/chat/events/conversation.event.ts)
-- [message.event.ts](file://src/modules/chat/events/message.event.ts)
-- [types.ts](file://src/modules/chat/types.ts)
-- [middleware.ts](file://src/modules/chat/middleware.ts)
-- [socket-room.util.ts](file://src/utils/socket-room.util.ts)
-- [user-activity-status.cache.ts](file://src/cache/user-activity-status.cache.ts)
-- [block.cache.ts](file://src/cache/block.cache.ts)
-- [remove.cache.ts](file://src/cache/remove.cache.ts)
-- [message.producer.ts](file://src/queues/message/message.producer.ts)
-- [message.consumer.ts](file://src/queues/message/message.consumer.ts)
-- [notification.producer.ts](file://src/queues/notification/notification.producer.ts)
-- [notification.consumer.ts](file://src/queues/notification/notification.consumer.ts)
-- [cache.util.ts](file://src/utils/cache.util.ts)
+- [index.ts](../../../src/modules/chat/events/index.ts)
+- [message.event.ts](../../../src/modules/chat/events/message.event.ts)
+- [conversation.event.ts](../../../src/modules/chat/events/conversation.event.ts)
+- [user-activity-status.event.ts](../../../src/modules/chat/events/user-activity-status.event.ts)
+- [socket.ts](../../../src/modules/chat/socket.ts)
+- [types.ts](../../../src/modules/chat/types.ts)
+- [middleware.ts](../../../src/modules/chat/middleware.ts)
+- [socket-room.util.ts](../../../src/utils/socket-room.util.ts)
+- [conversation.service.ts](../../../src/modules/chat/conversation/service.ts)
+- [message.service.ts](../../../src/modules/chat/message/service.ts)
+- [message.queue.ts](../../../src/queues/message/message.queue.ts)
+- [message.consumer.ts](../../../src/queues/message/message.consumer.ts)
+- [notification.producer.ts](../../../src/queues/notification/notification.producer.ts)
+- [user-activity-status.cache.ts](../../../src/cache/user-activity-status.cache.ts)
+- [block.cache.ts](../../../src/cache/block.cache.ts)
+- [remove.cache.ts](../../../src/cache/remove.cache.ts)
 </cite>
 
 ## Table of Contents
+
 1. [Introduction](#introduction)
 2. [Project Structure](#project-structure)
 3. [Core Components](#core-components)
@@ -30,415 +31,384 @@
 7. [Performance Considerations](#performance-considerations)
 8. [Troubleshooting Guide](#troubleshooting-guide)
 9. [Conclusion](#conclusion)
-10. [Appendices](#appendices)
 
 ## Introduction
-This document explains the event-driven architecture enabling real-time communication. It covers the event handler system, event registration, message broadcasting, user activity status (online/offline), conversation events (joining/leaving), and message events (real-time delivery, read receipts, typing indicators). It also provides examples for creating custom events, subscribing to events, and updating UI reactively.
+
+This document explains the event-driven architecture and user activity tracking system used for real-time messaging, conversation lifecycle, and user presence. It covers:
+
+- Message event handling: sending, acknowledgment, delivery, read receipts, and real-time updates
+- Conversation event system: joining, participant checks, and thread-aware updates
+- User activity status: online/offline broadcasting and caching
+- Event registration patterns, handler implementation, and lifecycle management
+- Practical examples, error handling, and performance considerations
 
 ## Project Structure
-The real-time system centers around Socket.IO with modular event handlers and a queue-backed persistence pipeline. Middleware secures and validates connections. Caches maintain user presence and relationship states. A producer/consumer model persists messages asynchronously while emitting live events to connected clients.
+
+The event system is centered around Socket.IO handlers and integrates with background queues, caches, and services.
 
 ```mermaid
 graph TB
 subgraph "Realtime Layer"
 SM["SocketManager<br/>socket.ts"]
-EH["SocketEventHandler<br/>events/index.ts"]
-UA["UserActivityStatusEvent<br/>user-activity-status.event.ts"]
-CE["ConversationEvent<br/>conversation.event.ts"]
-ME["MessageEvent<br/>message.event.ts"]
+SEH["SocketEventHandler<br/>events/index.ts"]
+ME["MessageEvent<br/>events/message.event.ts"]
+CE["ConversationEvent<br/>events/conversation.event.ts"]
+UASE["UserActivityStatusEvent<br/>events/user-activity-status.event.ts"]
 end
 subgraph "Utilities"
+SRU["SocketRoomUtil<br/>utils/socket-room.util.ts"]
 MW["Middleware<br/>middleware.ts"]
-SRU["SocketRoomUtil<br/>socket-room.util.ts"]
-UAC["UserActivityStatusCache<br/>user-activity-status.cache.ts"]
-BC["BlockCache<br/>block.cache.ts"]
-RC["RemovedCache<br/>remove.cache.ts"]
+end
+subgraph "Services"
+MS["MessageService<br/>message/service.ts"]
+CS["ConversationService<br/>conversation/service.ts"]
 end
 subgraph "Queues"
-MP["MessageProducer<br/>message.producer.ts"]
-MC["MessageConsumer<br/>message.consumer.ts"]
-NP["NotificationProducer<br/>notification.producer.ts"]
-NC["NotificationConsumer<br/>notification.consumer.ts"]
+MQ["Message Queue<br/>queues/message/message.queue.ts"]
+MC["Message Consumer<br/>queues/message/message.consumer.ts"]
+NP["Notification Producer<br/>queues/notification/notification.producer.ts"]
 end
-SM --> EH
-SM --> UA
-EH --> CE
-EH --> ME
-EH --> MW
-ME --> MP
-MP --> MC
+subgraph "Caches"
+UASC["UserActivityStatusCache<br/>cache/user-activity-status.cache.ts"]
+BC["BlockCache<br/>cache/block.cache.ts"]
+RC["RemovedCache<br/>cache/remove.cache.ts"]
+end
+SM --> SEH
+SEH --> ME
+SEH --> CE
+SEH --> UASE
 ME --> SRU
-UA --> UAC
-ME --> BC
-ME --> RC
+ME --> MS
+CE --> CS
+ME --> MQ
+MC --> MS
 ME --> NP
-NP --> NC
+UASE --> UASC
+UASE --> BC
+UASE --> RC
+SM --> MW
 ```
 
 **Diagram sources**
-- [socket.ts](file://src/modules/chat/socket.ts#L21-L98)
-- [index.ts](file://src/modules/chat/events/index.ts#L17-L166)
-- [user-activity-status.event.ts](file://src/modules/chat/events/user-activity-status.event.ts#L9-L106)
-- [conversation.event.ts](file://src/modules/chat/events/conversation.event.ts#L4-L18)
-- [message.event.ts](file://src/modules/chat/events/message.event.ts#L19-L211)
-- [middleware.ts](file://src/modules/chat/middleware.ts#L6-L79)
-- [socket-room.util.ts](file://src/utils/socket-room.util.ts#L4-L64)
-- [user-activity-status.cache.ts](file://src/cache/user-activity-status.cache.ts#L3-L54)
-- [block.cache.ts](file://src/cache/block.cache.ts#L3-L153)
-- [remove.cache.ts](file://src/cache/remove.cache.ts#L3-L153)
-- [message.producer.ts](file://src/queues/message/message.producer.ts#L6-L46)
-- [message.consumer.ts](file://src/queues/message/message.consumer.ts#L5-L49)
-- [notification.producer.ts](file://src/queues/notification/notification.producer.ts#L14-L20)
-- [notification.consumer.ts](file://src/queues/notification/notification.consumer.ts#L6-L52)
+
+- [socket.ts:30-111](../../../src/modules/chat/socket.ts#L30-L111)
+- [index.ts:21-215](../../../src/modules/chat/events/index.ts#L21-L215)
+- [message.event.ts:23-249](../../../src/modules/chat/events/message.event.ts#L23-L249)
+- [conversation.event.ts:5-23](../../../src/modules/chat/events/conversation.event.ts#L5-L23)
+- [user-activity-status.event.ts:9-106](../../../src/modules/chat/events/user-activity-status.event.ts#L9-L106)
+- [socket-room.util.ts:4-64](../../../src/utils/socket-room.util.ts#L4-L64)
+- [middleware.ts:6-99](../../../src/modules/chat/middleware.ts#L6-L99)
+- [message.service.ts:21-143](../../../src/modules/chat/message/service.ts#L21-L143)
+- [conversation.service.ts:10-180](../../../src/modules/chat/conversation/service.ts#L10-L180)
+- [message.queue.ts:1-13](../../../src/queues/message/message.queue.ts#L1-L13)
+- [message.consumer.ts:5-49](../../../src/queues/message/message.consumer.ts#L5-L49)
+- [notification.producer.ts:16-22](../../../src/queues/notification/notification.producer.ts#L16-L22)
+- [user-activity-status.cache.ts:3-54](../../../src/cache/user-activity-status.cache.ts#L3-L54)
+- [block.cache.ts:3-153](../../../src/cache/block.cache.ts#L3-L153)
+- [remove.cache.ts:3-153](../../../src/cache/remove.cache.ts#L3-L153)
 
 **Section sources**
-- [socket.ts](file://src/modules/chat/socket.ts#L21-L98)
-- [index.ts](file://src/modules/chat/events/index.ts#L17-L166)
+
+- [socket.ts:30-111](../../../src/modules/chat/socket.ts#L30-L111)
+- [index.ts:21-215](../../../src/modules/chat/events/index.ts#L21-L215)
 
 ## Core Components
-- SocketManager initializes Socket.IO, applies middleware, and registers connection lifecycle handlers for user presence and event registration.
-- SocketEventHandler binds client events to domain actions (conversation joins/leaves, message send/read/delete, typing indicators).
-- UserActivityStatusEvent manages online/offline broadcasts and maintains presence caches.
-- MessageEvent encapsulates message lifecycle: typing indicators, send acknowledgment, delivery, seen, deletion, and media URL building.
-- ConversationEvent updates conversation read status upon joining.
-- Middleware enforces authentication and payload size limits.
-- Utilities support room membership checks and cache operations.
-- Queue producers/consumers persist messages and dispatch notifications asynchronously.
+
+- SocketManager: Initializes Socket.IO, applies middleware, registers connection and disconnection handlers, and delegates to event handlers.
+- SocketEventHandler: Registers conversation and message event handlers; orchestrates typing, send, seen, delete, and conversation join/leave events.
+- MessageEvent: Implements message lifecycle: typing indicators, send with immediate acknowledgment, media processing, queue production, and seen/delete actions.
+- ConversationEvent: Validates participant and marks messages as seen upon joining a conversation.
+- UserActivityStatusEvent: Manages user online/offline status, refreshes/removes cached relationship sets, and broadcasts presence events.
+- Middleware: Enforces authentication and payload size limits.
+- Utilities: SocketRoomUtil for membership checks; Types for payloads and acknowledgments.
+- Services: MessageService and ConversationService encapsulate persistence and status updates.
+- Queues: BullMQ message queue and consumer for asynchronous persistence; NotificationProducer for push notifications.
+- Caches: UserActivityStatusCache, BlockCache, RemovedCache for fast presence and relationship queries.
 
 **Section sources**
-- [socket.ts](file://src/modules/chat/socket.ts#L21-L98)
-- [index.ts](file://src/modules/chat/events/index.ts#L17-L166)
-- [user-activity-status.event.ts](file://src/modules/chat/events/user-activity-status.event.ts#L9-L106)
-- [message.event.ts](file://src/modules/chat/events/message.event.ts#L19-L211)
-- [conversation.event.ts](file://src/modules/chat/events/conversation.event.ts#L4-L18)
-- [middleware.ts](file://src/modules/chat/middleware.ts#L6-L79)
-- [socket-room.util.ts](file://src/utils/socket-room.util.ts#L4-L64)
-- [user-activity-status.cache.ts](file://src/cache/user-activity-status.cache.ts#L3-L54)
-- [block.cache.ts](file://src/cache/block.cache.ts#L3-L153)
-- [remove.cache.ts](file://src/cache/remove.cache.ts#L3-L153)
-- [message.producer.ts](file://src/queues/message/message.producer.ts#L6-L46)
-- [message.consumer.ts](file://src/queues/message/message.consumer.ts#L5-L49)
-- [notification.producer.ts](file://src/queues/notification/notification.producer.ts#L14-L20)
-- [notification.consumer.ts](file://src/queues/notification/notification.consumer.ts#L6-L52)
+
+- [socket.ts:30-111](../../../src/modules/chat/socket.ts#L30-L111)
+- [index.ts:21-215](../../../src/modules/chat/events/index.ts#L21-L215)
+- [message.event.ts:23-249](../../../src/modules/chat/events/message.event.ts#L23-L249)
+- [conversation.event.ts:5-23](../../../src/modules/chat/events/conversation.event.ts#L5-L23)
+- [user-activity-status.event.ts:9-106](../../../src/modules/chat/events/user-activity-status.event.ts#L9-L106)
+- [middleware.ts:6-99](../../../src/modules/chat/middleware.ts#L6-L99)
+- [socket-room.util.ts:4-64](../../../src/utils/socket-room.util.ts#L4-L64)
+- [types.ts:9-118](../../../src/modules/chat/types.ts#L9-L118)
+- [message.service.ts:21-143](../../../src/modules/chat/message/service.ts#L21-L143)
+- [conversation.service.ts:10-180](../../../src/modules/chat/conversation/service.ts#L10-L180)
+- [message.queue.ts:1-13](../../../src/queues/message/message.queue.ts#L1-L13)
+- [message.consumer.ts:5-49](../../../src/queues/message/message.consumer.ts#L5-L49)
+- [notification.producer.ts:16-22](../../../src/queues/notification/notification.producer.ts#L16-L22)
+- [user-activity-status.cache.ts:3-54](../../../src/cache/user-activity-status.cache.ts#L3-L54)
+- [block.cache.ts:3-153](../../../src/cache/block.cache.ts#L3-L153)
+- [remove.cache.ts:3-153](../../../src/cache/remove.cache.ts#L3-L153)
 
 ## Architecture Overview
-The system integrates Socket.IO for real-time events with Redis-backed caching and BullMQ for asynchronous persistence and notifications.
+
+The system combines real-time events with asynchronous processing and caching:
+
+- Real-time: Socket.IO handles connections, authentication, typing, send, seen, delete, and presence broadcasts.
+- Asynchronous: Messages are acknowledged immediately and queued for persistence; consumers update the database.
+- Caching: Online presence and relationship caches accelerate checks and reduce DB load.
+- Services: Encapsulate domain logic for conversations and messages.
 
 ```mermaid
 sequenceDiagram
 participant Client as "Client"
 participant IO as "SocketManager<br/>socket.ts"
-participant EH as "SocketEventHandler<br/>events/index.ts"
-participant UA as "UserActivityStatusEvent<br/>user-activity-status.event.ts"
-participant CE as "ConversationEvent<br/>conversation.event.ts"
-participant ME as "MessageEvent<br/>message.event.ts"
-participant SRU as "SocketRoomUtil<br/>socket-room.util.ts"
-participant MP as "MessageProducer<br/>message.producer.ts"
-participant MC as "MessageConsumer<br/>message.consumer.ts"
-Client->>IO : Connect (JWT token)
-IO->>UA : markUserOnline(socket)
-UA-->>Client : Broadcast "user-online"
-IO->>EH : registerHandlers(socket)
-EH->>CE : join-conversation
-CE-->>Client : conversation-seen
-EH->>ME : send-message
-ME->>MP : produce(messageData)
-MP-->>MC : enqueue batch
-MC-->>MC : saveManyMessages(batch)
-ME->>SRU : isUserInRoom(conversationId, receiverId)
-alt Receiver online
-ME-->>Client : new-message
-else Receiver offline
-ME-->>Client : push notification via queue
-end
-Client-->>EH : message-seen
-EH-->>Client : message-seen
+participant Handler as "SocketEventHandler<br/>events/index.ts"
+participant MsgEvt as "MessageEvent<br/>events/message.event.ts"
+participant Ack as "Ack Callback"
+participant Queue as "Message Queue<br/>queues/message/message.queue.ts"
+participant Consumer as "Message Consumer<br/>queues/message/message.consumer.ts"
+participant DB as "MessageService<br/>message/service.ts"
+Client->>IO : "send-message"
+IO->>Handler : "dispatch 'send-message'"
+Handler->>MsgEvt : "sendMessage(userId, payload, ack)"
+MsgEvt->>Ack : "acknowledge immediately"
+MsgEvt->>Queue : "produce message job"
+Queue-->>Consumer : "job delivered"
+Consumer->>DB : "saveManyMessages(batch)"
+DB-->>Consumer : "persisted"
+Consumer-->>Client : "real-time 'new-message' (if receiver present)"
 ```
 
 **Diagram sources**
-- [socket.ts](file://src/modules/chat/socket.ts#L55-L87)
-- [index.ts](file://src/modules/chat/events/index.ts#L31-L164)
-- [user-activity-status.event.ts](file://src/modules/chat/events/user-activity-status.event.ts#L10-L48)
-- [conversation.event.ts](file://src/modules/chat/events/conversation.event.ts#L5-L16)
-- [message.event.ts](file://src/modules/chat/events/message.event.ts#L44-L116)
-- [socket-room.util.ts](file://src/utils/socket-room.util.ts#L8-L24)
-- [message.producer.ts](file://src/queues/message/message.producer.ts#L10-L38)
-- [message.consumer.ts](file://src/queues/message/message.consumer.ts#L25-L28)
+
+- [socket.ts:64-100](../../../src/modules/chat/socket.ts#L64-L100)
+- [index.ts:123-181](../../../src/modules/chat/events/index.ts#L123-L181)
+- [message.event.ts:48-145](../../../src/modules/chat/events/message.event.ts#L48-L145)
+- [message.queue.ts:4-12](../../../src/queues/message/message.queue.ts#L4-L12)
+- [message.consumer.ts:25-28](../../../src/queues/message/message.consumer.ts#L25-L28)
+- [message.service.ts:109-123](../../../src/modules/chat/message/service.ts#L109-L123)
 
 ## Detailed Component Analysis
 
-### Socket Manager and Lifecycle
-- Initializes Socket.IO with CORS, transport, and payload limits.
-- Applies authentication and payload-size middleware.
-- On connect: marks user online, registers handlers, sets disconnect and error handlers.
-- On disconnect: marks user offline.
+### Message Event Handling
+
+- Sending messages:
+  - Immediate acknowledgment confirms receipt and assigns a message identifier.
+  - Validates sender identity and room membership.
+  - Checks removal and block relationships using cache-first, DB-fallback logic.
+  - Processes media and builds message data.
+  - Produces a job to the message queue with appropriate status depending on receiver presence.
+  - Emits "new-message" to the conversation room if the receiver is present; otherwise, prepares a push notification.
+- Delivery confirmation:
+  - Reserved for future implementation; currently commented out.
+- Read receipts:
+  - Client emits "message-seen"; backend updates database and emits "message-status" with "seen".
+- Deleting messages:
+  - Client emits "delete-message"; backend deletes from DB and emits "message-deleted".
 
 ```mermaid
 flowchart TD
-Start(["Initialize SocketManager"]) --> Config["Apply middleware<br/>auth + payload size"]
-Config --> OnConnect["On 'connection'"]
-OnConnect --> Auth{"Has userId?"}
-Auth --> |No| Disconnect["Emit error + disconnect"]
-Auth --> |Yes| Online["markUserOnline(socket)"]
-Online --> Register["registerHandlers(socket)"]
-Register --> OnDisconnect["On 'disconnect'"]
-OnDisconnect --> Offline["markUserOffline(socket)"]
-Offline --> End(["Ready"])
+Start(["Client 'send-message'"]) --> Ack["Acknowledge client immediately"]
+Ack --> Validate["Validate sender identity<br/>and room membership"]
+Validate --> CheckRel["Check removal/block via cache/DB"]
+CheckRel --> Media["Process media (optional)"]
+Media --> Build["Build message data"]
+Build --> Queue["Produce to message queue"]
+Queue --> ReceiverInRoom{"Receiver in room?"}
+ReceiverInRoom --> |Yes| EmitLive["Emit 'new-message' live"]
+ReceiverInRoom --> |No| PushNotif["Prepare push notification"]
+EmitLive --> End(["Done"])
+PushNotif --> End
 ```
 
 **Diagram sources**
-- [socket.ts](file://src/modules/chat/socket.ts#L26-L87)
+
+- [message.event.ts:48-145](../../../src/modules/chat/events/message.event.ts#L48-L145)
+- [index.ts:123-181](../../../src/modules/chat/events/index.ts#L123-L181)
+- [message.queue.ts:4-12](../../../src/queues/message/message.queue.ts#L4-L12)
 
 **Section sources**
-- [socket.ts](file://src/modules/chat/socket.ts#L21-L98)
 
-### Event Handler Registration and Broadcasting
-- Registers conversation handlers: join-conversation and leave-conversation.
-- Registers message handlers: start-typing, stop-typing, send-message, message-seen, delete-message.
-- Emits events to rooms or globally, and acknowledges senders immediately.
+- [message.event.ts:31-177](../../../src/modules/chat/events/message.event.ts#L31-L177)
+- [index.ts:69-213](../../../src/modules/chat/events/index.ts#L69-L213)
+- [types.ts:37-58](../../../src/modules/chat/types.ts#L37-L58)
+
+### Conversation Event System
+
+- Joining a conversation:
+  - Validates authentication and participant status.
+  - Marks all messages in the conversation as seen for the user.
+  - Joins the room and notifies others.
+- Leaving a conversation:
+  - Leaves the room.
 
 ```mermaid
 sequenceDiagram
-participant S as "Socket"
-participant EH as "SocketEventHandler"
-participant CE as "ConversationEvent"
-participant ME as "MessageEvent"
-S->>EH : join-conversation
-EH->>CE : joinConversation(userId, payload)
-CE-->>EH : {conversationId}
-EH-->>S : conversation-seen
-S->>EH : send-message
-EH->>ME : sendMessage(userId, payload, ack)
-ME-->>S : ack {success, messageId, timestamp}
-alt shouldDeliver
-ME-->>S : new-message
-else receiver offline
-ME-->>S : push notification via queue
-end
-S->>EH : message-seen
-EH-->>S : message-seen
+participant Client as "Client"
+participant Handler as "SocketEventHandler<br/>events/index.ts"
+participant ConvEvt as "ConversationEvent<br/>events/conversation.event.ts"
+participant MsgSvc as "MessageService<br/>message/service.ts"
+Client->>Handler : "'join-conversation'"
+Handler->>ConvEvt : "joinConversation(userId, payload)"
+ConvEvt->>MsgSvc : "markAllMessagesAsSeenOfConversation(conversationId, userId)"
+Handler-->>Client : "emit 'conversation-seen'"
+Client->>Handler : "'leave-conversation'"
+Handler-->>Client : "leave room"
 ```
 
 **Diagram sources**
-- [index.ts](file://src/modules/chat/events/index.ts#L31-L164)
-- [conversation.event.ts](file://src/modules/chat/events/conversation.event.ts#L5-L16)
-- [message.event.ts](file://src/modules/chat/events/message.event.ts#L44-L116)
+
+- [index.ts:35-67](../../../src/modules/chat/events/index.ts#L35-L67)
+- [conversation.event.ts:6-21](../../../src/modules/chat/events/conversation.event.ts#L6-L21)
+- [message.service.ts:129-135](../../../src/modules/chat/message/service.ts#L129-L135)
 
 **Section sources**
-- [index.ts](file://src/modules/chat/events/index.ts#L26-L164)
 
-### User Activity Status Events
-- Online: joins user-specific room, loads relationship caches, sets online status, broadcasts user-online.
-- Offline: clears relationship caches, sets offline status, broadcasts user-offline.
-- Presence indicators: emits to all other sockets except the sender.
+- [conversation.event.ts:5-23](../../../src/modules/chat/events/conversation.event.ts#L5-L23)
+- [index.ts:35-67](../../../src/modules/chat/events/index.ts#L35-L67)
 
-```mermaid
-flowchart TD
-UStart(["User connects"]) --> JoinRoom["Join 'user:{userId}' room"]
-JoinRoom --> LoadCaches["Load removed/blocked caches"]
-LoadCaches --> SetOnline["Cache setOnlineStatus(userId, true)"]
-SetOnline --> BroadcastOnline["Broadcast 'user-online'"]
-UEnd(["User disconnects"]) --> ClearCaches["Clear caches"]
-ClearCaches --> SetOffline["Cache setOnlineStatus(userId, false)"]
-SetOffline --> BroadcastOffline["Broadcast 'user-offline'"]
-```
+### User Activity Status Event System
 
-**Diagram sources**
-- [user-activity-status.event.ts](file://src/modules/chat/events/user-activity-status.event.ts#L10-L48)
-- [user-activity-status.cache.ts](file://src/cache/user-activity-status.cache.ts#L11-L28)
-
-**Section sources**
-- [user-activity-status.event.ts](file://src/modules/chat/events/user-activity-status.event.ts#L9-L106)
-- [user-activity-status.cache.ts](file://src/cache/user-activity-status.cache.ts#L3-L54)
-
-### Conversation Events
-- Joining a conversation marks all messages in that conversation as seen for the user.
-- Participants receive a conversation-seen confirmation.
+- Marking user online:
+  - Joins user-specific room.
+  - Refreshes caches for blocked, removed, and removals.
+  - Sets online status in cache and broadcasts "user-online".
+- Marking user offline:
+  - Clears caches for blocked, removed, and removals.
+  - Sets offline status and broadcasts "user-offline".
 
 ```mermaid
 sequenceDiagram
-participant C as "Client"
-participant EH as "SocketEventHandler"
-participant CE as "ConversationEvent"
-C->>EH : join-conversation {conversationId}
-EH->>CE : joinConversation(userId, payload)
-CE-->>EH : {conversationId}
-EH-->>C : conversation-seen
+participant Client as "Client"
+participant IO as "SocketManager<br/>socket.ts"
+participant UAct as "UserActivityStatusEvent<br/>events/user-activity-status.event.ts"
+participant Cache as "UserActivityStatusCache<br/>cache/user-activity-status.cache.ts"
+Client->>IO : "connect"
+IO->>UAct : "markUserOnline(socket)"
+UAct->>Cache : "setOnlineStatus(userId, true)"
+UAct-->>Client : "broadcast 'user-online'"
+Client-->>IO : "disconnect"
+IO->>UAct : "markUserOffline(socket)"
+UAct->>Cache : "setOnlineStatus(userId, false)"
+UAct-->>Client : "broadcast 'user-offline'"
 ```
 
 **Diagram sources**
-- [index.ts](file://src/modules/chat/events/index.ts#L31-L63)
-- [conversation.event.ts](file://src/modules/chat/events/conversation.event.ts#L5-L16)
+
+- [socket.ts:70-94](../../../src/modules/chat/socket.ts#L70-L94)
+- [user-activity-status.event.ts:10-48](../../../src/modules/chat/events/user-activity-status.event.ts#L10-L48)
+- [user-activity-status.cache.ts:11-28](../../../src/cache/user-activity-status.cache.ts#L11-L28)
 
 **Section sources**
-- [conversation.event.ts](file://src/modules/chat/events/conversation.event.ts#L4-L18)
-- [index.ts](file://src/modules/chat/events/index.ts#L31-L63)
 
-### Message Events: Real-Time Delivery, Read Receipts, Typing Indicators
-- Typing indicators: start-typing and stop-typing emit a unified typing event to the conversation room.
-- Send message: verifies sender identity, enforces media limits, acknowledges immediately, checks removal/blocked relationships, processes media, enqueues message, and emits new-message if receiver is present; otherwise, queues a push notification.
-- Read receipts: message-seen updates database and emits message-seen to the room.
-- Delete message: deletes from database and emits message-deleted to the room.
+- [user-activity-status.event.ts:9-106](../../../src/modules/chat/events/user-activity-status.event.ts#L9-L106)
+- [user-activity-status.cache.ts:3-54](../../../src/cache/user-activity-status.cache.ts#L3-L54)
+- [socket.ts:70-94](../../../src/modules/chat/socket.ts#L70-L94)
+
+### Event Registration Patterns and Lifecycle
+
+- Registration:
+  - SocketManager initializes Socket.IO, installs middleware, and registers connection handlers.
+  - On connection, user presence is set online, handlers are registered, and disconnect/error handlers are attached.
+- Lifecycle:
+  - Authentication middleware verifies tokens and attaches user identity.
+  - Payload size middleware enforces limits and emits warnings.
+  - Handlers manage typing, send, seen, delete, join/leave, and presence broadcasts.
+  - Disconnection clears caches and marks user offline.
 
 ```mermaid
 flowchart TD
-A["Client sends 'send-message'"] --> V1["Verify senderId, conversationId, media count"]
-V1 --> Ack["Acknowledge sender immediately"]
-Ack --> CheckRel["Check removed/blocked relationships"]
-CheckRel --> |Allowed| Media["Process media"]
-CheckRel --> |Blocked| Deny["Throw error"]
-Media --> Enqueue["MessageProducer.produce(messageData)"]
-Enqueue --> RoomCheck["SocketRoomUtil.isUserInRoom(conversationId, receiverId)"]
-RoomCheck --> |Present| EmitLive["Emit 'new-message'"]
-RoomCheck --> |Absent| PushNotify["NotificationProducer.produce(...)"]
-EmitLive --> Done(["Done"])
-PushNotify --> Done
+Connect["Client connects"] --> Auth["Auth middleware"]
+Auth --> Register["Register handlers"]
+Register --> Online["markUserOnline"]
+Online --> Events["Event loop:<br/>typing/send/seen/delete/join/leave"]
+Events --> Disconnect["Client disconnects"]
+Disconnect --> Offline["markUserOffline"]
 ```
 
 **Diagram sources**
-- [message.event.ts](file://src/modules/chat/events/message.event.ts#L44-L116)
-- [socket-room.util.ts](file://src/utils/socket-room.util.ts#L8-L24)
-- [message.producer.ts](file://src/queues/message/message.producer.ts#L10-L38)
-- [notification.producer.ts](file://src/queues/notification/notification.producer.ts#L15-L18)
+
+- [socket.ts:58-100](../../../src/modules/chat/socket.ts#L58-L100)
+- [middleware.ts:6-31](../../../src/modules/chat/middleware.ts#L6-L31)
+- [user-activity-status.event.ts:10-48](../../../src/modules/chat/events/user-activity-status.event.ts#L10-L48)
 
 **Section sources**
-- [message.event.ts](file://src/modules/chat/events/message.event.ts#L19-L211)
-- [socket-room.util.ts](file://src/utils/socket-room.util.ts#L4-L64)
-- [types.ts](file://src/modules/chat/types.ts#L37-L68)
 
-### Middleware and Security
-- Authentication middleware validates JWT from handshake auth or Authorization header and attaches user info to the socket.
-- Payload size middleware rejects oversized events and emits a payload-error event.
-
-```mermaid
-flowchart TD
-MStart(["Incoming socket event"]) --> Auth["socketAuthMiddleware"]
-Auth --> Size["payloadSizeMiddleware"]
-Size --> Proceed["Proceed to handler"]
-Auth --> |Fail| E1["Emit 'error'"]
-Size --> |Too large| E2["Emit 'payload-error'"]
-```
-
-**Diagram sources**
-- [middleware.ts](file://src/modules/chat/middleware.ts#L6-L79)
-
-**Section sources**
-- [middleware.ts](file://src/modules/chat/middleware.ts#L6-L79)
-
-### Queue-Based Persistence and Notifications
-- MessageProducer batches messages and enqueues them; MessageConsumer saves batches to storage.
-- NotificationProducer enqueues push notifications handled by NotificationConsumer.
-
-```mermaid
-sequenceDiagram
-participant ME as "MessageEvent"
-participant MP as "MessageProducer"
-participant MQ as "Redis Queue"
-participant MC as "MessageConsumer"
-ME->>MP : produce(messageData)
-MP->>MQ : add 'messages' batch
-MQ-->>MC : process job
-MC-->>MC : saveManyMessages(batch)
-```
-
-**Diagram sources**
-- [message.event.ts](file://src/modules/chat/events/message.event.ts#L109-L115)
-- [message.producer.ts](file://src/queues/message/message.producer.ts#L10-L38)
-- [message.consumer.ts](file://src/queues/message/message.consumer.ts#L25-L28)
-
-**Section sources**
-- [message.producer.ts](file://src/queues/message/message.producer.ts#L6-L46)
-- [message.consumer.ts](file://src/queues/message/message.consumer.ts#L5-L49)
-- [notification.producer.ts](file://src/queues/notification/notification.producer.ts#L14-L20)
-- [notification.consumer.ts](file://src/queues/notification/notification.consumer.ts#L9-L31)
+- [socket.ts:30-111](../../../src/modules/chat/socket.ts#L30-L111)
+- [middleware.ts:6-99](../../../src/modules/chat/middleware.ts#L6-L99)
 
 ## Dependency Analysis
+
 - SocketManager depends on SocketEventHandler and UserActivityStatusEvent.
-- SocketEventHandler depends on ConversationEvent and MessageEvent.
-- MessageEvent depends on SocketRoomUtil, BlockCache, RemovedCache, Media processing utilities, and queue producers.
-- Caches (UserActivityStatusCache, BlockCache, RemovedCache) depend on CacheUtil for Redis operations.
+- SocketEventHandler composes MessageEvent and ConversationEvent.
+- MessageEvent depends on SocketRoomUtil, MessageService, Media processing utilities, and queues.
+- UserActivityStatusEvent depends on caches and services for relationships.
+- Queues and consumers depend on Redis connection and MessageService.
 
 ```mermaid
 graph LR
-SM["SocketManager"] --> EH["SocketEventHandler"]
-SM --> UA["UserActivityStatusEvent"]
-EH --> CE["ConversationEvent"]
-EH --> ME["MessageEvent"]
+SM["SocketManager"] --> SEH["SocketEventHandler"]
+SM --> UASE["UserActivityStatusEvent"]
+SEH --> ME["MessageEvent"]
+SEH --> CE["ConversationEvent"]
 ME --> SRU["SocketRoomUtil"]
-ME --> BC["BlockCache"]
-ME --> RC["RemovedCache"]
-UA --> UAC["UserActivityStatusCache"]
-ME --> MP["MessageProducer"]
-MP --> MC["MessageConsumer"]
-ME --> NP["NotificationProducer"]
-NP --> NC["NotificationConsumer"]
-UAC --> CU["CacheUtil"]
-BC --> CU
-RC --> CU
+ME --> MS["MessageService"]
+ME --> MQ["Message Queue"]
+MQ --> MC["Message Consumer"]
+MC --> MS
+UASE --> UASC["UserActivityStatusCache"]
+UASE --> BC["BlockCache"]
+UASE --> RC["RemovedCache"]
 ```
 
 **Diagram sources**
-- [socket.ts](file://src/modules/chat/socket.ts#L21-L98)
-- [index.ts](file://src/modules/chat/events/index.ts#L17-L24)
-- [user-activity-status.event.ts](file://src/modules/chat/events/user-activity-status.event.ts#L3-L7)
-- [message.event.ts](file://src/modules/chat/events/message.event.ts#L1-L17)
-- [socket-room.util.ts](file://src/utils/socket-room.util.ts#L1-L3)
-- [user-activity-status.cache.ts](file://src/cache/user-activity-status.cache.ts#L1-L2)
-- [block.cache.ts](file://src/cache/block.cache.ts#L1-L2)
-- [remove.cache.ts](file://src/cache/remove.cache.ts#L1-L2)
-- [message.producer.ts](file://src/queues/message/message.producer.ts#L1-L2)
-- [message.consumer.ts](file://src/queues/message/message.consumer.ts#L1-L3)
-- [notification.producer.ts](file://src/queues/notification/notification.producer.ts#L1-L2)
-- [notification.consumer.ts](file://src/queues/notification/notification.consumer.ts#L1-L4)
-- [cache.util.ts](file://src/utils/cache.util.ts#L4-L5)
+
+- [socket.ts:30-111](../../../src/modules/chat/socket.ts#L30-L111)
+- [index.ts:21-215](../../../src/modules/chat/events/index.ts#L21-L215)
+- [message.event.ts:23-249](../../../src/modules/chat/events/message.event.ts#L23-L249)
+- [socket-room.util.ts:4-64](../../../src/utils/socket-room.util.ts#L4-L64)
+- [message.service.ts:21-143](../../../src/modules/chat/message/service.ts#L21-L143)
+- [message.queue.ts:1-13](../../../src/queues/message/message.queue.ts#L1-L13)
+- [message.consumer.ts:5-49](../../../src/queues/message/message.consumer.ts#L5-L49)
+- [user-activity-status.cache.ts:3-54](../../../src/cache/user-activity-status.cache.ts#L3-L54)
+- [block.cache.ts:3-153](../../../src/cache/block.cache.ts#L3-L153)
+- [remove.cache.ts:3-153](../../../src/cache/remove.cache.ts#L3-L153)
 
 **Section sources**
-- [socket.ts](file://src/modules/chat/socket.ts#L21-L98)
-- [index.ts](file://src/modules/chat/events/index.ts#L17-L24)
-- [message.event.ts](file://src/modules/chat/events/message.event.ts#L1-L17)
+
+- [index.ts:21-215](../../../src/modules/chat/events/index.ts#L21-L215)
+- [message.event.ts:23-249](../../../src/modules/chat/events/message.event.ts#L23-L249)
+- [user-activity-status.event.ts:9-106](../../../src/modules/chat/events/user-activity-status.event.ts#L9-L106)
 
 ## Performance Considerations
-- Batched message persistence reduces database load; tune batch size and delay for throughput vs latency.
-- Concurrency settings for consumers balance speed and resource usage.
-- Payload size limits prevent memory pressure on the server.
-- Redis SET operations for presence and relationship caches offer O(1) membership checks and efficient counts.
+
+- Real-time acknowledgment: Immediate acknowledgment reduces perceived latency and avoids duplicate sends.
+- Caching: Relationship checks (block/removed) use cache-first strategy with DB fallback to minimize latency.
+- Queue-based persistence: Offloads heavy writes to background workers, keeping the realtime path responsive.
+- Room membership checks: Efficient lookup via Socket.IO adapter to decide live vs. push delivery.
+- Transport tuning: Socket.IO configured for WebSocket-only with tuned keepalive and timeouts to prevent transport churn.
+- Payload size limit: Middleware rejects oversized payloads to protect memory and throughput.
 
 [No sources needed since this section provides general guidance]
 
 ## Troubleshooting Guide
-Common issues and remedies:
-- Authentication failures: ensure a valid JWT is passed; the auth middleware will emit an error and disconnect the socket.
-- Oversized payloads: the payload-size middleware blocks events exceeding the configured limit and emits a payload-error event.
-- Blocked users: sending messages to blocked users is prevented; verify BlockCache relationships.
-- Removed users: mutual removals are enforced; verify RemovedCache relationships.
-- Offline recipients: messages are queued for push notifications; confirm NotificationConsumer is running.
+
+- Authentication failures:
+  - Ensure a valid token is provided in handshake; invalid or missing tokens cause connection rejection.
+- Authorization failures:
+  - Handlers check sender identity and room membership; mismatches lead to errors.
+- Relationship conflicts:
+  - Removal or block status throws explicit errors; verify caches/services for accurate state.
+- Payload too large:
+  - Over 10 MB payloads trigger a warning and an error event; upload media via HTTP instead.
+- Delivery/read receipts:
+  - Delivery confirmation is reserved; read receipts are handled via "message-seen" and "message-status".
+- Disconnections:
+  - Presence is cleared and caches refreshed on disconnect; verify cache keys and cleanup routines.
 
 **Section sources**
-- [middleware.ts](file://src/modules/chat/middleware.ts#L6-L79)
-- [message.event.ts](file://src/modules/chat/events/message.event.ts#L66-L91)
-- [block.cache.ts](file://src/cache/block.cache.ts#L105-L108)
-- [remove.cache.ts](file://src/cache/remove.cache.ts#L59-L62)
-- [notification.consumer.ts](file://src/queues/notification/notification.consumer.ts#L39-L45)
+
+- [middleware.ts:6-31](../../../src/modules/chat/middleware.ts#L6-L31)
+- [index.ts:70-121](../../../src/modules/chat/events/index.ts#L70-L121)
+- [middleware.ts:58-99](../../../src/modules/chat/middleware.ts#L58-L99)
+- [message.event.ts:148-167](../../../src/modules/chat/events/message.event.ts#L148-L167)
+- [socket.ts:85-100](../../../src/modules/chat/socket.ts#L85-L100)
 
 ## Conclusion
-The event-driven architecture combines Socket.IO for real-time messaging, Redis for presence and relationship caches, and BullMQ for reliable asynchronous processing. Handlers encapsulate business logic, ensuring robust user activity tracking, conversation participation, and message lifecycle management with immediate acknowledgments and eventual persistence.
 
-[No sources needed since this section summarizes without analyzing specific files]
-
-## Appendices
-
-### Example: Custom Event Creation and Subscription
-- Define a new event payload type in the shared types module.
-- Add a handler in the event handler class to listen for the client event and emit a response.
-- Optionally integrate with queues for persistence or notifications.
-
-**Section sources**
-- [types.ts](file://src/modules/chat/types.ts#L19-L118)
-- [index.ts](file://src/modules/chat/events/index.ts#L26-L164)
-
-### Example: Event-Driven UI Updates
-- Subscribe to events on the client (e.g., new-message, message-seen, typing, user-online).
-- Update UI state immediately upon receiving events.
-- Debounce or coalesce frequent updates (e.g., typing) to reduce rendering churn.
-
-[No sources needed since this section provides general guidance]
+The event-driven architecture couples real-time responsiveness with reliable asynchronous persistence and efficient caching. Message events provide immediate feedback and scalable storage, conversation events enforce participant rules and visibility, and user activity events maintain accurate presence state. Together, they form a robust foundation for real-time communication with clear separation of concerns and extensible patterns.

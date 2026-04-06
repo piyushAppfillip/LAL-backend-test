@@ -2,22 +2,23 @@
 
 <cite>
 **Referenced Files in This Document**
-- [openapi.yaml](file://openapi.yaml)
-- [app.ts](file://src/app.ts)
-- [server.ts](file://src/server.ts)
-- [auth.middleware.ts](file://src/middlewares/auth.middleware.ts)
-- [socket.ts](file://src/modules/chat/socket.ts)
-- [middleware.ts](file://src/modules/chat/middleware.ts)
-- [events/index.ts](file://src/modules/chat/events/index.ts)
-- [events/message.event.ts](file://src/modules/chat/events/message.event.ts)
-- [events/conversation.event.ts](file://src/modules/chat/events/conversation.event.ts)
-- [events/user-activity-status.event.ts](file://src/modules/chat/events/user-activity-status.event.ts)
-- [controller.ts](file://src/modules/auth/controller.ts)
-- [controller.ts](file://src/modules/user/controller.ts)
-- [controller.ts](file://src/modules/chat/conversation/controller.ts)
+- [openapi.yaml](../../../openapi.yaml)
+- [app.ts](../../../src/app.ts)
+- [server.ts](../../../src/server.ts)
+- [auth.route.ts](../../../src/modules/auth/route.ts)
+- [auth.controller.ts](../../../src/modules/auth/controller.ts)
+- [auth.middleware.ts](../../../src/middlewares/auth.middleware.ts)
+- [chat.socket.ts](../../../src/modules/chat/socket.ts)
+- [chat.events.index.ts](../../../src/modules/chat/events/index.ts)
+- [chat.conversation.route.ts](../../../src/modules/chat/conversation/route.ts)
+- [reaction.route.ts](../../../src/modules/reaction/route.ts)
+- [dating.preference.route.ts](../../../src/modules/dating-preference/route.ts)
+- [admin.route.ts](../../../src/modules/admin/route.ts)
+- [notification.route.ts](../../../src/modules/notification/route.ts)
 </cite>
 
 ## Table of Contents
+
 1. [Introduction](#introduction)
 2. [Project Structure](#project-structure)
 3. [Core Components](#core-components)
@@ -30,359 +31,497 @@
 10. [Appendices](#appendices)
 
 ## Introduction
-This document provides comprehensive API documentation for the Look-A-Like Match platform. It covers RESTful endpoints, WebSocket connections, and real-time messaging interfaces. It also documents the OpenAPI specification, endpoint categorization, authentication, rate limiting considerations, error handling, and practical client implementation guidance.
+
+This document provides comprehensive API documentation for the LAL platform, derived from the OpenAPI specification and the backend codebase. It covers REST endpoints for authentication, user management, chat messaging, notifications, and admin functions, along with WebSocket endpoints for real-time communication. It also documents authentication requirements, request/response schemas, parameter validation, error handling, rate limiting considerations, security posture, and operational guidance.
 
 ## Project Structure
-The API is implemented as an Express server with modular route registration and a Socket.IO real-time layer. The server initializes HTTP routes and WebSocket handlers, integrates middleware for authentication and authorization, and connects to external systems (database, Redis, message queues).
+
+The API surface is organized by Express routes grouped under logical namespaces. The server initializes HTTP routes and WebSocket connections, applies authentication and authorization middleware, and exposes endpoints for core features.
 
 ```mermaid
 graph TB
-Client["Client Application"] --> Express["Express App<br/>src/app.ts"]
-Express --> AuthMW["Auth Middleware<br/>src/middlewares/auth.middleware.ts"]
-Express --> Routes["Registered Routes<br/>src/app.ts"]
-Routes --> Controllers["Controllers<br/>modules/*/controller.ts"]
-Express --> HTTPServer["HTTP Server<br/>src/server.ts"]
-HTTPServer --> SocketIO["Socket.IO Server<br/>src/modules/chat/socket.ts"]
-SocketIO --> Events["Socket Event Handlers<br/>src/modules/chat/events/index.ts"]
+Server["HTTP Server<br/>src/server.ts"] --> App["Express App<br/>src/app.ts"]
+App --> RoutesAuth["Auth Routes<br/>src/modules/auth/route.ts"]
+App --> RoutesUser["User Routes<br/>src/modules/user/route*"]
+App --> RoutesChat["Chat Routes<br/>src/modules/chat/*"]
+App --> RoutesReaction["Reaction Routes<br/>src/modules/reaction/route.ts"]
+App --> RoutesPref["Preferences Routes<br/>src/modules/dating-preference/route.ts<br/>src/modules/lifestyle-preference/route.ts"]
+App --> RoutesAdmin["Admin Routes<br/>src/modules/admin/route.ts"]
+App --> RoutesNotif["Notification Routes<br/>src/modules/notification/route.ts"]
+Server --> Socket["WebSocket Server<br/>src/modules/chat/socket.ts"]
 ```
 
 **Diagram sources**
-- [app.ts](file://src/app.ts#L24-L67)
-- [server.ts](file://src/server.ts#L18-L36)
-- [auth.middleware.ts](file://src/middlewares/auth.middleware.ts#L79-L172)
-- [socket.ts](file://src/modules/chat/socket.ts#L26-L87)
-- [events/index.ts](file://src/modules/chat/events/index.ts#L26-L164)
+
+- [server.ts:19-39](../../../src/server.ts#L19-L39)
+- [app.ts:50-71](../../../src/app.ts#L50-L71)
+- [auth.route.ts:1-30](../../../src/modules/auth/route.ts#L1-L30)
+- [chat.socket.ts:30-111](../../../src/modules/chat/socket.ts#L30-L111)
 
 **Section sources**
-- [app.ts](file://src/app.ts#L1-L68)
-- [server.ts](file://src/server.ts#L1-L37)
+
+- [server.ts:19-39](../../../src/server.ts#L19-L39)
+- [app.ts:50-71](../../../src/app.ts#L50-L71)
 
 ## Core Components
-- REST API: Implemented via Express routes registered under base paths such as /auth, /user, /otp, /reaction, /dating-preference, /lifestyle-preference, /user-profile, /user-prompt, /conversation, /message, /block-user, /remove-user, /notification, and /subscription.
-- Authentication: Bearer JWT tokens required for protected routes; public routes include authentication and OTP endpoints.
-- Real-time API: Socket.IO server with typed events for conversations, typing indicators, message sending, seen/delivered status, and user activity broadcasting.
+
+- REST API: Implemented via Express routers mounted under base paths such as /auth, /user, /otp, /reaction, /conversation, /notification, /admin, etc.
+- Authentication: JWT-based bearer tokens validated by middleware; public routes excluded from auth checks.
+- Authorization: Role-based enforcement (admin vs user) for protected routes.
+- Real-time Messaging: WebSocket server with typed events for chat and activity status.
+
+Key OpenAPI-managed elements:
+
+- Base servers and security scheme (bearer JWT).
+- Tagged endpoints across Auth, Users, OTP, Prompt, Reaction, Chat, Preferences, Block, and System.
+- Request/response schemas defined centrally under components.
 
 **Section sources**
-- [openapi.yaml](file://openapi.yaml#L23-L491)
-- [app.ts](file://src/app.ts#L47-L62)
-- [auth.middleware.ts](file://src/middlewares/auth.middleware.ts#L57-L77)
+
+- [openapi.yaml:1-13](../../../openapi.yaml#L1-L13)
+- [openapi.yaml:23-492](../../../openapi.yaml#L23-L492)
+- [auth.middleware.ts:112-225](../../../src/middlewares/auth.middleware.ts#L112-L225)
 
 ## Architecture Overview
-The system separates concerns across Express routes, controllers, and Socket.IO event handlers. Controllers orchestrate domain logic and return standardized responses. Socket.IO manages real-time interactions with authentication and payload-size middleware.
 
-```mermaid
-sequenceDiagram
-participant C as "Client"
-participant S as "Express Server<br/>src/app.ts"
-participant MW as "Auth Middleware<br/>src/middlewares/auth.middleware.ts"
-participant CTRL as "Controller<br/>modules/*/controller.ts"
-participant WS as "Socket.IO<br/>src/modules/chat/socket.ts"
-C->>S : HTTP Request (with Authorization : Bearer)
-S->>MW : Authenticate and Authorize
-MW-->>S : Attach user context
-S->>CTRL : Route to controller
-CTRL-->>C : HTTP Response
-C->>WS : WebSocket Connect (with token)
-WS->>WS : Auth and Payload Size Middleware
-WS-->>C : Connection Established
-C->>WS : Events (e.g., send-message, join-conversation)
-WS-->>C : Real-time Responses (e.g., new-message, typing)
-```
-
-**Diagram sources**
-- [app.ts](file://src/app.ts#L42-L44)
-- [auth.middleware.ts](file://src/middlewares/auth.middleware.ts#L79-L172)
-- [socket.ts](file://src/modules/chat/socket.ts#L26-L87)
-- [events/index.ts](file://src/modules/chat/events/index.ts#L26-L164)
-
-## Detailed Component Analysis
-
-### REST API Endpoints
-Endpoints are categorized and defined in the OpenAPI specification. The base paths are registered in the Express app and handled by respective controllers.
-
-- Authentication
-  - POST /auth/signup
-  - POST /auth/complete-signup
-  - POST /auth/login
-  - POST /auth/forgot-password
-  - POST /auth/reset-password
-
-- OTP
-  - POST /otp/verify
-  - POST /otp/resend
-
-- Users
-  - GET /user/details
-  - GET /user/details/{id}
-  - GET /user/history (query: page, name, category)
-  - GET /user/similar-faces (query: page, interestedIn, minAge, maxAge, minHeight, maxHeight)
-  - POST /user/onboarding
-  - PATCH /user-profile/personal-details
-
-- Preferences
-  - POST /dating-preference
-  - POST /lifestyle-preference
-
-- Reactions
-  - POST /reaction/like
-  - POST /reaction/dislike
-
-- Blocked Users
-  - POST /block-user
-  - PATCH /block-user/unblock
-
-- Removed Users
-  - POST /remove-user
-
-- Admin Prompt
-  - POST /admin/prompt
-
-- User Prompt
-  - POST /user-prompt
-
-- Conversations
-  - POST /conversation
-  - GET /conversation
-  - DELETE /conversation/{conversationId}
-
-- Messages
-  - POST /message (via WebSocket)
-
-- Notifications
-  - POST /notification (via queue)
-
-- Subscriptions
-  - POST /subscription (via queue/webhooks)
-
-- System
-  - Health check: GET /health
-
-Authentication and Authorization
-- Security scheme: bearerAuth (JWT)
-- Public routes: authentication and OTP endpoints
-- Protected routes require Bearer token; admin routes require role=admin
-
-Rate Limiting
-- Not implemented at the HTTP layer; consider adding rate limiting middleware for public endpoints.
-
-OpenAPI Specification
-- Version: 3.0.0
-- Servers: development and production URLs
-- Tags: Auth, Users, OTP, Prompt, Reaction, Chat, Preferences, Block, System
-
-**Section sources**
-- [openapi.yaml](file://openapi.yaml#L23-L491)
-- [app.ts](file://src/app.ts#L47-L62)
-- [auth.middleware.ts](file://src/middlewares/auth.middleware.ts#L57-L77)
-
-### WebSocket API and Real-Time Messaging
-WebSocket endpoints are handled by Socket.IO with typed payloads and events.
-
-Connection Handling
-- Transport: websocket only
-- CORS: enabled for GET, POST, PUT, PATCH, DELETE with credentials
-- Payload size limit: 10 MB enforced via middleware
-- Authentication: Bearer token passed via handshake.auth or Authorization header
-
-Events and Message Formats
-- join-conversation
-  - Payload: { conversationId: string }
-  - Emits: conversation-seen to participants
-- leave-conversation
-  - Payload: { conversationId: string }
-- start-typing
-  - Payload: { conversationId: string, senderId: string, senderName: string, receiverId: string }
-  - Emits: typing with status=start
-- stop-typing
-  - Payload: { conversationId: string, senderId: string, senderName: string, receiverId: string }
-  - Emits: typing with status=stop
-- send-message
-  - Payload: { conversationId: string, senderId: string, receiverId: string, message: string, media?: string[] }
-  - Immediate acknowledgment returned with { success: true, messageId, timestamp }
-  - Emits: new-message to room if receiver is present; otherwise triggers push notification via queue
-- message-seen
-  - Payload: { messageId: string }
-  - Emits: message-seen with status=seen to room
-- delete-message
-  - Payload: { messageId: string }
-  - Emits: message-deleted to room
-
-User Activity Broadcasting
-- On connect: marks user online, loads caches, emits user-online
-- On disconnect: clears caches, emits user-offline
-
-Error Handling
-- Socket emits error-message on handler errors
-- Authentication failures disconnect socket and emit error
-- Payload too large emits payload-error
+The runtime architecture integrates HTTP endpoints and WebSocket channels. Authentication middleware validates tokens and attaches user context; authorization middleware enforces role-based access. WebSocket connections are established separately and rely on prior authentication.
 
 ```mermaid
 sequenceDiagram
 participant Client as "Client"
-participant IO as "Socket.IO Server<br/>socket.ts"
-participant EH as "Event Handler<br/>events/index.ts"
-participant ME as "MessageEvent<br/>events/message.event.ts"
-participant NC as "Notification Producer<br/>queues/notification"
-Client->>IO : connect (Authorization : Bearer)
-IO->>IO : socketAuthMiddleware
-IO->>EH : registerHandlers(socket)
-Client->>IO : join-conversation {conversationId}
-IO->>EH : emit conversation-seen
-Client->>IO : send-message {conversationId,senderId,receiverId,message,media}
-IO->>ME : sendMessage(...)
-ME-->>IO : acknowledge {success,messageId,timestamp}
-alt Receiver in Room
-IO-->>Client : new-message {messageData,media}
-else Receiver Offline
-IO->>NC : produce push notification
-end
-Client->>IO : message-seen {messageId}
-IO-->>Client : message-seen {status : seen,messageId}
-Client->>IO : delete-message {messageId}
-IO-->>Client : message-deleted {messageId}
+participant Server as "HTTP Server<br/>src/server.ts"
+participant App as "Express App<br/>src/app.ts"
+participant MW as "Auth & Authorize<br/>src/middlewares/auth.middleware.ts"
+participant Ctrl as "Controller<br/>src/modules/*"
+participant WS as "Socket.IO<br/>src/modules/chat/socket.ts"
+Client->>Server : "HTTP request"
+Server->>App : "Pass request"
+App->>MW : "Authenticate & Authorize"
+MW-->>App : "Attach user context"
+App->>Ctrl : "Dispatch to handler"
+Ctrl-->>Client : "HTTP response"
+Client->>WS : "WebSocket connect"
+WS-->>Client : "Events : join-conversation, send-message, etc."
 ```
 
 **Diagram sources**
-- [socket.ts](file://src/modules/chat/socket.ts#L26-L87)
-- [middleware.ts](file://src/modules/chat/middleware.ts#L6-L31)
-- [events/index.ts](file://src/modules/chat/events/index.ts#L26-L164)
-- [events/message.event.ts](file://src/modules/chat/events/message.event.ts#L44-L116)
+
+- [server.ts:21-23](../../../src/server.ts#L21-L23)
+- [app.ts:47-48](../../../src/app.ts#L47-L48)
+- [auth.middleware.ts:112-225](../../../src/middlewares/auth.middleware.ts#L112-L225)
+- [chat.socket.ts:30-111](../../../src/modules/chat/socket.ts#L30-L111)
+
+## Detailed Component Analysis
+
+### Authentication Endpoints
+
+- Base Path: /auth
+- Public endpoints (no bearer required):
+  - POST /auth/signup
+  - POST /auth/complete-signup
+  - POST /auth/login
+  - POST /auth/logout
+  - POST /auth/forgot-password
+  - POST /auth/reset-password
+- Protected endpoints (requires Bearer JWT):
+  - None explicitly listed in OpenAPI for /auth beyond public actions shown.
+- Authentication flow:
+  - Clients send credentials to /auth/login to receive a JWT.
+  - Subsequent requests include Authorization: Bearer <token>.
+- Security:
+  - JWT secret is required; middleware returns 500 if not configured.
+  - Token verification failure yields 401.
+
+OpenAPI Schemas:
+
+- LoginDto, CompleteSignupDto, ForgotPasswordDto, ResetPasswordDto, LogoutDto.
+
+Response examples:
+
+- Login returns token and user object.
+- Complete signup returns token and user.
+- Forgot password returns a message indicating OTP sent.
+- Reset password returns a message indicating successful update.
+
+Validation rules:
+
+- Email format enforced.
+- Password length constraints for sign-up.
+- Role/provider/socialToken fields supported for login variants.
+
+Rate limiting:
+
+- Forgot password route has a dedicated limiter applied in routing but commented out in current code.
 
 **Section sources**
-- [socket.ts](file://src/modules/chat/socket.ts#L11-L19)
-- [middleware.ts](file://src/modules/chat/middleware.ts#L58-L78)
-- [events/index.ts](file://src/modules/chat/events/index.ts#L26-L164)
-- [events/message.event.ts](file://src/modules/chat/events/message.event.ts#L44-L116)
-- [events/conversation.event.ts](file://src/modules/chat/events/conversation.event.ts#L4-L16)
-- [events/user-activity-status.event.ts](file://src/modules/chat/events/user-activity-status.event.ts#L9-L48)
 
-### Authentication Methods
-- JWT Bearer tokens in Authorization header
-- Token verification against configured secret
-- Public routes excluded from auth checks
-- Admin-only routes require role=admin
+- [openapi.yaml:25-137](../../../openapi.yaml#L25-L137)
+- [auth.route.ts:16-27](../../../src/modules/auth/route.ts#L16-L27)
+- [auth.controller.ts:7-103](../../../src/modules/auth/controller.ts#L7-L103)
+- [auth.middleware.ts:112-183](../../../src/middlewares/auth.middleware.ts#L112-L183)
+
+### OTP Endpoints
+
+- Base Path: /otp
+- POST /otp/verify
+  - Verifies OTP for a given action and email.
+- POST /otp/resend
+  - Resends OTP for a given action and email.
+- Schemas: VerifyOtpDto, ResendOtpDto.
+
+Validation rules:
+
+- Action and OTP numeric fields.
+- Email format enforced.
+
+**Section sources**
+
+- [openapi.yaml:139-176](../../../openapi.yaml#L139-L176)
+- [app.ts:4-5](../../../src/app.ts#L4-L5)
+
+### User Management Endpoints
+
+- Base Path: /user
+- POST /user/onboarding
+  - Saves onboarding details (location, profile, interests).
+- GET /user/details
+  - Retrieves current user details.
+- GET /user/details/{id}
+  - Retrieves another user’s details by ID.
+- GET /user/history
+  - Query params: page, name, category.
+- GET /user/similar-faces
+  - Query params: page, interestedIn, minAge, maxAge, minHeight, maxHeight.
+- Base Path: /user-profile
+- PATCH /user-profile/personal-details
+  - Updates personal details (bodyType, relationshipStatus, childrenPreference, height, unit, languages).
+- Base Path: /user-prompt
+- POST /user-prompt
+  - Saves prompt answers with constraints on item count and answer length.
+
+Validation rules:
+
+- Onboarding DTO enforces nested structure and field lengths.
+- Personal details supports arrays and numeric fields.
+- Prompt answers enforce UUID per item and max length.
+
+**Section sources**
+
+- [openapi.yaml:217-373](../../../openapi.yaml#L217-L373)
+- [app.ts:13-16](../../../src/app.ts#L13-L16)
+
+### Reaction Endpoints
+
+- Base Path: /reaction
+- POST /reaction/like
+  - Requires SaveLikeDto (receiverId, matchScore, variant).
+- POST /reaction/dislike
+  - Requires SaveDislikeDto (receiverId, matchScore, variant).
+- Responses indicate match outcome or success.
+
+Validation rules:
+
+- UUID format for receiverId.
+- Numeric matchScore.
+- Variant enumeration implied by request body.
+
+**Section sources**
+
+- [openapi.yaml:375-412](../../../openapi.yaml#L375-L412)
+- [reaction.route.ts:8-9](../../../src/modules/reaction/route.ts#L8-L9)
+
+### Preferences Endpoints
+
+- Base Path: /dating-preference
+  - POST /dating-preference with DatingPreferenceDTO (minAge, maxAge, interestedIn, lookingFor).
+- Base Path: /lifestyle-preference
+  - POST /lifestyle-preference with LifestylePreferenceDTO (smoking, politicalViews, diet, workoutRoutine).
+
+Validation rules:
+
+- Age boundaries enforced.
+- Controlled vocabulary for preference fields.
+
+**Section sources**
+
+- [openapi.yaml:414-451](../../../openapi.yaml#L414-L451)
+- [dating.preference.route.ts:8](../../../src/modules/dating-preference/route.ts#L8)
+
+### Block/Removed System Endpoints
+
+- Base Path: /block-user
+  - POST /block-user with BlockUserDto (blockedId).
+  - PATCH /block-user/unblock with UnblockUserDto (blockedId).
+- Base Path: /remove-user
+  - POST /remove-user with RemoveUserDto (removedId).
+
+Validation rules:
+
+- UUID format for blockedId and removedId.
+
+**Section sources**
+
+- [openapi.yaml:178-215](../../../openapi.yaml#L178-L215)
+- [app.ts:13-14](../../../src/app.ts#L13-L14)
+
+### Admin Endpoints
+
+- Base Path: /admin
+- GET /admin/dashboard/stats
+- GET /admin/user/all
+- PATCH /admin/user/:userId/suspend
+- PATCH /admin/user/:userId/unsuspend/:reportId
+- POST /admin/announcement with AnnouncementDto
+- GET /admin/announcement/all
+- DELETE /admin/announcement/:id
+- GET /admin/prompt/all
+- POST /admin/prompt with PromptDto
+- PUT /admin/prompt/:id with PromptDto
+- DELETE /admin/prompt/:id
+- GET /admin/report/all
+
+Validation rules:
+
+- PromptDto enforces question length constraints.
+- Path parameters and query parameters used as needed.
+
+**Section sources**
+
+- [openapi.yaml:452-491](../../../openapi.yaml#L452-L491)
+- [admin.route.ts:9-29](../../../src/modules/admin/route.ts#L9-L29)
+
+### Notification Endpoints
+
+- Base Path: /notification
+- GET /notification/all
+  - Returns paginated notifications for the authenticated user.
+
+**Section sources**
+
+- [openapi.yaml:216-216](../../../openapi.yaml#L216-L216)
+- [notification.route.ts:6](../../../src/modules/notification/route.ts#L6)
+
+### WebSocket Endpoints (Real-Time)
+
+- Transport: WebSocket only (no upgrades).
+- Connection lifecycle:
+  - Initialize Socket.IO with CORS and buffer limits.
+  - Enforce authentication and payload size middleware.
+  - On connect: mark user online, register handlers, set disconnect/error handlers.
+- Events:
+  - join-conversation: payload includes conversationId; emits conversation-seen to room.
+  - leave-conversation: leaves the room.
+  - start-typing: validates blocking/removal state; emits typing indicators to room.
+  - stop-typing: stops typing indicator.
+  - send-message: validates blocking/removal state; delivers to room or triggers push notification queue if user offline.
+  - message-seen: marks message as seen and emits status to room.
+  - delete-message: deletes message and broadcasts deletion to room.
+  - error-message: emits standardized error messages to client.
+- Payloads and types are defined in chat types and enforced by event handlers.
 
 ```mermaid
-flowchart TD
-Start(["Incoming HTTP Request"]) --> CheckPublic["Is Public Route?"]
-CheckPublic --> |Yes| SkipAuth["Skip Authentication"]
-CheckPublic --> |No| HasHeader["Has Authorization: Bearer?"]
-HasHeader --> |No| Err401a["401 Token Missing"]
-HasHeader --> |Yes| VerifySecret["Verify JWT Secret Configured"]
-VerifySecret --> |No| Err500["500 JWT_SECRET Not Configured"]
-VerifySecret --> |Yes| VerifyToken["Verify JWT"]
-VerifyToken --> |Fail| Err401b["401 Invalid or Expired Token"]
-VerifyToken --> |Success| AttachUser["Attach User Context"]
-AttachUser --> RoleCheck["Admin Route?"]
-RoleCheck --> |Yes| AdminRole["Require role=admin"]
-RoleCheck --> |No| Proceed["Proceed to Controller"]
-AdminRole --> |Fail| Err403["403 Admin Access Required"]
-AdminRole --> |Pass| Proceed
+sequenceDiagram
+participant Client as "Client"
+participant IO as "Socket.IO Server<br/>src/modules/chat/socket.ts"
+participant Handler as "SocketEventHandler<br/>src/modules/chat/events/index.ts"
+Client->>IO : "connect (authenticated)"
+IO->>Handler : "registerHandlers(socket)"
+Client->>Handler : "join-conversation {conversationId}"
+Handler-->>Client : "conversation-seen {success, conversationId}"
+Client->>Handler : "send-message {content, receiverId, conversationId}"
+Handler-->>Client : "acknowledge {success, timestamp}"
+Handler-->>OtherClients : "new-message {messageData, media}"
 ```
 
 **Diagram sources**
-- [auth.middleware.ts](file://src/middlewares/auth.middleware.ts#L79-L172)
+
+- [chat.socket.ts:30-111](../../../src/modules/chat/socket.ts#L30-L111)
+- [chat.events.index.ts:35-67](../../../src/modules/chat/events/index.ts#L35-L67)
+- [chat.events.index.ts:123-181](../../../src/modules/chat/events/index.ts#L123-L181)
 
 **Section sources**
-- [auth.middleware.ts](file://src/middlewares/auth.middleware.ts#L18-L55)
-- [auth.middleware.ts](file://src/middlewares/auth.middleware.ts#L79-L172)
 
-### Controllers and Use Cases
-- AuthController: Handles sign-up, completion, login, forgot-password, reset-password
-- UserController: Retrieves user details, onboarding, history, similar faces, uploads profile pictures, verifies user
-- ConversationController: Creates, lists, deletes conversations
+- [chat.socket.ts:30-111](../../../src/modules/chat/socket.ts#L30-L111)
+- [chat.events.index.ts:30-214](../../../src/modules/chat/events/index.ts#L30-L214)
 
-Common Use Cases
-- New user registration: POST /auth/signup -> verify OTP -> POST /auth/complete-signup -> receive JWT
-- Login: POST /auth/login -> receive JWT
-- Real-time chat: Connect WebSocket -> join-conversation -> send-message -> receive new-message
-- Preference setup: POST /dating-preference and POST /lifestyle-preference
-- Blocking: POST /block-user and PATCH /block-user/unblock
+### Conversation Management Endpoints
+
+- Base Path: /conversation
+- POST /conversation/ with CreateConversationDto
+- GET /conversation/ by userId
+- DELETE /conversation/:conversationId
+
+These endpoints integrate with WebSocket rooms to manage chat sessions.
 
 **Section sources**
-- [controller.ts](file://src/modules/auth/controller.ts#L6-L69)
-- [controller.ts](file://src/modules/user/controller.ts#L9-L179)
-- [controller.ts](file://src/modules/chat/conversation/controller.ts#L6-L48)
+
+- [openapi.yaml:216-216](../../../openapi.yaml#L216-L216)
+- [chat.conversation.route.ts:8-10](../../../src/modules/chat/conversation/route.ts#L8-L10)
 
 ## Dependency Analysis
-The system exhibits layered dependencies: Express app registers routes, controllers depend on services, Socket.IO depends on event handlers and middleware, and both HTTP and WebSocket flows integrate with external systems (queues, cache, storage).
+
+- Routing and middleware:
+  - app.ts mounts all route modules and applies authentication/authorization middleware globally.
+  - auth.middleware.ts defines public/admin exemptions and enforces JWT verification and role checks.
+- WebSocket:
+  - server.ts initializes Socket.IO and delegates to chat.socket.ts.
+  - chat.events.index.ts orchestrates room joins, typing, message delivery, and notifications.
+- OpenAPI:
+  - openapi.yaml centralizes endpoint definitions, schemas, and security.
 
 ```mermaid
 graph LR
-Express["Express App<br/>src/app.ts"] --> Routes["Route Modules<br/>modules/*/route.ts"]
-Routes --> Controllers["Controllers<br/>modules/*/controller.ts"]
-Controllers --> Services["Services<br/>modules/*/service.ts"]
-Express --> AuthMW["Auth Middleware<br/>src/middlewares/auth.middleware.ts"]
-Express --> Server["HTTP Server<br/>src/server.ts"]
-Server --> SocketIO["Socket.IO<br/>src/modules/chat/socket.ts"]
-SocketIO --> SocketMW["Socket Middleware<br/>src/modules/chat/middleware.ts"]
-SocketIO --> SocketEvents["Socket Events<br/>src/modules/chat/events/index.ts"]
-SocketEvents --> MessageEvent["MessageEvent<br/>events/message.event.ts"]
-SocketEvents --> ConvEvent["ConversationEvent<br/>events/conversation.event.ts"]
-SocketEvents --> UserActivity["UserActivityStatusEvent<br/>events/user-activity-status.event.ts"]
+OpenAPI["OpenAPI Spec<br/>openapi.yaml"] --> Routes["Express Routes<br/>src/modules/*/route.ts"]
+Routes --> Controller["Controllers<br/>src/modules/*/controller.ts"]
+Controller --> Service["Services<br/>src/modules/*/service.ts"]
+AppFile["Express App<br/>src/app.ts"] --> Routes
+AppFile --> MW["Auth Middleware<br/>src/middlewares/auth.middleware.ts"]
+ServerFile["Server<br/>src/server.ts"] --> Socket["Socket.IO<br/>src/modules/chat/socket.ts"]
+Socket --> Events["Event Handlers<br/>src/modules/chat/events/index.ts"]
 ```
 
 **Diagram sources**
-- [app.ts](file://src/app.ts#L47-L62)
-- [server.ts](file://src/server.ts#L14-L16)
-- [socket.ts](file://src/modules/chat/socket.ts#L26-L40)
-- [middleware.ts](file://src/modules/chat/middleware.ts#L6-L31)
-- [events/index.ts](file://src/modules/chat/events/index.ts#L17-L29)
+
+- [openapi.yaml:23-492](../../../openapi.yaml#L23-L492)
+- [app.ts:50-71](../../../src/app.ts#L50-L71)
+- [auth.middleware.ts:112-225](../../../src/middlewares/auth.middleware.ts#L112-L225)
+- [server.ts:21-23](../../../src/server.ts#L21-L23)
+- [chat.socket.ts:30-111](../../../src/modules/chat/socket.ts#L30-L111)
+- [chat.events.index.ts:21-33](../../../src/modules/chat/events/index.ts#L21-L33)
 
 **Section sources**
-- [app.ts](file://src/app.ts#L1-L68)
-- [server.ts](file://src/server.ts#L1-L37)
-- [socket.ts](file://src/modules/chat/socket.ts#L1-L98)
-- [events/index.ts](file://src/modules/chat/events/index.ts#L1-L166)
+
+- [app.ts:50-71](../../../src/app.ts#L50-L71)
+- [auth.middleware.ts:112-225](../../../src/middlewares/auth.middleware.ts#L112-L225)
+- [server.ts:21-23](../../../src/server.ts#L21-L23)
 
 ## Performance Considerations
-- Payload size: Socket.IO enforces a 10 MB payload limit; avoid oversized media arrays.
-- Media processing: MessageEvent processes media and builds CloudFront URLs; ensure efficient media handling.
-- Caching: User activity and removal/block caches are refreshed on connect/offline; maintain cache freshness.
-- Queues: Message and notification producers offload work; ensure queue consumers are healthy.
+
+- WebSocket:
+  - Max payload size configured to balance throughput and safety.
+  - Ping/Pong intervals tuned to maintain connectivity without overhead.
+  - Locked transport to WebSocket to avoid mid-session upgrade churn.
+- HTTP:
+  - Centralized middleware applies auth/authorize once per request.
+  - Consider adding rate limiting for sensitive endpoints (e.g., login/forgot-password) if not using external WAF.
+- Caching:
+  - Blocked/removed checks leverage caches/services to reduce DB load during chat operations.
 
 [No sources needed since this section provides general guidance]
 
 ## Troubleshooting Guide
-Common Issues and Remedies
-- 401 Unauthorized
-  - Cause: Missing or invalid/expired Bearer token
-  - Resolution: Re-authenticate and retry with a valid token
-- 403 Forbidden
-  - Cause: Insufficient role for admin-only routes
-  - Resolution: Ensure user role is admin
-- Socket Authentication Error
-  - Cause: Missing or invalid token in handshake
-  - Resolution: Include Authorization: Bearer token during WebSocket connect
-- Payload Too Large
-  - Cause: Event payload exceeds 10 MB
-  - Resolution: Reduce media count or size; split messages
-- Receiver Offline
-  - Cause: Push notification path triggered
-  - Resolution: Client should poll or rely on push notifications
+
+Common issues and resolutions:
+
+- 401 Unauthorized:
+  - Missing or malformed Authorization header; ensure Bearer <token> is sent.
+- 403 Forbidden:
+  - Account suspended or insufficient permissions; verify user role and subscription status exemptions.
+- 500 JWT Secret Not Configured:
+  - Server misconfiguration; ensure JWT secret is present in environment.
+- WebSocket Connection Errors:
+  - Authentication failure emits error and disconnects; confirm pre-authentication steps.
+  - Room join failures emit error-message; inspect conversationId and permissions.
+
+Operational checks:
+
+- Health endpoint: GET /health returns environment status.
+- Ensure database and Redis are reachable; server initialization depends on these.
 
 **Section sources**
-- [auth.middleware.ts](file://src/middlewares/auth.middleware.ts#L87-L129)
-- [middleware.ts](file://src/modules/chat/middleware.ts#L15-L29)
-- [middleware.ts](file://src/modules/chat/middleware.ts#L62-L75)
-- [events/message.event.ts](file://src/modules/chat/events/message.event.ts#L108-L123)
+
+- [auth.middleware.ts:120-182](../../../src/middlewares/auth.middleware.ts#L120-L182)
+- [chat.socket.ts:70-100](../../../src/modules/chat/socket.ts#L70-L100)
+- [app.ts:42-44](../../../src/app.ts#L42-L44)
 
 ## Conclusion
-The Look-A-Like Match API combines a robust REST layer with a secure, real-time WebSocket messaging system. The OpenAPI specification outlines endpoint categories and schemas, while middleware ensures consistent authentication and authorization. Clients should implement JWT-based authentication for HTTP endpoints and token-based WebSocket connections for real-time features, adhering to payload limits and following the documented event flows.
+
+The LAL API provides a robust REST surface with JWT-based authentication and authorization, complemented by a real-time WebSocket layer for chat. The OpenAPI specification consolidates endpoint definitions, schemas, and security, while the Express and Socket.IO stacks implement the runtime behavior. Adhering to the documented schemas, authentication requirements, and operational guidance ensures reliable integration and performance.
 
 [No sources needed since this section summarizes without analyzing specific files]
 
 ## Appendices
 
-### Endpoint Reference and Schemas
-- Base Paths
-  - /auth, /otp, /user, /user-profile, /user-prompt, /reaction, /dating-preference, /lifestyle-preference, /block-user, /remove-user, /conversation, /message, /notification, /subscription
-- OpenAPI Details
-  - Version: 3.0.0
-  - Servers: development and production
-  - Security: bearerAuth (JWT)
+### API Versioning Strategy
 
-**Section sources**
-- [openapi.yaml](file://openapi.yaml#L1-L10)
-- [openapi.yaml](file://openapi.yaml#L23-L491)
-- [app.ts](file://src/app.ts#L47-L62)
+- OpenAPI version is declared; no explicit versioned base paths observed in current routes.
+- Recommendations:
+  - Use semantic versioning (e.g., /v1/) and keep backward-compatible changes.
+  - Introduce Deprecation headers and Sunset headers for endpoint lifecycles.
+
+[No sources needed since this section provides general guidance]
+
+### Rate Limiting Policies
+
+- Current code includes a dedicated limiter for forgot-password; it is currently commented out in routing.
+- Recommendations:
+  - Enable and tune per-endpoint limits.
+  - Apply sliding window or token bucket strategies.
+  - Distinguish between public and authenticated endpoints.
+
+[No sources needed since this section provides general guidance]
+
+### Security Considerations
+
+- Transport:
+  - HTTPS recommended in production environments.
+- Authentication:
+  - Store JWT secrets securely; rotate periodically.
+  - Validate token claims (issuer, audience, expiry).
+- Authorization:
+  - Enforce role checks for admin-only endpoints.
+- Input Validation:
+  - DTO schemas define constraints; apply strict validation at ingress.
+- WebSocket:
+  - Enforce authentication before registering handlers.
+  - Monitor payload sizes and enforce timeouts.
+
+[No sources needed since this section provides general guidance]
+
+### Practical Examples and Integration Patterns
+
+- Authentication flow:
+  - POST /auth/signup -> POST /otp/verify -> POST /auth/complete-signup -> POST /auth/login -> subsequent calls with Bearer token.
+- Chat flow:
+  - Establish WebSocket connection, join-conversation, send-message, react to typing and seen events.
+- Admin operations:
+  - Use /admin endpoints after authenticating as admin; manage prompts, announcements, and users.
+
+[No sources needed since this section provides general guidance]
+
+### Testing Strategies
+
+- Unit/integration tests for controllers/services.
+- Contract tests against OpenAPI spec.
+- Load testing for WebSocket and HTTP endpoints.
+- End-to-end scenarios covering auth, chat, and admin flows.
+
+[No sources needed since this section provides general guidance]
+
+### Client Implementation Guidelines
+
+- Use bearer tokens for authenticated requests.
+- Implement retry/backoff for transient errors.
+- Subscribe to WebSocket rooms upon joining conversations.
+- Respect rate limits and handle 429 responses gracefully.
+
+[No sources needed since this section provides general guidance]
+
+### Performance Optimization Recommendations
+
+- HTTP:
+  - Enable compression and caching where appropriate.
+  - Use pagination for list endpoints.
+- WebSocket:
+  - Batch events when possible.
+  - Monitor memory and connection counts; scale horizontally.
+
+[No sources needed since this section provides general guidance]
+
+### API Changelog and Migration Notes
+
+- Review OpenAPI version increments for breaking/non-breaking changes.
+- Maintain backward-compatible schemas and deprecate fields with clear timelines.
+- Provide migration guides for DTO changes and endpoint renames.
+
+[No sources needed since this section provides general guidance]

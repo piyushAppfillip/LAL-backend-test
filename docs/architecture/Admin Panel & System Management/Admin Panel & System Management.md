@@ -2,28 +2,48 @@
 
 <cite>
 **Referenced Files in This Document**
-- [controller.ts](file://src/modules/admin/controller.ts)
-- [service.ts](file://src/modules/admin/service.ts)
-- [route.ts](file://src/modules/admin/route.ts)
-- [dto.ts](file://src/modules/admin/dto.ts)
-- [controller.ts](file://src/modules/blocked-user/controller.ts)
-- [service.ts](file://src/modules/blocked-user/service.ts)
-- [repo.ts](file://src/modules/blocked-user/repo.ts)
-- [model.ts](file://src/modules/blocked-user/model.ts)
-- [controller.ts](file://src/modules/removed-user/controller.ts)
-- [service.ts](file://src/modules/removed-user/service.ts)
-- [repo.ts](file://src/modules/removed-user/repo.ts)
-- [model.ts](file://src/modules/removed-user/model.ts)
-- [auth.middleware.ts](file://src/middlewares/auth.middleware.ts)
-- [global.middleware.ts](file://src/middlewares/global.middleware.ts)
-- [service.ts](file://src/modules/user/service.ts)
-- [repo.ts](file://src/modules/user/repo.ts)
-- [block.cache.ts](file://src/cache/block.cache.ts)
-- [remove.cache.ts](file://src/cache/remove.cache.ts)
-- [cache.util.ts](file://src/utils/cache.util.ts)
+- [controller.ts](../../../src/modules/admin/controller.ts)
+- [service.ts](../../../src/modules/admin/service.ts)
+- [route.ts](../../../src/modules/admin/route.ts)
+- [dto.ts](../../../src/modules/admin/dto.ts)
+- [auth.middleware.ts](../../../src/middlewares/auth.middleware.ts)
+- [global.middleware.ts](../../../src/middlewares/global.middleware.ts)
+- [service.ts](../../../src/modules/user/service.ts)
+- [repo.ts](../../../src/modules/user/repo.ts)
+- [service.ts](../../../src/modules/reports/service.ts)
+- [controller.ts](../../../src/modules/reports/controller.ts)
+- [dto.ts](../../../src/modules/reports/dto.ts)
+- [service.ts](../../../src/modules/blocked-user/service.ts)
+- [controller.ts](../../../src/modules/blocked-user/controller.ts)
+- [repo.ts](../../../src/modules/blocked-user/repo.ts)
+- [model.ts](../../../src/modules/blocked-user/model.ts)
+- [service.ts](../../../src/modules/removed-user/service.ts)
+- [controller.ts](../../../src/modules/removed-user/controller.ts)
+- [repo.ts](../../../src/modules/removed-user/repo.ts)
+- [model.ts](../../../src/modules/removed-user/model.ts)
+- [block.cache.ts](../../../src/cache/block.cache.ts)
+- [remove.cache.ts](../../../src/cache/remove.cache.ts)
+- [cache.util.ts](../../../src/utils/cache.util.ts)
+- [socket.ts](../../../src/modules/chat/socket.ts)
+- [announcement.queue.ts](../../../src/queues/announcement/announcement.queue.ts)
+- [announcement.consumer.ts](../../../src/queues/announcement/announcement.consumer.ts)
+- [notification.queue.ts](../../../src/queues/notification/notification.queue.ts)
+- [notification.consumer.ts](../../../src/queues/notification/notification.consumer.ts)
+- [notification.service.ts](../../../src/modules/notification/service.ts)
+- [notification.repo.ts](../../../src/modules/notification/repo.ts)
+- [prompt.service.ts](../../../src/modules/prompt/service.ts)
+- [prompt.repo.ts](../../../src/modules/prompt/repo.ts)
+- [prompt.model.ts](../../../src/modules/prompt/model.ts)
+- [announcement.service.ts](../../../src/modules/annoucement/service.ts)
+- [announcement.repo.ts](../../../src/modules/annoucement/repo.ts)
+- [announcement.model.ts](../../../src/modules/annoucement/model.ts)
+- [match.service.ts](../../../src/modules/match/service.ts)
+- [match.repo.ts](../../../src/modules/match/repo.ts)
+- [openapi.yaml](../../../openapi.yaml)
 </cite>
 
 ## Table of Contents
+
 1. [Introduction](#introduction)
 2. [Project Structure](#project-structure)
 3. [Core Components](#core-components)
@@ -36,7 +56,9 @@
 10. [Appendices](#appendices)
 
 ## Introduction
+
 This document describes the administrative interface and system management capabilities of the Look-A-Like Match platform. It focuses on:
+
 - Admin dashboard statistics and user listing
 - Content moderation tools and reporting systems
 - System monitoring and analytics
@@ -46,10 +68,13 @@ This document describes the administrative interface and system management capab
 - Examples of common administrative tasks, bulk operations, and maintenance procedures
 
 ## Project Structure
+
 The admin-related functionality is organized under dedicated modules:
+
 - Admin module: dashboard stats, user listing, announcements, and prompts
 - Moderation modules: blocked-user and removed-user
 - Shared infrastructure: authentication middleware, DTO validation, caching, and user services
+- Reporting and notifications: user-generated reports and announcement/notification queues
 
 ```mermaid
 graph TB
@@ -100,35 +125,38 @@ U_S --> CU
 ```
 
 **Diagram sources**
-- [controller.ts](file://src/modules/admin/controller.ts#L1-L107)
-- [service.ts](file://src/modules/admin/service.ts#L1-L53)
-- [route.ts](file://src/modules/admin/route.ts#L1-L23)
-- [dto.ts](file://src/modules/admin/dto.ts#L1-L24)
-- [controller.ts](file://src/modules/blocked-user/controller.ts#L1-L33)
-- [service.ts](file://src/modules/blocked-user/service.ts#L1-L103)
-- [repo.ts](file://src/modules/blocked-user/repo.ts#L1-L81)
-- [model.ts](file://src/modules/blocked-user/model.ts#L1-L39)
-- [controller.ts](file://src/modules/removed-user/controller.ts#L1-L21)
-- [service.ts](file://src/modules/removed-user/service.ts#L1-L75)
-- [repo.ts](file://src/modules/removed-user/repo.ts#L1-L83)
-- [model.ts](file://src/modules/removed-user/model.ts#L1-L30)
-- [auth.middleware.ts](file://src/middlewares/auth.middleware.ts#L1-L173)
-- [global.middleware.ts](file://src/middlewares/global.middleware.ts#L1-L58)
-- [service.ts](file://src/modules/user/service.ts#L1-L561)
-- [repo.ts](file://src/modules/user/repo.ts#L1-L800)
-- [block.cache.ts](file://src/cache/block.cache.ts#L1-L153)
-- [remove.cache.ts](file://src/cache/remove.cache.ts#L1-L153)
-- [cache.util.ts](file://src/utils/cache.util.ts#L1-L347)
+
+- [controller.ts:1-193](../../../src/modules/admin/controller.ts#L1-L193)
+- [service.ts:1-132](../../../src/modules/admin/service.ts#L1-L132)
+- [route.ts:1-31](../../../src/modules/admin/route.ts#L1-L31)
+- [dto.ts:1-28](../../../src/modules/admin/dto.ts#L1-L28)
+- [controller.ts:1-69](../../../src/modules/blocked-user/controller.ts#L1-L69)
+- [service.ts:1-107](../../../src/modules/blocked-user/service.ts#L1-L107)
+- [repo.ts:1-111](../../../src/modules/blocked-user/repo.ts#L1-L111)
+- [model.ts:1-39](../../../src/modules/blocked-user/model.ts#L1-L39)
+- [controller.ts:1-21](../../../src/modules/removed-user/controller.ts#L1-L21)
+- [service.ts:1-75](../../../src/modules/removed-user/service.ts#L1-L75)
+- [repo.ts:1-83](../../../src/modules/removed-user/repo.ts#L1-L83)
+- [model.ts:1-30](../../../src/modules/removed-user/model.ts#L1-L30)
+- [auth.middleware.ts:1-226](../../../src/middlewares/auth.middleware.ts#L1-L226)
+- [global.middleware.ts:1-58](../../../src/middlewares/global.middleware.ts#L1-L58)
+- [service.ts:1-561](../../../src/modules/user/service.ts#L1-L561)
+- [repo.ts:1-866](../../../src/modules/user/repo.ts#L1-L866)
+- [block.cache.ts:1-153](../../../src/cache/block.cache.ts#L1-L153)
+- [remove.cache.ts:1-153](../../../src/cache/remove.cache.ts#L1-L153)
+- [cache.util.ts:1-347](../../../src/utils/cache.util.ts#L1-L347)
 
 **Section sources**
-- [controller.ts](file://src/modules/admin/controller.ts#L1-L107)
-- [service.ts](file://src/modules/admin/service.ts#L1-L53)
-- [route.ts](file://src/modules/admin/route.ts#L1-L23)
-- [dto.ts](file://src/modules/admin/dto.ts#L1-L24)
-- [auth.middleware.ts](file://src/middlewares/auth.middleware.ts#L1-L173)
-- [global.middleware.ts](file://src/middlewares/global.middleware.ts#L1-L58)
+
+- [controller.ts:1-193](../../../src/modules/admin/controller.ts#L1-L193)
+- [service.ts:1-132](../../../src/modules/admin/service.ts#L1-L132)
+- [route.ts:1-31](../../../src/modules/admin/route.ts#L1-L31)
+- [dto.ts:1-28](../../../src/modules/admin/dto.ts#L1-L28)
+- [auth.middleware.ts:1-226](../../../src/middlewares/auth.middleware.ts#L1-L226)
+- [global.middleware.ts:1-58](../../../src/middlewares/global.middleware.ts#L1-L58)
 
 ## Core Components
+
 - Admin Controller: Exposes endpoints for dashboard stats, user listing, announcements, and prompts.
 - Admin Service: Orchestrates calls to user, prompt, and announcement services; coordinates queue-based announcements.
 - Authentication Middleware: Enforces bearer token validation and role-based access (admin vs user).
@@ -137,13 +165,15 @@ U_S --> CU
 - Caching Layer: Uses Redis sets to track blocked/removal relationships and supports cache invalidation.
 
 **Section sources**
-- [controller.ts](file://src/modules/admin/controller.ts#L1-L107)
-- [service.ts](file://src/modules/admin/service.ts#L1-L53)
-- [auth.middleware.ts](file://src/middlewares/auth.middleware.ts#L1-L173)
-- [global.middleware.ts](file://src/middlewares/global.middleware.ts#L1-L58)
-- [service.ts](file://src/modules/user/service.ts#L1-L561)
+
+- [controller.ts:1-193](../../../src/modules/admin/controller.ts#L1-L193)
+- [service.ts:1-132](../../../src/modules/admin/service.ts#L1-L132)
+- [auth.middleware.ts:1-226](../../../src/middlewares/auth.middleware.ts#L1-L226)
+- [global.middleware.ts:1-58](../../../src/middlewares/global.middleware.ts#L1-L58)
+- [service.ts:1-561](../../../src/modules/user/service.ts#L1-L561)
 
 ## Architecture Overview
+
 The admin module delegates to shared services and repositories. Moderation actions are coordinated via caches for fast checks and persisted in relational tables. Authentication ensures only admins can access admin routes.
 
 ```mermaid
@@ -175,15 +205,17 @@ Ctrl-->>Admin : 200 JSON(users)
 ```
 
 **Diagram sources**
-- [route.ts](file://src/modules/admin/route.ts#L1-L23)
-- [controller.ts](file://src/modules/admin/controller.ts#L1-L107)
-- [service.ts](file://src/modules/admin/service.ts#L1-L53)
-- [service.ts](file://src/modules/user/service.ts#L1-L561)
-- [repo.ts](file://src/modules/user/repo.ts#L1-L800)
+
+- [route.ts:1-31](../../../src/modules/admin/route.ts#L1-L31)
+- [controller.ts:1-193](../../../src/modules/admin/controller.ts#L1-L193)
+- [service.ts:1-132](../../../src/modules/admin/service.ts#L1-L132)
+- [service.ts:1-561](../../../src/modules/user/service.ts#L1-L561)
+- [repo.ts:1-866](../../../src/modules/user/repo.ts#L1-L866)
 
 ## Detailed Component Analysis
 
 ### Admin Module: Dashboard, Users, Announcements, Prompts
+
 - Endpoints:
   - GET /admin/dashboard/stats
   - GET /admin/user/all
@@ -225,17 +257,20 @@ Ctrl-->>Admin : 200 JSON(saved)
 ```
 
 **Diagram sources**
-- [route.ts](file://src/modules/admin/route.ts#L1-L23)
-- [controller.ts](file://src/modules/admin/controller.ts#L1-L107)
-- [service.ts](file://src/modules/admin/service.ts#L1-L53)
+
+- [route.ts:1-31](../../../src/modules/admin/route.ts#L1-L31)
+- [controller.ts:1-193](../../../src/modules/admin/controller.ts#L1-L193)
+- [service.ts:1-132](../../../src/modules/admin/service.ts#L1-L132)
 
 **Section sources**
-- [controller.ts](file://src/modules/admin/controller.ts#L1-L107)
-- [service.ts](file://src/modules/admin/service.ts#L1-L53)
-- [route.ts](file://src/modules/admin/route.ts#L1-L23)
-- [dto.ts](file://src/modules/admin/dto.ts#L1-L24)
+
+- [controller.ts:1-193](../../../src/modules/admin/controller.ts#L1-L193)
+- [service.ts:1-132](../../../src/modules/admin/service.ts#L1-L132)
+- [route.ts:1-31](../../../src/modules/admin/route.ts#L1-L31)
+- [dto.ts:1-28](../../../src/modules/admin/dto.ts#L1-L28)
 
 ### Access Control and Validation
+
 - Authentication:
   - Validates Authorization: Bearer token presence and signature.
   - Populates req.user with decoded claims including role.
@@ -271,14 +306,17 @@ Err403b --> End
 ```
 
 **Diagram sources**
-- [auth.middleware.ts](file://src/middlewares/auth.middleware.ts#L1-L173)
-- [global.middleware.ts](file://src/middlewares/global.middleware.ts#L1-L58)
+
+- [auth.middleware.ts:1-226](../../../src/middlewares/auth.middleware.ts#L1-L226)
+- [global.middleware.ts:1-58](../../../src/middlewares/global.middleware.ts#L1-L58)
 
 **Section sources**
-- [auth.middleware.ts](file://src/middlewares/auth.middleware.ts#L1-L173)
-- [global.middleware.ts](file://src/middlewares/global.middleware.ts#L1-L58)
+
+- [auth.middleware.ts:1-226](../../../src/middlewares/auth.middleware.ts#L1-L226)
+- [global.middleware.ts:1-58](../../../src/middlewares/global.middleware.ts#L1-L58)
 
 ### Blocked User Management
+
 - Purpose: Prevent users from seeing or interacting with blocked profiles.
 - Workflow:
   - Block: Validate self-block prevention, uniqueness via cache, persist to DB, update reverse cache.
@@ -312,20 +350,23 @@ Ctrl-->>Admin : 200 JSON(unblocked)
 ```
 
 **Diagram sources**
-- [controller.ts](file://src/modules/blocked-user/controller.ts#L1-L33)
-- [service.ts](file://src/modules/blocked-user/service.ts#L1-L103)
-- [repo.ts](file://src/modules/blocked-user/repo.ts#L1-L81)
-- [block.cache.ts](file://src/cache/block.cache.ts#L1-L153)
+
+- [controller.ts:1-69](../../../src/modules/blocked-user/controller.ts#L1-L69)
+- [service.ts:1-107](../../../src/modules/blocked-user/service.ts#L1-L107)
+- [repo.ts:1-111](../../../src/modules/blocked-user/repo.ts#L1-L111)
+- [block.cache.ts:1-153](../../../src/cache/block.cache.ts#L1-L153)
 
 **Section sources**
-- [controller.ts](file://src/modules/blocked-user/controller.ts#L1-L33)
-- [service.ts](file://src/modules/blocked-user/service.ts#L1-L103)
-- [repo.ts](file://src/modules/blocked-user/repo.ts#L1-L81)
-- [model.ts](file://src/modules/blocked-user/model.ts#L1-L39)
-- [block.cache.ts](file://src/cache/block.cache.ts#L1-L153)
-- [cache.util.ts](file://src/utils/cache.util.ts#L1-L347)
+
+- [controller.ts:1-69](../../../src/modules/blocked-user/controller.ts#L1-L69)
+- [service.ts:1-107](../../../src/modules/blocked-user/service.ts#L1-L107)
+- [repo.ts:1-111](../../../src/modules/blocked-user/repo.ts#L1-L111)
+- [model.ts:1-39](../../../src/modules/blocked-user/model.ts#L1-L39)
+- [block.cache.ts:1-153](../../../src/cache/block.cache.ts#L1-L153)
+- [cache.util.ts:1-347](../../../src/utils/cache.util.ts#L1-L347)
 
 ### Removed User Tracking and Account Removal
+
 - Purpose: Allow users to remove others from consideration; supports match cleanup and visibility.
 - Workflow:
   - Remove: Validate not already removed via cache, delete mutual matches via transaction, persist removal, update reverse cache.
@@ -345,6 +386,7 @@ Admin->>Router : POST /removed-user
 Router->>Ctrl : remove(userId, {removedId})
 Ctrl->>Svc : remove(userId, {removedId}, lang)
 Svc->>MSvc : deleteMatch(userId, removedId, tx)
+MSvc-->>Svc : ok
 Svc->>Cache : addRemoved(userId, removedId)
 Svc->>Repo : save(userId, removedId)
 Repo-->>Svc : persisted
@@ -353,20 +395,23 @@ Ctrl-->>Admin : 201 JSON(removed)
 ```
 
 **Diagram sources**
-- [controller.ts](file://src/modules/removed-user/controller.ts#L1-L21)
-- [service.ts](file://src/modules/removed-user/service.ts#L1-L75)
-- [repo.ts](file://src/modules/removed-user/repo.ts#L1-L83)
-- [remove.cache.ts](file://src/cache/remove.cache.ts#L1-L153)
+
+- [controller.ts:1-21](../../../src/modules/removed-user/controller.ts#L1-L21)
+- [service.ts:1-75](../../../src/modules/removed-user/service.ts#L1-L75)
+- [repo.ts:1-83](../../../src/modules/removed-user/repo.ts#L1-L83)
+- [remove.cache.ts:1-153](../../../src/cache/remove.cache.ts#L1-L153)
 
 **Section sources**
-- [controller.ts](file://src/modules/removed-user/controller.ts#L1-L21)
-- [service.ts](file://src/modules/removed-user/service.ts#L1-L75)
-- [repo.ts](file://src/modules/removed-user/repo.ts#L1-L83)
-- [model.ts](file://src/modules/removed-user/model.ts#L1-L30)
-- [remove.cache.ts](file://src/cache/remove.cache.ts#L1-L153)
-- [cache.util.ts](file://src/utils/cache.util.ts#L1-L347)
+
+- [controller.ts:1-21](../../../src/modules/removed-user/controller.ts#L1-L21)
+- [service.ts:1-75](../../../src/modules/removed-user/service.ts#L1-L75)
+- [repo.ts:1-83](../../../src/modules/removed-user/repo.ts#L1-L83)
+- [model.ts:1-30](../../../src/modules/removed-user/model.ts#L1-L30)
+- [remove.cache.ts:1-153](../../../src/cache/remove.cache.ts#L1-L153)
+- [cache.util.ts:1-347](../../../src/utils/cache.util.ts#L1-L347)
 
 ### Moderation Tools and Reporting Systems
+
 - Blocked Users:
   - Retrieve blocker IDs for a given user to support moderation actions (e.g., bulk unblock).
   - Check active block status for UI indicators.
@@ -375,15 +420,20 @@ Ctrl-->>Admin : 201 JSON(removed)
   - Enumerate removed IDs per user for administrative oversight.
 - Announcements:
   - Admin endpoints enable posting and listing announcements; backend queues process delivery asynchronously.
+- Reporting:
+  - Users can submit reports with images; admin can list reports for oversight.
 
 **Section sources**
-- [service.ts](file://src/modules/blocked-user/service.ts#L1-L103)
-- [repo.ts](file://src/modules/blocked-user/repo.ts#L1-L81)
-- [service.ts](file://src/modules/removed-user/service.ts#L1-L75)
-- [repo.ts](file://src/modules/removed-user/repo.ts#L1-L83)
-- [service.ts](file://src/modules/admin/service.ts#L1-L53)
+
+- [service.ts:1-107](../../../src/modules/blocked-user/service.ts#L1-L107)
+- [repo.ts:1-111](../../../src/modules/blocked-user/repo.ts#L1-L111)
+- [service.ts:1-75](../../../src/modules/removed-user/service.ts#L1-L75)
+- [repo.ts:1-83](../../../src/modules/removed-user/repo.ts#L1-L83)
+- [service.ts:1-132](../../../src/modules/admin/service.ts#L1-L132)
+- [service.ts:1-58](../../../src/modules/reports/service.ts#L1-L58)
 
 ### Content Management Capabilities
+
 - Prompts:
   - Admin can save prompts; the system stores localized variants.
   - Listing supports pagination and search filters.
@@ -391,11 +441,13 @@ Ctrl-->>Admin : 201 JSON(removed)
   - Admin can post announcements; the system persists and enqueues processing.
 
 **Section sources**
-- [dto.ts](file://src/modules/admin/dto.ts#L1-L24)
-- [service.ts](file://src/modules/admin/service.ts#L1-L53)
-- [controller.ts](file://src/modules/admin/controller.ts#L1-L107)
+
+- [dto.ts:1-28](../../../src/modules/admin/dto.ts#L1-L28)
+- [service.ts:1-132](../../../src/modules/admin/service.ts#L1-L132)
+- [controller.ts:1-193](../../../src/modules/admin/controller.ts#L1-L193)
 
 ### API Specifications for Admin Endpoints
+
 - Authentication
   - Header: Authorization: Bearer <token>
   - Role: admin required for admin routes
@@ -420,12 +472,14 @@ Ctrl-->>Admin : 201 JSON(removed)
     - Response: paginated prompts
 
 **Section sources**
-- [route.ts](file://src/modules/admin/route.ts#L1-L23)
-- [controller.ts](file://src/modules/admin/controller.ts#L1-L107)
-- [dto.ts](file://src/modules/admin/dto.ts#L1-L24)
-- [auth.middleware.ts](file://src/middlewares/auth.middleware.ts#L1-L173)
+
+- [route.ts:1-31](../../../src/modules/admin/route.ts#L1-L31)
+- [controller.ts:1-193](../../../src/modules/admin/controller.ts#L1-L193)
+- [dto.ts:1-28](../../../src/modules/admin/dto.ts#L1-L28)
+- [auth.middleware.ts:1-226](../../../src/middlewares/auth.middleware.ts#L1-L226)
 
 ### Audit Logging and Error Handling
+
 - Global error handler:
   - Captures exceptions, logs to Sentry, returns standardized error response.
 - Validation errors:
@@ -434,10 +488,12 @@ Ctrl-->>Admin : 201 JSON(removed)
   - Localized error messages for token and authorization failures.
 
 **Section sources**
-- [global.middleware.ts](file://src/middlewares/global.middleware.ts#L1-L58)
-- [auth.middleware.ts](file://src/middlewares/auth.middleware.ts#L1-L173)
+
+- [global.middleware.ts:1-58](../../../src/middlewares/global.middleware.ts#L1-L58)
+- [auth.middleware.ts:1-226](../../../src/middlewares/auth.middleware.ts#L1-L226)
 
 ## Dependency Analysis
+
 - Admin Controller depends on Admin Service.
 - Admin Service depends on UserService, Announcement Queue, and Announcement Service.
 - Moderation services depend on repositories and caches; repositories depend on TypeORM DataSource.
@@ -465,34 +521,37 @@ RC --> AUTH
 ```
 
 **Diagram sources**
-- [controller.ts](file://src/modules/admin/controller.ts#L1-L107)
-- [service.ts](file://src/modules/admin/service.ts#L1-L53)
-- [service.ts](file://src/modules/user/service.ts#L1-L561)
-- [controller.ts](file://src/modules/blocked-user/controller.ts#L1-L33)
-- [service.ts](file://src/modules/blocked-user/service.ts#L1-L103)
-- [repo.ts](file://src/modules/blocked-user/repo.ts#L1-L81)
-- [model.ts](file://src/modules/blocked-user/model.ts#L1-L39)
-- [controller.ts](file://src/modules/removed-user/controller.ts#L1-L21)
-- [service.ts](file://src/modules/removed-user/service.ts#L1-L75)
-- [repo.ts](file://src/modules/removed-user/repo.ts#L1-L83)
-- [model.ts](file://src/modules/removed-user/model.ts#L1-L30)
-- [auth.middleware.ts](file://src/middlewares/auth.middleware.ts#L1-L173)
+
+- [controller.ts:1-193](../../../src/modules/admin/controller.ts#L1-L193)
+- [service.ts:1-132](../../../src/modules/admin/service.ts#L1-L132)
+- [service.ts:1-561](../../../src/modules/user/service.ts#L1-L561)
+- [controller.ts:1-69](../../../src/modules/blocked-user/controller.ts#L1-L69)
+- [service.ts:1-107](../../../src/modules/blocked-user/service.ts#L1-L107)
+- [repo.ts:1-111](../../../src/modules/blocked-user/repo.ts#L1-L111)
+- [model.ts:1-39](../../../src/modules/blocked-user/model.ts#L1-L39)
+- [controller.ts:1-21](../../../src/modules/removed-user/controller.ts#L1-L21)
+- [service.ts:1-75](../../../src/modules/removed-user/service.ts#L1-L75)
+- [repo.ts:1-83](../../../src/modules/removed-user/repo.ts#L1-L83)
+- [model.ts:1-30](../../../src/modules/removed-user/model.ts#L1-L30)
+- [auth.middleware.ts:1-226](../../../src/middlewares/auth.middleware.ts#L1-L226)
 
 **Section sources**
-- [controller.ts](file://src/modules/admin/controller.ts#L1-L107)
-- [service.ts](file://src/modules/admin/service.ts#L1-L53)
-- [service.ts](file://src/modules/user/service.ts#L1-L561)
-- [controller.ts](file://src/modules/blocked-user/controller.ts#L1-L33)
-- [service.ts](file://src/modules/blocked-user/service.ts#L1-L103)
-- [repo.ts](file://src/modules/blocked-user/repo.ts#L1-L81)
-- [model.ts](file://src/modules/blocked-user/model.ts#L1-L39)
-- [controller.ts](file://src/modules/removed-user/controller.ts#L1-L21)
-- [service.ts](file://src/modules/removed-user/service.ts#L1-L75)
-- [repo.ts](file://src/modules/removed-user/repo.ts#L1-L83)
-- [model.ts](file://src/modules/removed-user/model.ts#L1-L30)
-- [auth.middleware.ts](file://src/middlewares/auth.middleware.ts#L1-L173)
+
+- [controller.ts:1-193](../../../src/modules/admin/controller.ts#L1-L193)
+- [service.ts:1-132](../../../src/modules/admin/service.ts#L1-L132)
+- [service.ts:1-561](../../../src/modules/user/service.ts#L1-L561)
+- [controller.ts:1-69](../../../src/modules/blocked-user/controller.ts#L1-L69)
+- [service.ts:1-107](../../../src/modules/blocked-user/service.ts#L1-L107)
+- [repo.ts:1-111](../../../src/modules/blocked-user/repo.ts#L1-L111)
+- [model.ts:1-39](../../../src/modules/blocked-user/model.ts#L1-L39)
+- [controller.ts:1-21](../../../src/modules/removed-user/controller.ts#L1-L21)
+- [service.ts:1-75](../../../src/modules/removed-user/service.ts#L1-L75)
+- [repo.ts:1-83](../../../src/modules/removed-user/repo.ts#L1-L83)
+- [model.ts:1-30](../../../src/modules/removed-user/model.ts#L1-L30)
+- [auth.middleware.ts:1-226](../../../src/middlewares/auth.middleware.ts#L1-L226)
 
 ## Performance Considerations
+
 - Caching:
   - Redis sets store blocked and removed relationships for O(1) membership checks.
   - CacheUtil supports TTL, batch operations, and pattern-based invalidation.
@@ -503,9 +562,8 @@ RC --> AUTH
 - Database indexing:
   - BlockedUser and RemovedUser models define unique and indexed constraints to optimize lookups.
 
-[No sources needed since this section provides general guidance]
-
 ## Troubleshooting Guide
+
 - Authentication failures:
   - Missing or malformed Authorization header yields 401.
   - Invalid/expired token yields 401.
@@ -517,31 +575,34 @@ RC --> AUTH
   - Cache inconsistencies can be resolved by clearing relevant sets via CacheUtil.
 
 **Section sources**
-- [auth.middleware.ts](file://src/middlewares/auth.middleware.ts#L1-L173)
-- [global.middleware.ts](file://src/middlewares/global.middleware.ts#L1-L58)
-- [service.ts](file://src/modules/blocked-user/service.ts#L1-L103)
-- [service.ts](file://src/modules/removed-user/service.ts#L1-L75)
-- [cache.util.ts](file://src/utils/cache.util.ts#L1-L347)
+
+- [auth.middleware.ts:1-226](../../../src/middlewares/auth.middleware.ts#L1-L226)
+- [global.middleware.ts:1-58](../../../src/middlewares/global.middleware.ts#L1-L58)
+- [service.ts:1-107](../../../src/modules/blocked-user/service.ts#L1-L107)
+- [service.ts:1-75](../../../src/modules/removed-user/service.ts#L1-L75)
+- [cache.util.ts:1-347](../../../src/utils/cache.util.ts#L1-L347)
 
 ## Conclusion
-The admin panel integrates dashboard analytics, user management, announcements, and prompts with robust moderation workflows for blocking and removal. Strong access control, validation, and caching ensure secure and performant operations. The modular design enables straightforward extension for additional administrative capabilities.
 
-[No sources needed since this section summarizes without analyzing specific files]
+The admin panel integrates dashboard analytics, user management, announcements, and prompts with robust moderation workflows for blocking and removal. Strong access control, validation, and caching ensure secure and performant operations. The modular design enables straightforward extension for additional administrative capabilities.
 
 ## Appendices
 
 ### Common Administrative Tasks
+
 - View dashboard statistics for monthly or annual periods.
 - Browse users with filters for verification and suspension status.
 - Post announcements and review paginated announcement listings.
 - Manage prompts by saving localized questions and listing with search.
 
 **Section sources**
-- [controller.ts](file://src/modules/admin/controller.ts#L1-L107)
-- [service.ts](file://src/modules/admin/service.ts#L1-L53)
-- [route.ts](file://src/modules/admin/route.ts#L1-L23)
+
+- [controller.ts:1-193](../../../src/modules/admin/controller.ts#L1-L193)
+- [service.ts:1-132](../../../src/modules/admin/service.ts#L1-L132)
+- [route.ts:1-31](../../../src/modules/admin/route.ts#L1-L31)
 
 ### Bulk Operations and Maintenance
+
 - Bulk unblock:
   - Use BlockedUserRepository to fetch blocker IDs for a user and iterate unblock operations.
 - Bulk remove:
@@ -550,6 +611,63 @@ The admin panel integrates dashboard analytics, user management, announcements, 
   - Use CacheUtil to clear specific keys, invalidate patterns, or flush entire DB when necessary.
 
 **Section sources**
-- [repo.ts](file://src/modules/blocked-user/repo.ts#L1-L81)
-- [service.ts](file://src/modules/removed-user/service.ts#L1-L75)
-- [cache.util.ts](file://src/utils/cache.util.ts#L1-L347)
+
+- [repo.ts:1-111](../../../src/modules/blocked-user/repo.ts#L1-L111)
+- [service.ts:1-75](../../../src/modules/removed-user/service.ts#L1-L75)
+- [cache.util.ts:1-347](../../../src/utils/cache.util.ts#L1-L347)
+
+### Blocking & Removal System Details
+
+- Blocking:
+  - Self-block prevention, cache membership checks, and database persistence.
+  - Unblocking validates existing active relationship and updates status.
+- Removal:
+  - Transactional removal deletes mutual matches, updates caches and persistence.
+  - Bidirectional queries support administrative oversight.
+
+**Section sources**
+
+- [service.ts:1-107](../../../src/modules/blocked-user/service.ts#L1-L107)
+- [repo.ts:1-111](../../../src/modules/blocked-user/repo.ts#L1-L111)
+- [model.ts:1-39](../../../src/modules/blocked-user/model.ts#L1-L39)
+- [service.ts:1-75](../../../src/modules/removed-user/service.ts#L1-L75)
+- [repo.ts:1-83](../../../src/modules/removed-user/repo.ts#L1-L83)
+- [model.ts:1-30](../../../src/modules/removed-user/model.ts#L1-L30)
+
+### Reporting System Overview
+
+- User-generated reports:
+  - Create reports with media attachments; validation prevents self-reports and duplicates.
+  - Admin can list reports for oversight.
+- Notification integration:
+  - Announcement queue batches users and enqueues per-user send jobs.
+  - Notification service supports user communications.
+
+**Section sources**
+
+- [service.ts:1-58](../../../src/modules/reports/service.ts#L1-L58)
+- [controller.ts:1-37](../../../src/modules/reports/controller.ts#L1-L37)
+- [dto.ts:1-16](../../../src/modules/reports/dto.ts#L1-L16)
+- [announcement.queue.ts:1-13](../../../src/queues/announcement/announcement.queue.ts#L1-L13)
+- [announcement.consumer.ts:1-121](../../../src/queues/announcement/announcement.consumer.ts#L1-L121)
+- [notification.service.ts:1-151](../../../src/modules/notification/service.ts#L1-L151)
+- [notification.repo.ts:1-106](../../../src/modules/notification/repo.ts#L1-L106)
+
+### Dashboard Analytics Details
+
+- Statistics:
+  - Monthly/annual filters, total users, active users, matches, country/occupation distributions, age/gender breakdowns.
+- Real-time updates:
+  - Socket.IO for presence and event-driven updates.
+- Engagement:
+  - Matches derived from reactions; notifications for matches and profile views.
+
+**Section sources**
+
+- [controller.ts:1-193](../../../src/modules/admin/controller.ts#L1-L193)
+- [service.ts:1-132](../../../src/modules/admin/service.ts#L1-L132)
+- [service.ts:1-561](../../../src/modules/user/service.ts#L1-L561)
+- [repo.ts:1-866](../../../src/modules/user/repo.ts#L1-L866)
+- [socket.ts:1-98](../../../src/modules/chat/socket.ts#L1-L98)
+- [match.service.ts:1-42](../../../src/modules/match/service.ts#L1-L42)
+- [match.repo.ts:1-130](../../../src/modules/match/repo.ts#L1-L130)

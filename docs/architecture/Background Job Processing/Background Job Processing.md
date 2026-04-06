@@ -2,204 +2,263 @@
 
 <cite>
 **Referenced Files in This Document**
-- [src/server.ts](file://src/server.ts)
-- [src/app.ts](file://src/app.ts)
-- [src/config/redis.config.ts](file://src/config/redis.config.ts)
-- [src/queues/message/index.ts](file://src/queues/message/index.ts)
-- [src/queues/message/message.producer.ts](file://src/queues/message/message.producer.ts)
-- [src/queues/message/message.consumer.ts](file://src/queues/message/message.consumer.ts)
-- [src/queues/message/message.queue.ts](file://src/queues/message/message.queue.ts)
-- [src/queues/notification/factory.ts](file://src/queues/notification/factory.ts)
-- [src/queues/notification/notification.producer.ts](file://src/queues/notification/notification.producer.ts)
-- [src/queues/notification/notification.consumer.ts](file://src/queues/notification/notification.consumer.ts)
-- [src/queues/notification/notification.handlers.ts](file://src/queues/notification/notification.handlers.ts)
-- [src/queues/notification/notification.queue.ts](file://src/queues/notification/notification.queue.ts)
-- [src/queues/announcement/announcement.consumer.ts](file://src/queues/announcement/announcement.consumer.ts)
-- [src/queues/announcement/announcement.queue.ts](file://src/queues/announcement/announcement.queue.ts)
-- [src/constants.ts](file://src/constants.ts)
+- [message.queue.ts](../../../src/queues/message/message.queue.ts)
+- [message.consumer.ts](../../../src/queues/message/message.consumer.ts)
+- [message.producer.ts](../../../src/queues/message/message.producer.ts)
+- [announcement.queue.ts](../../../src/queues/announcement/announcement.queue.ts)
+- [announcement.consumer.ts](../../../src/queues/announcement/announcement.consumer.ts)
+- [notification.queue.ts](../../../src/queues/notification/notification.queue.ts)
+- [notification.consumer.ts](../../../src/queues/notification/notification.consumer.ts)
+- [notification.producer.ts](../../../src/queues/notification/notification.producer.ts)
+- [factory.ts](../../../src/queues/notification/factory.ts)
+- [notification.handlers.ts](../../../src/queues/notification/notification.handlers.ts)
+- [subscription.scheduler.ts](../../../src/schedulers/subscription.scheduler.ts)
+- [redis.config.ts](../../../src/config/redis.config.ts)
+- [firebase.config.ts](../../../src/config/firebase.config.ts)
+- [data-source.ts](../../../src/config/data-source.ts)
+- [enums.ts](../../../src/modules/annoucement/enums.ts)
+- [service.ts](../../../src/modules/subscription/service.ts)
+- [model.ts](../../../src/modules/subscription/model.ts)
+- [enums.ts](../../../src/modules/subscription/enums.ts)
+- [types.ts](../../../src/modules/user/notification-tokens/types.ts)
+- [service.ts](../../../src/modules/user/notification-tokens/service.ts)
+- [service.ts](../../../src/modules/user/service.ts)
+- [service.ts](../../../src/modules/notification/service.ts)
 </cite>
 
-## Update Summary
-**Changes Made**
-- Enhanced logging capabilities with comprehensive job completion and failure tracking
-- Improved error handling in notification factory with partial success support
-- Added structured event handling for worker lifecycle management
-- Strengthened integration with notification infrastructure
-- Enhanced queue processing with better job options and retry mechanisms
-
 ## Table of Contents
+
 1. [Introduction](#introduction)
 2. [Project Structure](#project-structure)
 3. [Core Components](#core-components)
 4. [Architecture Overview](#architecture-overview)
 5. [Detailed Component Analysis](#detailed-component-analysis)
-6. [Enhanced Logging and Monitoring](#enhanced-logging-and-monitoring)
-7. [Dependency Analysis](#dependency-analysis)
-8. [Performance Considerations](#performance-considerations)
-9. [Troubleshooting Guide](#troubleshooting-guide)
-10. [Conclusion](#conclusion)
-11. [Appendices](#appendices)
+6. [Dependency Analysis](#dependency-analysis)
+7. [Performance Considerations](#performance-considerations)
+8. [Troubleshooting Guide](#troubleshooting-guide)
+9. [Conclusion](#conclusion)
+10. [Appendices](#appendices)
 
 ## Introduction
-This document explains the background job processing system for the Look-A-Like Match platform. It focuses on the BullMQ-based implementation for asynchronous task processing, queue management, and worker coordination. The system has been enhanced with comprehensive logging, improved error handling, and better integration with the notification infrastructure. It documents the message processing queue, the announcement processing system, and the notification factory pattern. It also covers job scheduling, retry mechanisms, error handling, queue configuration, worker pool management, performance monitoring, producer-consumer patterns, data serialization, and inter-service communication. Practical examples and troubleshooting guidance are included for implementing custom background jobs, monitoring queue health, and resolving processing failures.
+
+This document explains the background job processing architecture of the LAL platform, built on BullMQ and Redis. It covers the producer-consumer pattern, queue management, job scheduling, and operational practices for three primary queue types:
+
+- Message queue: batching and persisting chat messages asynchronously.
+- Announcement queue: broadcasting announcements to users via Firebase Cloud Messaging (FCM) with scheduling support.
+- Notification queue: delivering notifications through pluggable handlers (push and list) with robust error handling.
+
+It also documents the subscription scheduler responsible for automated billing and renewal checks, including pre-expiry notifications.
 
 ## Project Structure
-The background job system is organized under the queues directory with three primary subsystems:
-- Message queue: batching and persistence of chat messages
-- Notification queue: dispatching push notifications and saving list notifications
-- Announcement queue: broadcasting announcements to users with rate limiting and bulk dispatch
 
-Key runtime initialization starts in the server bootstrap, where workers are started after database and Redis connections are established. All workers now feature comprehensive logging for operational visibility and monitoring.
+The background job system is organized by domain queues under src/queues with shared infrastructure in src/config and domain services in src/modules.
 
 ```mermaid
 graph TB
-subgraph "Application Bootstrap"
-S["Server Startup<br/>src/server.ts"]
-APP["Express App<br/>src/app.ts"]
+subgraph "Config"
+RC["Redis Config<br/>redis.config.ts"]
+FC["Firebase Config<br/>firebase.config.ts"]
+DS["Data Source<br/>data-source.ts"]
 end
-subgraph "Queues"
-MQ["Message Queue<br/>src/queues/message"]
-NQ["Notification Queue<br/>src/queues/notification"]
-AQ["Announcement Queue<br/>src/queues/announcement"]
+subgraph "Message Queue"
+MQ["Queue<br/>message.queue.ts"]
+MP["Producer<br/>message.producer.ts"]
+MC["Worker<br/>message.consumer.ts"]
 end
-subgraph "Infrastructure"
-R["Redis<br/>src/config/redis.config.ts"]
-DB["PostgreSQL via DataSource<br/>src/config/data-source.ts"]
+subgraph "Announcement Queue"
+AQ["Queue<br/>announcement.queue.ts"]
+AC["Worker<br/>announcement.consumer.ts"]
 end
-S --> APP
-S --> MQ
-S --> NQ
-S --> AQ
-MQ --> R
-NQ --> R
-AQ --> R
-AQ --> DB
+subgraph "Notification Queue"
+NQ["Queue<br/>notification.queue.ts"]
+NP["Producer<br/>notification.producer.ts"]
+NC["Worker<br/>notification.consumer.ts"]
+NF["Factory<br/>factory.ts"]
+NH["Handlers<br/>notification.handlers.ts"]
+end
+subgraph "Scheduler"
+SS["Subscription Scheduler<br/>subscription.scheduler.ts"]
+end
+RC --> MQ
+RC --> AQ
+RC --> NQ
+MP --> MQ
+MQ --> MC
+AC --> AQ
+AQ --> AC
+NP --> NQ
+NQ --> NC
+NC --> NF
+NF --> NH
+SS --> DS
+SS --> NP
+SS --> AC
 ```
 
 **Diagram sources**
-- [src/server.ts](file://src/server.ts#L1-L37)
-- [src/app.ts](file://src/app.ts#L1-L68)
-- [src/config/redis.config.ts](file://src/config/redis.config.ts#L1-L25)
-- [src/queues/message/message.consumer.ts](file://src/queues/message/message.consumer.ts#L1-L49)
-- [src/queues/notification/notification.consumer.ts](file://src/queues/notification/notification.consumer.ts#L1-L58)
-- [src/queues/announcement/announcement.consumer.ts](file://src/queues/announcement/announcement.consumer.ts#L1-L111)
+
+- [redis.config.ts:1-200](../../../src/config/redis.config.ts#L1-L200)
+- [firebase.config.ts:1-200](../../../src/config/firebase.config.ts#L1-L200)
+- [data-source.ts:1-200](../../../src/config/data-source.ts#L1-L200)
+- [message.queue.ts:1-13](../../../src/queues/message/message.queue.ts#L1-L13)
+- [message.producer.ts:1-46](../../../src/queues/message/message.producer.ts#L1-L46)
+- [message.consumer.ts:1-49](../../../src/queues/message/message.consumer.ts#L1-L49)
+- [announcement.queue.ts:1-13](../../../src/queues/announcement/announcement.queue.ts#L1-L13)
+- [announcement.consumer.ts:1-132](../../../src/queues/announcement/announcement.consumer.ts#L1-L132)
+- [notification.queue.ts:1-14](../../../src/queues/notification/notification.queue.ts#L1-L14)
+- [notification.producer.ts:1-22](../../../src/queues/notification/notification.producer.ts#L1-L22)
+- [notification.consumer.ts:1-58](../../../src/queues/notification/notification.consumer.ts#L1-L58)
+- [factory.ts:1-47](../../../src/queues/notification/factory.ts#L1-L47)
+- [notification.handlers.ts:1-52](../../../src/queues/notification/notification.handlers.ts#L1-L52)
+- [subscription.scheduler.ts:1-162](../../../src/schedulers/subscription.scheduler.ts#L1-L162)
 
 **Section sources**
-- [src/server.ts](file://src/server.ts#L1-L37)
-- [src/app.ts](file://src/app.ts#L1-L68)
-- [src/config/redis.config.ts](file://src/config/redis.config.ts#L1-L25)
+
+- [message.queue.ts:1-13](../../../src/queues/message/message.queue.ts#L1-L13)
+- [announcement.queue.ts:1-13](../../../src/queues/announcement/announcement.queue.ts#L1-L13)
+- [notification.queue.ts:1-14](../../../src/queues/notification/notification.queue.ts#L1-L14)
+- [redis.config.ts:1-200](../../../src/config/redis.config.ts#L1-L200)
 
 ## Core Components
-- Message Producer: Buffers incoming message payloads and flushes batches to the message queue with a bounded batch size and flush delay.
-- Message Consumer: Runs a BullMQ Worker against the message queue with concurrency and locking parameters; persists message batches to storage. Now includes comprehensive logging for job completion and failure tracking.
-- Notification Producer: Enqueues notification jobs with typed payloads and channels.
-- Notification Consumer: Runs a BullMQ Worker against the notification queue with a throughput limiter; delegates to a factory that resolves and executes handlers concurrently. Enhanced with structured event handling and improved error reporting.
-- Notification Handlers: Implement push notifications via Firebase and list notifications via the notification service.
-- Notification Factory: Resolves appropriate handlers based on channel selection and executes them in parallel. Now supports partial success scenarios where some handlers may fail while others succeed.
-- Announcement Consumer: Processes two job types: preparing a broadcast by querying users in batches and enqueuing individual send jobs; sending individual announcements with exponential backoff and timeouts. Enhanced with detailed logging for broadcast completion and individual send tracking.
-- Announcement Queue: Supports bulk job insertion with per-job options.
-- Redis Configuration: Centralized connection and client configuration with retry strategy and event hooks.
+
+- Redis-backed queues configured centrally and reused across workers.
+- Producer classes encapsulate batching and enqueueing logic.
+- Worker classes define concurrency, locking, and event handling.
+- Notification delivery uses a factory and handler chain for push/list channels.
+- Subscription scheduler performs periodic checks and sends pre-expiry notifications.
+
+Key responsibilities:
+
+- Message queue: batch incoming messages and persist them efficiently.
+- Announcement queue: distribute announcements to all user devices with optional delays and status updates.
+- Notification queue: deliver push notifications and/or save notifications to the database depending on channel selection.
+- Subscription scheduler: daily maintenance of subscription statuses and targeted notifications.
 
 **Section sources**
-- [src/queues/message/message.producer.ts](file://src/queues/message/message.producer.ts#L1-L46)
-- [src/queues/message/message.consumer.ts](file://src/queues/message/message.consumer.ts#L1-L49)
-- [src/queues/message/message.queue.ts](file://src/queues/message/message.queue.ts#L1-L13)
-- [src/queues/notification/notification.producer.ts](file://src/queues/notification/notification.producer.ts#L1-L21)
-- [src/queues/notification/notification.consumer.ts](file://src/queues/notification/notification.consumer.ts#L1-L58)
-- [src/queues/notification/notification.handlers.ts](file://src/queues/notification/notification.handlers.ts#L1-L48)
-- [src/queues/notification/factory.ts](file://src/queues/notification/factory.ts#L1-L47)
-- [src/queues/notification/notification.queue.ts](file://src/queues/notification/notification.queue.ts#L1-L14)
-- [src/queues/announcement/announcement.consumer.ts](file://src/queues/announcement/announcement.consumer.ts#L1-L111)
-- [src/queues/announcement/announcement.queue.ts](file://src/queues/announcement/announcement.queue.ts#L1-L14)
-- [src/config/redis.config.ts](file://src/config/redis.config.ts#L1-L25)
+
+- [message.producer.ts:1-46](../../../src/queues/message/message.producer.ts#L1-L46)
+- [message.consumer.ts:1-49](../../../src/queues/message/message.consumer.ts#L1-L49)
+- [announcement.consumer.ts:1-132](../../../src/queues/announcement/announcement.consumer.ts#L1-L132)
+- [notification.consumer.ts:1-58](../../../src/queues/notification/notification.consumer.ts#L1-L58)
+- [factory.ts:1-47](../../../src/queues/notification/factory.ts#L1-L47)
+- [subscription.scheduler.ts:1-162](../../../src/schedulers/subscription.scheduler.ts#L1-L162)
 
 ## Architecture Overview
-The system uses BullMQ queues backed by Redis. Producers enqueue jobs; Workers consume jobs and execute handlers. The notification pipeline uses a factory to select and run multiple handlers concurrently. The announcement pipeline batches user queries and enqueues individual send jobs with controlled throughput. All components now feature comprehensive logging for operational monitoring and debugging.
+
+The system follows a classic producer-consumer model with BullMQ workers and Redis as the broker. Producers enqueue jobs with structured payloads; workers process jobs concurrently with automatic retries and backoff. Handlers encapsulate delivery logic for notifications.
 
 ```mermaid
 sequenceDiagram
 participant Producer as "Producer"
 participant Queue as "BullMQ Queue"
 participant Worker as "Worker"
-participant Handler as "Handler/Service"
-Producer->>Queue : "add(name, data)"
-Note over Queue : "Default job options : <br/>attempts=3,<br/>backoff=exponential(1s),<br/>removeOnComplete/removeOnFail limits"
-Worker->>Queue : "pop job"
-Worker->>Handler : "execute(job.data)"
-Handler-->>Worker : "result"
-Worker->>Queue : "acknowledge/completion"
-Note over Worker,Queue : "Locking and renew timers prevent duplicate processing"
-Note over Worker : "Enhanced logging for job completion/failure tracking"
+participant Handler as "Handler(s)"
+participant FCM as "Firebase Cloud Messaging"
+Producer->>Queue : "add(jobName, payload)"
+Queue-->>Worker : "job ready"
+Worker->>Handler : "execute(payload)"
+alt Channel "push"
+Handler->>FCM : "sendEachForMulticast(tokens, notification)"
+FCM-->>Handler : "results"
+else Channel "list"
+Handler->>Handler : "save notification record"
+end
+Handler-->>Worker : "success"
+Worker-->>Queue : "acknowledge"
 ```
 
 **Diagram sources**
-- [src/queues/message/message.queue.ts](file://src/queues/message/message.queue.ts#L1-L13)
-- [src/queues/notification/notification.queue.ts](file://src/queues/notification/notification.queue.ts#L1-L14)
-- [src/queues/announcement/announcement.queue.ts](file://src/queues/announcement/announcement.queue.ts#L1-L14)
-- [src/queues/message/message.consumer.ts](file://src/queues/message/message.consumer.ts#L1-L49)
-- [src/queues/notification/notification.consumer.ts](file://src/queues/notification/notification.consumer.ts#L1-L58)
-- [src/queues/announcement/announcement.consumer.ts](file://src/queues/announcement/announcement.consumer.ts#L1-L111)
+
+- [notification.consumer.ts:1-58](../../../src/queues/notification/notification.consumer.ts#L1-L58)
+- [factory.ts:1-47](../../../src/queues/notification/factory.ts#L1-L47)
+- [notification.handlers.ts:1-52](../../../src/queues/notification/notification.handlers.ts#L1-L52)
+- [firebase.config.ts:1-200](../../../src/config/firebase.config.ts#L1-L200)
 
 ## Detailed Component Analysis
 
-### Message Processing Queue
-- Producer:
-  - Buffers message payloads until a batch threshold or flush delay is reached.
-  - Flushes a batch to the message queue with a single job containing an array of messages.
-- Consumer:
-  - Runs a Worker with concurrency and lock settings.
-  - Processes jobs by delegating to a service method to persist messages.
-  - Emits lifecycle events for readiness, completion, and failure with detailed logging.
-- Queue:
-  - Configured with retry attempts and exponential backoff.
-  - Automatic pruning of completed and failed jobs beyond configured counts.
+### Message Queue System
+
+- Queue configuration sets retry attempts, exponential backoff, and retention policies for completed/failed jobs.
+- Producer batches messages and flushes after reaching a threshold or timeout.
+- Consumer worker processes jobs concurrently with a lock duration and renewal mechanism.
 
 ```mermaid
-sequenceDiagram
-participant API as "HTTP API"
-participant MP as "MessageProducer"
-participant MQ as "messageQueue"
-participant MC as "MessageConsumer"
-participant MS as "MessageService"
-API->>MP : "produce(messageData)"
-MP->>MP : "buffer.append(messageData)"
-alt "Batch threshold reached"
-MP->>MQ : "add('messages', {messages : batch})"
-else "Flush timer triggers"
-MP->>MQ : "add('messages', {messages : batch})"
+flowchart TD
+Start(["MessageProducer.produce"]) --> Buffer["Append to buffer"]
+Buffer --> CheckSize{"Buffer >= batchSize?"}
+CheckSize --> |Yes| Flush["flush()"]
+CheckSize --> |No| Schedule["scheduleFlush()"]
+Flush --> ClearTimer["clearTimer()"]
+ClearTimer --> Splice["splice buffer into batch"]
+Splice --> Enqueue["messageQueue.add('messages', {messages: batch})"]
+Enqueue --> LogBatch["Log queued batch size"]
+subgraph "Worker"
+Ready["Worker ready"] --> Lock["Acquire lock"]
+Lock --> Process["processJob(job)"]
+Process --> Persist["messageService.saveManyMessages"]
+Persist --> Complete["completed event"]
 end
-MC->>MQ : "pop job"
-MC->>MS : "saveManyMessages(messages)"
-MS-->>MC : "ack"
-MC-->>MQ : "completed"
-Note over MC : "Logs : ✅ Consumed batch from job ${job.id} — ${job.data.messages.length} messages"
 ```
 
 **Diagram sources**
-- [src/queues/message/message.producer.ts](file://src/queues/message/message.producer.ts#L1-L46)
-- [src/queues/message/message.queue.ts](file://src/queues/message/message.queue.ts#L1-L13)
-- [src/queues/message/message.consumer.ts](file://src/queues/message/message.consumer.ts#L1-L49)
+
+- [message.producer.ts:1-46](../../../src/queues/message/message.producer.ts#L1-L46)
+- [message.consumer.ts:1-49](../../../src/queues/message/message.consumer.ts#L1-L49)
+- [message.queue.ts:1-13](../../../src/queues/message/message.queue.ts#L1-L13)
 
 **Section sources**
-- [src/queues/message/message.producer.ts](file://src/queues/message/message.producer.ts#L1-L46)
-- [src/queues/message/message.consumer.ts](file://src/queues/message/message.consumer.ts#L1-L49)
-- [src/queues/message/message.queue.ts](file://src/queues/message/message.queue.ts#L1-L13)
 
-### Notification Factory Pattern
-- Producer:
-  - Enqueues a notification job with a typed payload including recipient, type, channel, and data.
-- Consumer:
-  - Runs a Worker with a throughput limiter to cap job processing rate.
-  - Delegates to a factory that resolves one or more handlers based on channel selection.
-- Factory:
-  - Supports channels: push, list, both.
-  - Executes handlers concurrently and aggregates outcomes with partial success support.
-- Handlers:
-  - Push handler: retrieves FCM token and sends push notification via Firebase.
-  - List handler: saves notification to the database.
-- Enhanced Error Handling:
-  - Factory now supports partial success scenarios where some handlers may fail while others succeed.
-  - Comprehensive logging for individual handler failures and overall job status.
+- [message.queue.ts:1-13](../../../src/queues/message/message.queue.ts#L1-L13)
+- [message.producer.ts:1-46](../../../src/queues/message/message.producer.ts#L1-L46)
+- [message.consumer.ts:1-49](../../../src/queues/message/message.consumer.ts#L1-L49)
+
+### Announcement Queue System
+
+- Queue configuration mirrors message queue with retries and retention.
+- Consumer supports two job types:
+  - announcement: scans users with tokens in batches, enqueues send-announcement jobs with optional delay derived from scheduledTime.
+  - send-announcement: sends FCM notifications and updates status on the first job.
+- Uses Firebase Admin SDK for push delivery.
+
+```mermaid
+sequenceDiagram
+participant Producer as "Announcement Producer"
+participant AnnQueue as "Announcement Queue"
+participant AnnWorker as "Announcement Worker"
+participant UserService as "User Service"
+participant FCM as "Firebase Admin SDK"
+Producer->>AnnQueue : "add('announcement', {announcementId,title,body,scheduledTime})"
+AnnWorker->>AnnQueue : "job 'announcement'"
+AnnWorker->>UserService : "getUsersWithTokens(BATCH_SIZE, offset)"
+UserService-->>AnnWorker : "users with tokens"
+AnnWorker->>AnnQueue : "addBulk(send-announcement jobs with delay)"
+loop For each token
+AnnWorker->>AnnQueue : "job 'send-announcement' (delayed)"
+AnnWorker->>FCM : "send(notification)"
+FCM-->>AnnWorker : "result"
+end
+AnnWorker->>AnnQueue : "completed 'announcement'"
+```
+
+**Diagram sources**
+
+- [announcement.queue.ts:1-13](../../../src/queues/announcement/announcement.queue.ts#L1-L13)
+- [announcement.consumer.ts:1-132](../../../src/queues/announcement/announcement.consumer.ts#L1-L132)
+- [firebase.config.ts:1-200](../../../src/config/firebase.config.ts#L1-L200)
+
+**Section sources**
+
+- [announcement.queue.ts:1-13](../../../src/queues/announcement/announcement.queue.ts#L1-L13)
+- [announcement.consumer.ts:1-132](../../../src/queues/announcement/announcement.consumer.ts#L1-L132)
+
+### Notification Queue System
+
+- Queue configuration includes a small initial delay, retries, and retention.
+- Producer defines a typed payload with senderId, recipientId, type, channel, and data.
+- Consumer delegates to a factory that resolves one or more handlers based on channel:
+  - push: sends multicast push notifications via Firebase.
+  - list: saves notification records to the database.
+  - both: executes both handlers concurrently.
 
 ```mermaid
 classDiagram
@@ -225,265 +284,264 @@ class PushNotificationHandler {
 class ListNotificationHandler {
 +handle(payload)
 }
-NotificationProducer --> notificationQueue : "enqueue"
-NotificationConsumer --> NotificationHandlerFactory : "delegate"
+NotificationProducer --> NotificationConsumer : "enqueues jobs"
+NotificationConsumer --> NotificationHandlerFactory : "executes"
 NotificationHandlerFactory --> INotificationHandler : "resolves"
-INotificationHandler <|.. PushNotificationHandler
-INotificationHandler <|.. ListNotificationHandler
-Note over NotificationHandlerFactory : "Enhanced : Partial success support<br/>and comprehensive logging"
+INotificationHandler <|-- PushNotificationHandler
+INotificationHandler <|-- ListNotificationHandler
 ```
 
 **Diagram sources**
-- [src/queues/notification/notification.producer.ts](file://src/queues/notification/notification.producer.ts#L1-L21)
-- [src/queues/notification/notification.consumer.ts](file://src/queues/notification/notification.consumer.ts#L1-L58)
-- [src/queues/notification/factory.ts](file://src/queues/notification/factory.ts#L1-L47)
-- [src/queues/notification/notification.handlers.ts](file://src/queues/notification/notification.handlers.ts#L1-L48)
+
+- [notification.producer.ts:1-22](../../../src/queues/notification/notification.producer.ts#L1-L22)
+- [notification.consumer.ts:1-58](../../../src/queues/notification/notification.consumer.ts#L1-L58)
+- [factory.ts:1-47](../../../src/queues/notification/factory.ts#L1-L47)
+- [notification.handlers.ts:1-52](../../../src/queues/notification/notification.handlers.ts#L1-L52)
 
 **Section sources**
-- [src/queues/notification/notification.producer.ts](file://src/queues/notification/notification.producer.ts#L1-L21)
-- [src/queues/notification/notification.consumer.ts](file://src/queues/notification/notification.consumer.ts#L1-L58)
-- [src/queues/notification/factory.ts](file://src/queues/notification/factory.ts#L1-L47)
-- [src/queues/notification/notification.handlers.ts](file://src/queues/notification/notification.handlers.ts#L1-L48)
-- [src/constants.ts](file://src/constants.ts#L16-L24)
 
-### Announcement Processing System
-- Consumer:
-  - Two job types: prepare broadcast and send individual announcement.
-  - Broadcast preparation:
-    - Queries users in batches with a fixed limit.
-    - Enqueues individual send jobs with per-job options (attempts, backoff, timeout).
-  - Send job:
-    - Sends push notifications via Firebase Cloud Messaging.
-  - Throughput control:
-    - Limiter restricts the number of send jobs per time window.
-- Queue:
-  - Default job options mirror retry/backoff and pruning policies.
-- Enhanced Logging:
-  - Detailed logging for batch queuing progress and completion status.
-  - Individual user notification delivery tracking.
+- [notification.queue.ts:1-14](../../../src/queues/notification/notification.queue.ts#L1-L14)
+- [notification.producer.ts:1-22](../../../src/queues/notification/notification.producer.ts#L1-L22)
+- [notification.consumer.ts:1-58](../../../src/queues/notification/notification.consumer.ts#L1-L58)
+- [factory.ts:1-47](../../../src/queues/notification/factory.ts#L1-L47)
+- [notification.handlers.ts:1-52](../../../src/queues/notification/notification.handlers.ts#L1-L52)
+
+### Subscription Scheduler
+
+- Runs daily at midnight UTC using node-cron.
+- Performs three concurrent expiration checks:
+  - Expire trials past trial_ends_at.
+  - Expire active subscriptions past current_period_end where auto_renew_status is false.
+  - Expire cancelled subscriptions past current_period_end.
+- Sends pre-expiry notifications (10 days out) via the notification queue.
 
 ```mermaid
 flowchart TD
-Start(["Receive 'announcement' job"]) --> Init["Initialize offset and counters"]
-Init --> Loop{"Has more users?"}
-Loop --> |Yes| Query["Query users with pagination"]
-Query --> EnqueueBulk["Enqueue bulk 'send-announcement' jobs<br/>with attempts/backoff/timeout"]
-EnqueueBulk --> Update["Update totals and offset"]
-Update --> Log["Log: 📦 Queued batch — offset: ${offset}, total queued: ${totalQueued}"]
-Log --> Loop
-Loop --> |No| Complete["Log: ✅ Dispatch complete — ${totalQueued} notifications queued"]
-Complete --> End(["Exit"])
+Start(["Scheduler.start"]) --> Midnight["Cron midnight UTC"]
+Midnight --> Check["checkExpiredSubscriptions()"]
+Check --> Trials["expireTrials()"]
+Check --> Active["expireActiveSubscriptions()"]
+Check --> Cancelled["expireCancelledSubscriptions()"]
+Midnight --> Notify["notifyUpgradeToPremium()"]
+Notify --> BuildRange["Compute 10-day window"]
+BuildRange --> Query["Find expiring subscriptions"]
+Query --> Enqueue["NotificationProducer.produce(list)"]
+Enqueue --> Done(["Completed"])
 ```
 
 **Diagram sources**
-- [src/queues/announcement/announcement.consumer.ts](file://src/queues/announcement/announcement.consumer.ts#L1-L111)
-- [src/queues/announcement/announcement.queue.ts](file://src/queues/announcement/announcement.queue.ts#L1-L14)
+
+- [subscription.scheduler.ts:1-162](../../../src/schedulers/subscription.scheduler.ts#L1-L162)
+- [notification.producer.ts:1-22](../../../src/queues/notification/notification.producer.ts#L1-L22)
 
 **Section sources**
-- [src/queues/announcement/announcement.consumer.ts](file://src/queues/announcement/announcement.consumer.ts#L1-L111)
-- [src/queues/announcement/announcement.queue.ts](file://src/queues/announcement/announcement.queue.ts#L1-L14)
 
-### Worker Coordination and Lifecycle
-- Workers are initialized during server startup after database and Redis connectivity checks.
-- Each worker registers event listeners for readiness, completion, and failure with comprehensive logging.
-- Workers can be gracefully shut down via close.
-- Enhanced event handling provides operational visibility into worker status and job processing.
-
-```mermaid
-sequenceDiagram
-participant Boot as "Server Startup"
-participant DB as "DataSource"
-participant Redis as "Redis"
-participant MQ as "MessageConsumer"
-participant NQ as "NotificationConsumer"
-participant AQ as "AnnouncementConsumer"
-Boot->>DB : "initialize()"
-DB-->>Boot : "connected"
-Boot->>Redis : "connectRedis()"
-Redis-->>Boot : "connected"
-Boot->>MQ : "consume()"
-Note over MQ : "Logs : 🚀 Message consumer ready"
-Boot->>NQ : "consume()"
-Note over NQ : "Logs : 🚀 Notification consumer ready"
-Boot->>AQ : "consume()"
-Note over AQ : "Logs : 🚀 Announcement consumer ready"
-Note over MQ,NQ,AQ : "Workers listen for jobs and emit events"
-```
-
-**Diagram sources**
-- [src/server.ts](file://src/server.ts#L1-L37)
-- [src/queues/message/message.consumer.ts](file://src/queues/message/message.consumer.ts#L1-L49)
-- [src/queues/notification/notification.consumer.ts](file://src/queues/notification/notification.consumer.ts#L1-L58)
-- [src/queues/announcement/announcement.consumer.ts](file://src/queues/announcement/announcement.consumer.ts#L1-L111)
-
-**Section sources**
-- [src/server.ts](file://src/server.ts#L1-L37)
-- [src/queues/message/message.consumer.ts](file://src/queues/message/message.consumer.ts#L1-L49)
-- [src/queues/notification/notification.consumer.ts](file://src/queues/notification/notification.consumer.ts#L1-L58)
-- [src/queues/announcement/announcement.consumer.ts](file://src/queues/announcement/announcement.consumer.ts#L1-L111)
-
-## Enhanced Logging and Monitoring
-The background job processing system now features comprehensive logging for operational monitoring and debugging:
-
-### Message Queue Logging
-- Batch consumption logging: `✅ Consumed batch from job ${job.id} — ${job.data.messages.length} messages`
-- Worker readiness logging: `🚀 Message consumer ready`
-- Failure logging: `❌ Consumer job ${job?.id} failed:` with error details
-
-### Notification Queue Logging
-- Notification delivery logging: `✅ Notification sent — job ${job.id} (type: ${job.data.type})`
-- Handler-specific logging: `📲 Push sent to user ${recipientId}` and `🗂️ Notification saved to DB for user ${recipientId}`
-- Worker readiness logging: `🚀 Notification consumer ready`
-- Failure logging: `❌ Notification job ${job?.id} failed:` with error details
-
-### Announcement Queue Logging
-- Broadcast progress logging: `📦 Queued batch — offset: ${offset}, total queued: ${totalQueued}`
-- Broadcast completion logging: `✅ Dispatch complete — ${totalQueued} notifications queued`
-- Individual send logging: `🔔 Announcement sent to user ${job.data.userId}`
-- Worker readiness logging: `🚀 Announcement consumer ready`
-- Failure logging: `❌ Announcement job ${job?.id} (${job?.name}) failed:` with error details
-
-### Factory Pattern Logging
-- Handler failure tracking: `❌ Handler [${handler}] failed for job (type: ${payload.type}, recipient: ${payload.recipientId}):` with specific error details
-- Partial success scenarios: Factory now supports partial success where some handlers may fail while others succeed
-
-**Section sources**
-- [src/queues/message/message.consumer.ts](file://src/queues/message/message.consumer.ts#L35-L47)
-- [src/queues/notification/notification.consumer.ts](file://src/queues/notification/notification.consumer.ts#L44-L56)
-- [src/queues/notification/factory.ts](file://src/queues/notification/factory.ts#L28-L44)
-- [src/queues/announcement/announcement.consumer.ts](file://src/queues/announcement/announcement.consumer.ts#L92-L109)
+- [subscription.scheduler.ts:1-162](../../../src/schedulers/subscription.scheduler.ts#L1-L162)
 
 ## Dependency Analysis
-- Redis connection is shared across queues and workers.
-- Consumers depend on services for business logic (message persistence, notification delivery, user lookup).
-- The announcement consumer depends on the data source for user queries.
-- Constants define notification types and channels used by producers and consumers.
-- Enhanced logging infrastructure supports comprehensive monitoring and debugging.
+
+- All queues depend on a shared Redis connection created in redis.config.ts.
+- Announcement consumer depends on Firebase Admin SDK for push notifications and user services for token retrieval.
+- Notification consumer depends on a factory and handlers; handlers depend on user notification token services and the notification persistence service.
+- Subscription scheduler depends on the data source and uses the notification producer and announcement consumer indirectly through notification production.
 
 ```mermaid
 graph LR
-RC["Redis Config<br/>redis.config.ts"] --> MQ["Message Queue<br/>message.queue.ts"]
-RC --> NQ["Notification Queue<br/>notification.queue.ts"]
-RC --> AQ["Announcement Queue<br/>announcement.queue.ts"]
-MQ --> MC["Message Consumer<br/>message.consumer.ts"]
-NQ --> NC["Notification Consumer<br/>notification.consumer.ts"]
-AQ --> AC["Announcement Consumer<br/>announcement.consumer.ts"]
-MC --> MS["Message Service"]
-NC --> FH["Factory + Handlers<br/>factory.ts + notification.handlers.ts"]
-AC --> DS["DataSource<br/>data-source.ts"]
-FH --> LOG["Enhanced Logging<br/>comprehensive job tracking"]
+RC["redis.config.ts"] --> MQ["message.queue.ts"]
+RC --> AQ["announcement.queue.ts"]
+RC --> NQ["notification.queue.ts"]
+FC["firebase.config.ts"] --> AC["announcement.consumer.ts"]
+FC --> NH["notification.handlers.ts"]
+DS["data-source.ts"] --> SS["subscription.scheduler.ts"]
+NP["notification.producer.ts"] --> NQ
+AC --> AQ
+MP["message.producer.ts"] --> MQ
 ```
 
 **Diagram sources**
-- [src/config/redis.config.ts](file://src/config/redis.config.ts#L1-L25)
-- [src/queues/message/message.queue.ts](file://src/queues/message/message.queue.ts#L1-L13)
-- [src/queues/notification/notification.queue.ts](file://src/queues/notification/notification.queue.ts#L1-L14)
-- [src/queues/announcement/announcement.queue.ts](file://src/queues/announcement/announcement.queue.ts#L1-L14)
-- [src/queues/message/message.consumer.ts](file://src/queues/message/message.consumer.ts#L1-L49)
-- [src/queues/notification/notification.consumer.ts](file://src/queues/notification/notification.consumer.ts#L1-L58)
-- [src/queues/announcement/announcement.consumer.ts](file://src/queues/announcement/announcement.consumer.ts#L1-L111)
+
+- [redis.config.ts:1-200](../../../src/config/redis.config.ts#L1-L200)
+- [firebase.config.ts:1-200](../../../src/config/firebase.config.ts#L1-L200)
+- [data-source.ts:1-200](../../../src/config/data-source.ts#L1-L200)
+- [message.queue.ts:1-13](../../../src/queues/message/message.queue.ts#L1-L13)
+- [announcement.queue.ts:1-13](../../../src/queues/announcement/announcement.queue.ts#L1-L13)
+- [notification.queue.ts:1-14](../../../src/queues/notification/notification.queue.ts#L1-L14)
+- [announcement.consumer.ts:1-132](../../../src/queues/announcement/announcement.consumer.ts#L1-L132)
+- [notification.consumer.ts:1-58](../../../src/queues/notification/notification.consumer.ts#L1-L58)
+- [notification.producer.ts:1-22](../../../src/queues/notification/notification.producer.ts#L1-L22)
+- [subscription.scheduler.ts:1-162](../../../src/schedulers/subscription.scheduler.ts#L1-L162)
 
 **Section sources**
-- [src/config/redis.config.ts](file://src/config/redis.config.ts#L1-L25)
-- [src/queues/message/message.queue.ts](file://src/queues/message/message.queue.ts#L1-L13)
-- [src/queues/notification/notification.queue.ts](file://src/queues/notification/notification.queue.ts#L1-L14)
-- [src/queues/announcement/announcement.queue.ts](file://src/queues/announcement/announcement.queue.ts#L1-L14)
-- [src/queues/message/message.consumer.ts](file://src/queues/message/message.consumer.ts#L1-L49)
-- [src/queues/notification/notification.consumer.ts](file://src/queues/notification/notification.consumer.ts#L1-L58)
-- [src/queues/announcement/announcement.consumer.ts](file://src/queues/announcement/announcement.consumer.ts#L1-L111)
+
+- [redis.config.ts:1-200](../../../src/config/redis.config.ts#L1-L200)
+- [firebase.config.ts:1-200](../../../src/config/firebase.config.ts#L1-L200)
+- [data-source.ts:1-200](../../../src/config/data-source.ts#L1-L200)
 
 ## Performance Considerations
-- Concurrency and Locking:
-  - Message consumer uses a fixed concurrency level and lock duration/renew settings to avoid duplicate processing and manage resource contention.
-  - Notification consumer uses higher concurrency (30) to handle increased throughput requirements.
-- Rate Limiting:
-  - Notification consumer applies a limiter to cap throughput (e.g., a fixed number of jobs per time window).
-  - Announcement consumer uses a limiter to control the rate of individual send jobs.
+
+- Concurrency tuning:
+  - Message worker: moderate concurrency suitable for I/O-bound persistence.
+  - Notification worker: higher concurrency to handle bursty push notifications.
+- Locking and renewal:
+  - Workers set lock durations and renewal intervals to prevent duplicate processing and ensure job completion visibility.
 - Batching:
-  - Message producer batches small payloads to reduce queue overhead and improve throughput.
-  - Announcement consumer uses batch size of 100 for efficient user querying.
-- Retry and Backoff:
-  - Default job options configure attempts and exponential backoff to handle transient failures.
-  - Enhanced logging helps identify retry patterns and failure causes.
-- Pruning:
-  - Completed and failed jobs are pruned after configurable counts to keep queue sizes manageable.
-- Monitoring:
-  - Workers emit ready/completed/failed events with detailed logging for operational visibility.
-  - Enhanced logging infrastructure supports real-time monitoring and debugging.
+  - Message producer batches to reduce Redis overhead and improve throughput.
+- Retries and backoff:
+  - Exponential backoff reduces load during transient failures; capped attempts prevent indefinite retries.
+- Retention:
+  - Completed and failed job retention limits control Redis memory growth.
+- Scheduling:
+  - Subscription scheduler runs at off-peak times to minimize contention.
+
+[No sources needed since this section provides general guidance]
 
 ## Troubleshooting Guide
-- Worker not starting:
-  - Verify database and Redis connectivity before workers are initialized.
-  - Check for errors emitted by Redis client and ensure connection parameters are correct.
-  - Monitor worker readiness logs: `🚀 Consumer ready` for successful initialization.
-- Jobs stuck or failing repeatedly:
-  - Inspect job options (attempts, backoff) and review handler logic for exceptions.
-  - Monitor worker events for failure details with enhanced logging.
-  - Check notification factory partial success scenarios where some handlers may fail.
-- Excessive load or throttling:
-  - Adjust concurrency for message consumer and limiter settings for notification and announcement consumers.
-  - Monitor enhanced logging for job processing patterns and bottlenecks.
-- Memory pressure:
-  - Tune batch sizes and flush delays for the message producer.
-  - Review announcement batch sizes and processing patterns.
-- Notification delivery issues:
-  - Confirm FCM tokens exist for recipients and that the push handler is invoked for the selected channel.
-  - Check notification factory logging for handler-specific failures.
-  - Monitor individual handler success/failure tracking.
-- Announcement dispatch gaps:
-  - Review pagination and batch sizes; ensure the broadcast job completes and subsequent send jobs are enqueued.
-  - Check announcement logging for batch queuing progress and completion status.
-- Enhanced Debugging:
-  - Utilize comprehensive logging for all job processing stages.
-  - Monitor worker lifecycle events and job completion/failure patterns.
-  - Track partial success scenarios in notification factory operations.
+
+Common issues and remedies:
+
+- Jobs stuck in progress:
+  - Verify lock duration and renewal settings; ensure workers are healthy and not overloaded.
+- Duplicate deliveries:
+  - Confirm idempotency in handlers; avoid side effects on repeated execution.
+- High Redis memory usage:
+  - Review retention counts and prune old data; consider scaling Redis or sharding queues.
+- Notification delivery failures:
+  - Inspect handler logs; ensure FCM tokens are valid and up-to-date; monitor push handler errors.
+- Announcement delays:
+  - Check scheduledTime calculation and ensure timezone handling is consistent.
+- Subscription notifications not sent:
+  - Validate cron schedule and scheduler logs; confirm user tokens exist for recipients.
 
 **Section sources**
-- [src/server.ts](file://src/server.ts#L1-L37)
-- [src/config/redis.config.ts](file://src/config/redis.config.ts#L1-L25)
-- [src/queues/message/message.consumer.ts](file://src/queues/message/message.consumer.ts#L1-L49)
-- [src/queues/notification/notification.consumer.ts](file://src/queues/notification/notification.consumer.ts#L1-L58)
-- [src/queues/announcement/announcement.consumer.ts](file://src/queues/announcement/announcement.consumer.ts#L1-L111)
+
+- [message.consumer.ts:1-49](../../../src/queues/message/message.consumer.ts#L1-L49)
+- [notification.consumer.ts:1-58](../../../src/queues/notification/notification.consumer.ts#L1-L58)
+- [factory.ts:1-47](../../../src/queues/notification/factory.ts#L1-L47)
+- [subscription.scheduler.ts:1-162](../../../src/schedulers/subscription.scheduler.ts#L1-L162)
 
 ## Conclusion
-The platform's background job system leverages BullMQ with Redis for reliable asynchronous processing. It has been significantly enhanced with comprehensive logging, improved error handling, and better integration with the notification infrastructure. The system separates concerns across producers, queues, and workers, with specialized consumers for messages, notifications, and announcements. Enhanced logging provides operational visibility into job processing, while improved error handling supports partial success scenarios. Retry/backoff, rate limiting, and batching are configured to balance throughput and reliability. The notification factory enables flexible handler execution with comprehensive error tracking, while the announcement pipeline supports scalable broadcast scenarios with detailed progress monitoring. Proper monitoring and tuning of concurrency, batching, and limits ensure robust operation under varying loads.
+
+The LAL platform’s background job system leverages BullMQ and Redis to provide reliable asynchronous processing across messaging, announcements, and notifications. The producer-consumer model, combined with configurable retries, batching, and handler-based delivery, ensures scalability and resilience. The subscription scheduler automates billing and renewal workflows, enhancing operational efficiency.
+
+[No sources needed since this section summarizes without analyzing specific files]
 
 ## Appendices
 
-### Implementing a Custom Background Job
-- Define a producer that enqueues jobs to a dedicated queue.
-- Create a consumer worker that handles the job and delegates to appropriate services.
-- Configure queue defaults (attempts, backoff, pruning) and worker options (concurrency, limiter).
-- Add event listeners for readiness, completion, and failure with comprehensive logging.
-- Integrate the worker into the server bootstrap.
-- Follow the enhanced logging patterns demonstrated in existing consumers.
+### Queue Types and Responsibilities
+
+- Message queue
+  - Purpose: Batch and persist chat messages.
+  - Key options: attempts, backoff, retention.
+  - Producer: buffers and flushes; enqueues batches.
+  - Consumer: processes batches concurrently with locking.
+- Announcement queue
+  - Purpose: Broadcast announcements to users with optional delays.
+  - Key options: attempts, backoff, retention.
+  - Consumer: handles two job types; enqueues per-token jobs; updates status on first delivery.
+- Notification queue
+  - Purpose: Deliver notifications via push/list channels.
+  - Key options: small initial delay, attempts, backoff, retention.
+  - Producer: typed payload with channel selection.
+  - Consumer: factory resolves handlers; executes concurrently; logs outcomes.
 
 **Section sources**
-- [src/queues/message/message.producer.ts](file://src/queues/message/message.producer.ts#L1-L46)
-- [src/queues/message/message.consumer.ts](file://src/queues/message/message.consumer.ts#L1-L49)
-- [src/queues/message/message.queue.ts](file://src/queues/message/message.queue.ts#L1-L13)
-- [src/server.ts](file://src/server.ts#L1-L37)
 
-### Monitoring Queue Health
-- Observe worker lifecycle events (ready, completed, failed) with enhanced logging.
-- Track job counts and prune thresholds via queue configuration.
-- Use Redis CLI or monitoring tools to inspect queue length and stalled jobs.
-- Monitor comprehensive logging for job processing patterns and failure rates.
-- Analyze notification factory partial success scenarios and handler performance.
+- [message.queue.ts:1-13](../../../src/queues/message/message.queue.ts#L1-L13)
+- [message.producer.ts:1-46](../../../src/queues/message/message.producer.ts#L1-L46)
+- [message.consumer.ts:1-49](../../../src/queues/message/message.consumer.ts#L1-L49)
+- [announcement.queue.ts:1-13](../../../src/queues/announcement/announcement.queue.ts#L1-L13)
+- [announcement.consumer.ts:1-132](../../../src/queues/announcement/announcement.consumer.ts#L1-L132)
+- [notification.queue.ts:1-14](../../../src/queues/notification/notification.queue.ts#L1-L14)
+- [notification.producer.ts:1-22](../../../src/queues/notification/notification.producer.ts#L1-L22)
+- [notification.consumer.ts:1-58](../../../src/queues/notification/notification.consumer.ts#L1-L58)
+- [factory.ts:1-47](../../../src/queues/notification/factory.ts#L1-L47)
 
-**Section sources**
-- [src/queues/message/message.consumer.ts](file://src/queues/message/message.consumer.ts#L35-L47)
-- [src/queues/notification/notification.consumer.ts](file://src/queues/notification/notification.consumer.ts#L44-L56)
-- [src/queues/announcement/announcement.consumer.ts](file://src/queues/announcement/announcement.consumer.ts#L92-L109)
+### Job Serialization and Payloads
 
-### Data Serialization and Inter-Service Communication
-- Payloads are passed as structured objects; ensure minimal serialization overhead.
-- Use constants for notification types and channels to maintain consistency across producers and consumers.
-- For database-dependent jobs, ensure the data source is initialized before workers start.
-- Leverage enhanced logging for debugging inter-service communication issues.
-- Monitor notification factory handler execution and error propagation.
+- Message batch payload: array of message objects.
+- Announcement payload: announcement metadata and optional scheduledTime.
+- Notification payload: senderId, recipientId, type, channel, and data (title/body plus optional fields).
 
 **Section sources**
-- [src/queues/notification/notification.producer.ts](file://src/queues/notification/notification.producer.ts#L1-L21)
-- [src/constants.ts](file://src/constants.ts#L16-L24)
-- [src/server.ts](file://src/server.ts#L1-L37)
+
+- [message.producer.ts:1-46](../../../src/queues/message/message.producer.ts#L1-L46)
+- [announcement.consumer.ts:1-132](../../../src/queues/announcement/announcement.consumer.ts#L1-L132)
+- [notification.producer.ts:1-22](../../../src/queues/notification/notification.producer.ts#L1-L22)
+
+### Error Handling and Retry Mechanisms
+
+- Automatic retries with exponential backoff.
+- Completed and failed job retention controlled via default job options.
+- Worker event handlers log successes and failures for observability.
+- Notification handlers use a factory with Promise.allSettled to tolerate partial failures; only a total failure rethrows.
+
+**Section sources**
+
+- [message.queue.ts:1-13](../../../src/queues/message/message.queue.ts#L1-L13)
+- [announcement.queue.ts:1-13](../../../src/queues/announcement/announcement.queue.ts#L1-L13)
+- [notification.queue.ts:1-14](../../../src/queues/notification/notification.queue.ts#L1-L14)
+- [notification.consumer.ts:1-58](../../../src/queues/notification/notification.consumer.ts#L1-L58)
+- [factory.ts:1-47](../../../src/queues/notification/factory.ts#L1-L47)
+
+### Dead Letter Queue Management
+
+- Completed and failed jobs are retained according to removeOnComplete/removeOnFail counts.
+- No explicit separate dead-letter queue is configured; failed jobs rely on attempts/backoff for recovery.
+
+**Section sources**
+
+- [message.queue.ts:1-13](../../../src/queues/message/message.queue.ts#L1-L13)
+- [announcement.queue.ts:1-13](../../../src/queues/announcement/announcement.queue.ts#L1-L13)
+- [notification.queue.ts:1-14](../../../src/queues/notification/notification.queue.ts#L1-L14)
+
+### Practical Examples
+
+- Creating a message batch job
+  - Buffer messages using the producer; on threshold or timer, flush and enqueue a batch.
+  - Reference: [message.producer.ts:1-46](../../../src/queues/message/message.producer.ts#L1-L46)
+
+- Processing a message batch
+  - Worker receives job and persists messages via the message service.
+  - Reference: [message.consumer.ts:1-49](../../../src/queues/message/message.consumer.ts#L1-L49)
+
+- Broadcasting an announcement
+  - Enqueue an announcement job; worker scans users, enqueues per-token send jobs with delay; first job updates status.
+  - References: [announcement.consumer.ts:1-132](../../../src/queues/announcement/announcement.consumer.ts#L1-L132)
+
+- Sending a notification
+  - Produce a notification job; worker resolves handlers (push/list); push handler sends FCM; list handler saves DB record.
+  - References: [notification.producer.ts:1-22](../../../src/queues/notification/notification.producer.ts#L1-L22), [notification.consumer.ts:1-58](../../../src/queues/notification/notification.consumer.ts#L1-L58), [factory.ts:1-47](../../../src/queues/notification/factory.ts#L1-L47), [notification.handlers.ts:1-52](../../../src/queues/notification/notification.handlers.ts#L1-L52)
+
+- Subscription renewal and expiry checks
+  - Scheduler runs daily; updates statuses and sends pre-expiry notifications.
+  - Reference: [subscription.scheduler.ts:1-162](../../../src/schedulers/subscription.scheduler.ts#L1-L162)
+
+### Queue Monitoring and Metrics
+
+- Worker events:
+  - completed: track successful job throughput.
+  - failed: capture errors and investigate causes.
+  - ready: confirm worker availability.
+- Logs:
+  - Message producer/consumer logs batch sizes and outcomes.
+  - Announcement consumer logs dispatch progress and per-token sends.
+  - Notification consumer logs per-type deliveries and handler results.
+- Redis metrics:
+  - Monitor queue length, processed/failed counters, and memory usage via Redis client tools.
+
+**Section sources**
+
+- [message.consumer.ts:1-49](../../../src/queues/message/message.consumer.ts#L1-L49)
+- [announcement.consumer.ts:1-132](../../../src/queues/announcement/announcement.consumer.ts#L1-L132)
+- [notification.consumer.ts:1-58](../../../src/queues/notification/notification.consumer.ts#L1-L58)
+
+### Operational Best Practices
+
+- Tune concurrency per queue based on workload characteristics.
+- Use exponential backoff and bounded attempts to avoid thundering herds.
+- Implement idempotent handlers to safely retry jobs.
+- Keep retention counts aligned with SLAs and storage budgets.
+- Monitor worker health and Redis performance; scale horizontally as needed.
+- Validate FCM tokens periodically and handle invalid tokens gracefully.
+
+[No sources needed since this section provides general guidance]

@@ -2,27 +2,23 @@
 
 <cite>
 **Referenced Files in This Document**
-- [controller.ts](file://src/modules/chat/conversation/controller.ts)
-- [service.ts](file://src/modules/chat/conversation/service.ts)
-- [repo.ts](file://src/modules/chat/conversation/repo.ts)
-- [dto.ts](file://src/modules/chat/conversation/dto.ts)
-- [route.ts](file://src/modules/chat/conversation/route.ts)
-- [types.ts](file://src/modules/chat/conversation/types.ts)
-- [model.ts](file://src/modules/chat/conversation/model.ts)
-- [message.controller.ts](file://src/modules/chat/message/controller.ts)
-- [message.service.ts](file://src/modules/chat/message/service.ts)
-- [message.repo.ts](file://src/modules/chat/message/repo.ts)
-- [message.model.ts](file://src/modules/chat/message/model.ts)
-- [conversation.event.ts](file://src/modules/chat/events/conversation.event.ts)
-- [socket.ts](file://src/modules/chat/socket.ts)
-- [middleware.ts](file://src/modules/chat/middleware.ts)
-- [blocked-user.model.ts](file://src/modules/blocked-user/model.ts)
-- [blocked-user.repo.ts](file://src/modules/blocked-user/repo.ts)
-- [removed-user.model.ts](file://src/modules/removed-user/model.ts)
-- [removed-user.repo.ts](file://src/modules/removed-user/repo.ts)
+- [model.ts](../../../src/modules/chat/conversation/model.ts)
+- [service.ts](../../../src/modules/chat/conversation/service.ts)
+- [dto.ts](../../../src/modules/chat/conversation/dto.ts)
+- [repo.ts](../../../src/modules/chat/conversation/repo.ts)
+- [controller.ts](../../../src/modules/chat/conversation/controller.ts)
+- [route.ts](../../../src/modules/chat/conversation/route.ts)
+- [types.ts](../../../src/modules/chat/conversation/types.ts)
+- [message.ts](../../../src/modules/chat/conversation/message.ts)
+- [socket.ts](../../../src/modules/chat/socket.ts)
+- [middleware.ts](../../../src/modules/chat/middleware.ts)
+- [conversation.event.ts](../../../src/modules/chat/events/conversation.event.ts)
+- [message.event.ts](../../../src/modules/chat/events/message.event.ts)
+- [types.ts](../../../src/modules/chat/types.ts)
 </cite>
 
 ## Table of Contents
+
 1. [Introduction](#introduction)
 2. [Project Structure](#project-structure)
 3. [Core Components](#core-components)
@@ -35,468 +31,449 @@
 10. [Appendices](#appendices)
 
 ## Introduction
-This document explains the conversation management functionality in the chat module. It covers conversation creation, participant management, lifecycle, metadata handling, last message tracking, unread counters, search and filtering, pagination, deletion, and restoration semantics. It also documents participant invitation workflows via conversation creation and state management during live sessions.
+
+This document describes the conversation management system in the backend. It covers the conversation lifecycle (creation, participant checks, archival/deletion), the conversation service implementation (lookup, participant validation, message threading), the conversation model and participant relationships, metadata management, DTOs and validation, practical operation examples, privacy and access control, and real-time conversation updates via WebSocket.
 
 ## Project Structure
-The conversation management feature spans the following modules:
-- Conversation domain: controller, service, repository, DTO, route, types, and entity
-- Message domain: controller, service, repository, and entity
-- Events and real-time: conversation join event and Socket.IO integration
-- Participant state: blocked users and removed users
-- Middleware: Socket.IO authentication and payload size guards
+
+The conversation module is organized around a clean separation of concerns:
+
+- Model: defines the conversation entity and its constraints.
+- Repository: encapsulates data access and complex SQL queries.
+- Service: orchestrates business logic, validation, and response formatting.
+- Controller: handles HTTP requests and delegates to the service.
+- Routes: define endpoint contracts and DTO validation.
+- Events and Socket: manage real-time messaging and conversation joins.
+- Types: define shared payload and acknowledgment types.
 
 ```mermaid
 graph TB
 subgraph "HTTP Layer"
-CTR["Conversation Controller<br/>controller.ts"]
-MCTR["Message Controller<br/>message.controller.ts"]
-RT["Routes<br/>route.ts"]
+R["Route: POST /, GET /, DELETE /:conversationId"]
+C["Controller"]
 end
-subgraph "Domain Services"
-CSVC["Conversation Service<br/>service.ts"]
-MSVC["Message Service<br/>message.service.ts"]
+subgraph "Domain Layer"
+Svc["ConversationService"]
+Repo["ConversationRepository"]
+Model["Conversation Model"]
 end
-subgraph "Persistence"
-CR["Conversation Repo<br/>repo.ts"]
-MR["Message Repo<br/>repo.ts"]
-CE["Conversation Model<br/>model.ts"]
-ME["Message Model<br/>model.ts"]
+subgraph "Real-Time Layer"
+WS["SocketManager"]
+MEvt["MessageEvent"]
+CEvt["ConversationEvent"]
 end
-subgraph "Realtime & Events"
-EVT["Conversation Event<br/>conversation.event.ts"]
-SOCK["Socket Manager<br/>socket.ts"]
-MW["Socket Middleware<br/>middleware.ts"]
-end
-subgraph "Participant State"
-BUM["BlockedUser Model<br/>blocked-user.model.ts"]
-BR["BlockedUser Repo<br/>blocked-user.repo.ts"]
-RUM["RemovedUser Model<br/>removed-user.model.ts"]
-RR["RemovedUser Repo<br/>removed-user.repo.ts"]
-end
-RT --> CTR
-RT --> MCTR
-CTR --> CSVC
-MCTR --> MSVC
-CSVC --> CR
-MSVC --> MR
-CR --> CE
-MR --> ME
-EVT --> MSVC
-SOCK --> MW
-CSVC -. uses caches .-> BR
-CSVC -. uses caches .-> RR
+R --> C
+C --> Svc
+Svc --> Repo
+Repo --> Model
+WS --> MEvt
+WS --> CEvt
+CEvt --> Svc
+MEvt --> Repo
 ```
 
 **Diagram sources**
-- [controller.ts](file://src/modules/chat/conversation/controller.ts#L1-L49)
-- [service.ts](file://src/modules/chat/conversation/service.ts#L1-L150)
-- [repo.ts](file://src/modules/chat/conversation/repo.ts#L1-L252)
-- [model.ts](file://src/modules/chat/conversation/model.ts#L1-L35)
-- [message.controller.ts](file://src/modules/chat/message/controller.ts#L1-L33)
-- [message.service.ts](file://src/modules/chat/message/service.ts#L1-L139)
-- [message.repo.ts](file://src/modules/chat/message/repo.ts#L1-L159)
-- [message.model.ts](file://src/modules/chat/message/model.ts#L1-L45)
-- [conversation.event.ts](file://src/modules/chat/events/conversation.event.ts#L1-L18)
-- [socket.ts](file://src/modules/chat/socket.ts#L1-L98)
-- [middleware.ts](file://src/modules/chat/middleware.ts#L1-L79)
-- [blocked-user.model.ts](file://src/modules/blocked-user/model.ts#L1-L39)
-- [blocked-user.repo.ts](file://src/modules/blocked-user/repo.ts#L1-L81)
-- [removed-user.model.ts](file://src/modules/removed-user/model.ts#L1-L30)
-- [removed-user.repo.ts](file://src/modules/removed-user/repo.ts#L1-L83)
+
+- [route.ts:1-13](../../../src/modules/chat/conversation/route.ts#L1-L13)
+- [controller.ts:1-69](../../../src/modules/chat/conversation/controller.ts#L1-L69)
+- [service.ts:1-180](../../../src/modules/chat/conversation/service.ts#L1-L180)
+- [repo.ts:1-282](../../../src/modules/chat/conversation/repo.ts#L1-L282)
+- [model.ts:1-37](../../../src/modules/chat/conversation/model.ts#L1-L37)
+- [socket.ts:1-111](../../../src/modules/chat/socket.ts#L1-L111)
+- [message.event.ts:1-249](../../../src/modules/chat/events/message.event.ts#L1-L249)
+- [conversation.event.ts:1-23](../../../src/modules/chat/events/conversation.event.ts#L1-L23)
 
 **Section sources**
-- [controller.ts](file://src/modules/chat/conversation/controller.ts#L1-L49)
-- [route.ts](file://src/modules/chat/conversation/route.ts#L1-L13)
+
+- [route.ts:1-13](../../../src/modules/chat/conversation/route.ts#L1-L13)
+- [controller.ts:1-69](../../../src/modules/chat/conversation/controller.ts#L1-L69)
+- [service.ts:1-180](../../../src/modules/chat/conversation/service.ts#L1-L180)
+- [repo.ts:1-282](../../../src/modules/chat/conversation/repo.ts#L1-L282)
+- [model.ts:1-37](../../../src/modules/chat/conversation/model.ts#L1-L37)
+- [socket.ts:1-111](../../../src/modules/chat/socket.ts#L1-L111)
+- [message.event.ts:1-249](../../../src/modules/chat/events/message.event.ts#L1-L249)
+- [conversation.event.ts:1-23](../../../src/modules/chat/events/conversation.event.ts#L1-L23)
 
 ## Core Components
-- Conversation Controller: Exposes endpoints for creating, listing, and deleting conversations.
-- Conversation Service: Orchestrates conversation creation, retrieval, and response formatting including pagination and metadata.
-- Conversation Repository: Implements SQL queries to fetch conversations with last message, unseen counts, and participant flags.
-- Conversation DTO: Validates incoming request bodies for conversation creation.
-- Conversation Types: Defines filters for listing conversations (pagination and optional name filter).
-- Conversation Model: TypeORM entity representing a two-person conversation with soft-delete-aware timestamps per user.
-- Message Service/Repository/Controller: Provides message retrieval, grouping, status updates, and deletion.
-- Real-time Integration: Socket.IO initialization, authentication, and middleware; conversation join event triggers seen-updates.
+
+- Conversation Model: Defines the two-user chat relationship, uniqueness constraint, and per-user chat-cleared timestamps.
+- Conversation Repository: Implements lookup by user IDs, creation with conflict handling, pagination-aware listing with last message and unread counts, participant checks, and soft-deletion-like archival via per-user cleared timestamps.
+- Conversation Service: Validates DTOs, checks block/removed statuses via cache and services, creates or returns existing conversations, formats paginated lists with last message and unread counts, and builds lightweight user metadata for responses.
+- Conversation Controller: Extracts user context from auth, applies pagination/name filters, and returns localized success messages.
+- DTOs and Validation: Enforces UUID recipientId during conversation creation.
+- Real-time Integration: Socket authentication and middleware, message and conversation events, and participant validation before joining.
 
 **Section sources**
-- [controller.ts](file://src/modules/chat/conversation/controller.ts#L1-L49)
-- [service.ts](file://src/modules/chat/conversation/service.ts#L1-L150)
-- [repo.ts](file://src/modules/chat/conversation/repo.ts#L1-L252)
-- [dto.ts](file://src/modules/chat/conversation/dto.ts#L1-L8)
-- [types.ts](file://src/modules/chat/conversation/types.ts#L1-L5)
-- [model.ts](file://src/modules/chat/conversation/model.ts#L1-L35)
-- [message.controller.ts](file://src/modules/chat/message/controller.ts#L1-L33)
-- [message.service.ts](file://src/modules/chat/message/service.ts#L1-L139)
-- [message.repo.ts](file://src/modules/chat/message/repo.ts#L1-L159)
-- [conversation.event.ts](file://src/modules/chat/events/conversation.event.ts#L1-L18)
-- [socket.ts](file://src/modules/chat/socket.ts#L1-L98)
-- [middleware.ts](file://src/modules/chat/middleware.ts#L1-L79)
+
+- [model.ts:13-37](../../../src/modules/chat/conversation/model.ts#L13-L37)
+- [repo.ts:14-278](../../../src/modules/chat/conversation/repo.ts#L14-L278)
+- [service.ts:19-176](../../../src/modules/chat/conversation/service.ts#L19-L176)
+- [controller.ts:7-65](../../../src/modules/chat/conversation/controller.ts#L7-L65)
+- [dto.ts:3-7](../../../src/modules/chat/conversation/dto.ts#L3-L7)
+- [middleware.ts:6-31](../../../src/modules/chat/middleware.ts#L6-L31)
+- [message.event.ts:48-145](../../../src/modules/chat/events/message.event.ts#L48-L145)
+- [conversation.event.ts:6-21](../../../src/modules/chat/events/conversation.event.ts#L6-L21)
 
 ## Architecture Overview
-The conversation lifecycle integrates HTTP endpoints, domain services, repositories, and real-time events:
-- Creation: Validates DTO, checks blocking/removed states, persists conversation, and returns normalized response.
-- Listing: Fetches conversations with last message, unseen counts, and flags; paginates results.
-- Deletion: Soft-deletes by setting user-specific chat-cleared timestamps.
-- Real-time: On joining a conversation, marks messages as seen and updates user activity.
+
+The system follows layered architecture:
+
+- HTTP routes bind to a controller that invokes the service.
+- The service coordinates repository access and external caches/services for block/removed checks.
+- The repository executes optimized SQL queries to compute last messages, unread counts, and visibility filters (including block windows).
+- Real-time updates are handled by Socket.IO with authentication and payload-size middleware, and events for sending, delivery, seen, typing, and joining conversations.
 
 ```mermaid
 sequenceDiagram
 participant Client as "Client"
-participant Route as "Route<br/>route.ts"
-participant Ctrl as "Conversation Controller<br/>controller.ts"
-participant Svc as "Conversation Service<br/>service.ts"
-participant Repo as "Conversation Repository<br/>repo.ts"
-Client->>Route : POST /chat/conversations
-Route->>Ctrl : createConversation(req)
-Ctrl->>Svc : createConversation(userId, body)
-Svc->>Repo : save(userId, recipientId)
-Repo-->>Svc : new Conversation
-Svc-->>Ctrl : normalized conversation
-Ctrl-->>Client : 201 JSON
-Note over Client,Repo : Subsequent listing includes last message and unseen counts
+participant Route as "Route"
+participant Ctrl as "Controller"
+participant Svc as "ConversationService"
+participant Repo as "ConversationRepository"
+Client->>Route : "POST /"
+Route->>Ctrl : "createConversation()"
+Ctrl->>Svc : "createConversation(userId, dto)"
+Svc->>Repo : "findConversationByUserDetails(userId, recipientId)"
+Repo-->>Svc : "existing conversation or null"
+alt "exists"
+Svc-->>Ctrl : "buildConversationResponse(existing)"
+else "not found"
+Svc->>Repo : "save(user1Id, user2Id)"
+Repo-->>Svc : "new conversation"
+Svc-->>Ctrl : "buildConversationResponse(new)"
+end
+Ctrl-->>Client : "201 Created + localized message"
 ```
 
 **Diagram sources**
-- [route.ts](file://src/modules/chat/conversation/route.ts#L1-L13)
-- [controller.ts](file://src/modules/chat/conversation/controller.ts#L1-L49)
-- [service.ts](file://src/modules/chat/conversation/service.ts#L16-L51)
-- [repo.ts](file://src/modules/chat/conversation/repo.ts#L64-L71)
+
+- [route.ts:8](../../../src/modules/chat/conversation/route.ts#L8)
+- [controller.ts:11](../../../src/modules/chat/conversation/controller.ts#L11)
+- [service.ts:19-75](../../../src/modules/chat/conversation/service.ts#L19-L75)
+- [repo.ts:14-79](../../../src/modules/chat/conversation/repo.ts#L14-L79)
 
 ## Detailed Component Analysis
 
-### Conversation Domain
+### Conversation Model
 
-#### Conversation Controller
-- Responsibilities:
-  - Create a conversation with validated DTO.
-  - List conversations with pagination and optional name filter.
-  - Delete a conversation by ID.
-- Behavior:
-  - Extracts user ID from request context.
-  - Uses localization helpers for success messages.
-  - Delegates to service layer for business logic.
-
-**Section sources**
-- [controller.ts](file://src/modules/chat/conversation/controller.ts#L7-L45)
-
-#### Conversation Service
-- Responsibilities:
-  - Retrieve conversation IDs for a user.
-  - Find a conversation by two user IDs.
-  - Create a conversation ensuring no duplicates and applying blocking/removed checks.
-  - List conversations with last message and pagination.
-  - Delete a conversation by ID.
-- Response Formatting:
-  - Builds item-level metadata including participant flags (blocked, removed) and last message details.
-  - Computes pagination with fixed page size and total counts.
-
-**Section sources**
-- [service.ts](file://src/modules/chat/conversation/service.ts#L8-L64)
-- [service.ts](file://src/modules/chat/conversation/service.ts#L100-L146)
-
-#### Conversation Repository
-- Responsibilities:
-  - Save a new conversation between two users.
-  - Find a conversation by user details or by user IDs.
-  - List conversations with last message, unseen message count, and flags.
-  - Delete a conversation by updating user-specific chat-cleared timestamps.
-- Key Features:
-  - Last message computed via lateral subquery with soft-delete and block-window filtering.
-  - Unseen message count considers soft-delete cutoff and active blocks.
-  - Name filtering via ILIKE on user full name.
-  - Pagination via LIMIT/OFFSET with totalCount derived from window function.
-
-**Section sources**
-- [repo.ts](file://src/modules/chat/conversation/repo.ts#L64-L71)
-- [repo.ts](file://src/modules/chat/conversation/repo.ts#L73-L225)
-- [repo.ts](file://src/modules/chat/conversation/repo.ts#L236-L248)
-
-#### Conversation DTO and Types
-- DTO enforces a valid UUID for recipient ID.
-- Filters define page number and optional name filter for listing.
-
-**Section sources**
-- [dto.ts](file://src/modules/chat/conversation/dto.ts#L3-L7)
-- [types.ts](file://src/modules/chat/conversation/types.ts#L1-L5)
-
-#### Conversation Model
-- Enforces that participants are distinct via a CHECK constraint.
-- Stores user-specific timestamps for clearing chat history.
-
-**Section sources**
-- [model.ts](file://src/modules/chat/conversation/model.ts#L12-L34)
-
-#### Routes
-- Exposes:
-  - POST /chat/conversations for creation with DTO validation.
-  - GET /chat/conversations for listing with pagination and optional name filter.
-  - DELETE /chat/conversations/:conversationId for deletion.
-
-**Section sources**
-- [route.ts](file://src/modules/chat/conversation/route.ts#L8-L10)
-
-### Message Domain
-
-#### Message Controller
-- Retrieves messages for a conversation and deletes a message by ID.
-
-**Section sources**
-- [message.controller.ts](file://src/modules/chat/message/controller.ts#L7-L29)
-
-#### Message Service
-- Retrieves messages for a conversation, groups them by date, and determines receiver’s online status and removal/block flags.
-- Saves single or batch messages and updates message statuses.
-
-**Section sources**
-- [message.service.ts](file://src/modules/chat/message/service.ts#L20-L91)
-- [message.service.ts](file://src/modules/chat/message/service.ts#L93-L135)
-
-#### Message Repository
-- Persists messages and updates statuses.
-- Queries messages for a conversation with soft-delete and block-window filtering, and computes flags for removal/block.
-
-**Section sources**
-- [message.repo.ts](file://src/modules/chat/message/repo.ts#L14-L21)
-- [message.repo.ts](file://src/modules/chat/message/repo.ts#L41-L151)
-
-#### Message Model
-- Links messages to conversation and users, supports text and media, and tracks status and seen timestamps.
-
-**Section sources**
-- [message.model.ts](file://src/modules/chat/message/model.ts#L6-L44)
-
-### Real-time and Events
-
-#### Socket Integration
-- Initializes Socket.IO with CORS, transport, and payload limits.
-- Applies authentication and payload-size middleware.
-- Registers connection handlers and disconnect/error callbacks.
-
-**Section sources**
-- [socket.ts](file://src/modules/chat/socket.ts#L21-L87)
-- [middleware.ts](file://src/modules/chat/middleware.ts#L6-L31)
-- [middleware.ts](file://src/modules/chat/middleware.ts#L58-L78)
-
-#### Conversation Join Event
-- On joining a conversation, marks all messages as seen for the current user and receiver.
-
-**Section sources**
-- [conversation.event.ts](file://src/modules/chat/events/conversation.event.ts#L4-L16)
-
-### Participant State Management
-
-#### Blocked Users
-- Tracks active blocks between users with unique constraint on active block.
-- Supports lookup of blocker IDs and blocked IDs.
-
-**Section sources**
-- [blocked-user.model.ts](file://src/modules/blocked-user/model.ts#L13-L38)
-- [blocked-user.repo.ts](file://src/modules/blocked-user/repo.ts#L21-L48)
-
-#### Removed Users
-- Tracks removals between users with uniqueness constraint.
-- Supports checking mutual removal status.
-
-**Section sources**
-- [removed-user.model.ts](file://src/modules/removed-user/model.ts#L12-L29)
-- [removed-user.repo.ts](file://src/modules/removed-user/repo.ts#L53-L79)
-
-### Conversation Lifecycle and State Management
-
-#### Creation Workflow
-- Validates recipient ID.
-- Checks existing conversation between users.
-- Applies blocking/removed checks via caches and participant state.
-- Persists and returns normalized conversation with flags.
+- Entity: conversations
+- Participants: user1 and user2 via ManyToOne relations to User.
+- Uniqueness: enforced by a composite unique constraint on user1 and user2.
+- Integrity: self-cascade delete on user removal; per-user chat-cleared timestamps enable archival.
+- Metadata: created_at timestamp.
 
 ```mermaid
-flowchart TD
-Start(["Create Conversation"]) --> Validate["Validate DTO<br/>recipientId"]
-Validate --> Exists{"Existing conversation?"}
-Exists --> |Yes| ReturnExisting["Return existing normalized"]
-Exists --> |No| BlockChecks["Check blocking/removed states"]
-BlockChecks --> Persist["Save conversation"]
-Persist --> LoadNew["Load new conversation"]
-LoadNew --> Normalize["Build normalized response"]
-ReturnExisting --> End(["Done"])
-Normalize --> End
+classDiagram
+class Conversation {
++string id
++User user1
++User user2
++Date user1ChatClearedAt
++Date user2ChatClearedAt
++Date createdAt
+}
+class User {
++string id
++string full_name
+}
+Conversation --> User : "user1"
+Conversation --> User : "user2"
 ```
 
 **Diagram sources**
-- [service.ts](file://src/modules/chat/conversation/service.ts#L16-L51)
-- [repo.ts](file://src/modules/chat/conversation/repo.ts#L64-L71)
 
-#### Deletion/Restoration Semantics
-- Deletion is implemented as soft-delete by updating user-specific chat-cleared timestamps.
-- Restoration occurs implicitly by clearing the user’s chat-cleared timestamp (not exposed as a separate endpoint).
+- [model.ts:16-36](../../../src/modules/chat/conversation/model.ts#L16-L36)
+
+**Section sources**
+
+- [model.ts:13-37](../../../src/modules/chat/conversation/model.ts#L13-L37)
+
+### Conversation Repository
+
+- findConversationByUserDetails: Returns a single conversation with associated user metadata and primary photo URL.
+- findConversationByUserIds: TypeORM-based lookup supporting bidirectional ordering.
+- save: Inserts a conversation with conflict resolution returning the row.
+- findConversationsWithLastMessageByUserId: Complex query computing:
+  - Last message content (decrypted) and metadata.
+  - Unread message count per user with soft-delete and block-window filtering.
+  - Blocked/removed flags for both directions.
+  - Pagination via limit/offset.
+- findConversationIdsByUserId: Retrieves all conversation IDs for a user.
+- deleteConversationById: Archives a conversation by setting per-user chat-cleared timestamps.
+- isUserParticipant: Confirms membership for a given conversation.
 
 ```mermaid
 flowchart TD
-DStart(["Delete Conversation"]) --> Update["UPDATE chat_cleared_at for user"]
-Update --> DEnd(["Done"])
+Start(["deleteConversationById(userId, conversationId)"]) --> Check["Verify user is participant"]
+Check --> Update["UPDATE conversations SET user_1_chat_cleared_at / user_2_chat_cleared_at = NOW() WHERE id = ... AND user = userId"]
+Update --> Done(["Archived for user"])
 ```
 
 **Diagram sources**
-- [repo.ts](file://src/modules/chat/conversation/repo.ts#L236-L248)
 
-#### Real-time Seen Updates
-- On joining a conversation, marks all messages as seen for the current user.
+- [repo.ts:254-266](../../../src/modules/chat/conversation/repo.ts#L254-L266)
+
+**Section sources**
+
+- [repo.ts:14-278](../../../src/modules/chat/conversation/repo.ts#L14-L278)
+
+### Conversation Service
+
+- getConversationIdsByUserId: Delegates to repository.
+- getConversationByUserIds: Delegates to repository.
+- createConversation:
+  - Checks for existing conversation.
+  - Validates block/removed status using cache-first strategy with fallback to services.
+  - Returns a normalized response with conversationId, timestamps, and user metadata.
+- getConversationsByUserId:
+  - Fetches paginated list with last message and unread counts.
+  - Builds pagination metadata (page, pageSize, total, totalPages, hasNextPage, hasPrevPage).
+- deleteConversationById: Delegates to repository.
+- isUserParticipant: Delegates to repository.
+- Response builders:
+  - buildConversationResponse: Lightweight DTO for a single conversation.
+  - formatConversationsResponse: Applies pagination and computes totals.
+  - buildConversationListItem: Formats list items with decrypted last message and unread counts.
 
 ```mermaid
 sequenceDiagram
 participant Client as "Client"
-participant Event as "ConversationEvent"
-participant MsgSvc as "MessageService"
-participant MsgRepo as "MessageRepository"
-Client->>Event : joinConversation(userId, {conversationId})
-Event->>MsgSvc : markAllMessagesAsSeenOfConversation(conversationId, userId)
-MsgSvc->>MsgRepo : updateAllMessagesStatusByConversationId(...)
-MsgRepo-->>MsgSvc : ok
-MsgSvc-->>Event : ok
-Event-->>Client : {conversationId}
+participant Ctrl as "Controller"
+participant Svc as "ConversationService"
+participant Repo as "ConversationRepository"
+participant Cache as "BlockCache/RemovedCache"
+participant BUSSvc as "blockUserService/removeUserService"
+Client->>Ctrl : "GET /?page&name"
+Ctrl->>Svc : "getConversationsByUserId(userId, filters)"
+Svc->>Repo : "findConversationsWithLastMessageByUserId(userId, filters)"
+Repo-->>Svc : "rows with last message, unread counts, flags"
+Svc->>Svc : "formatConversationsResponse(rows, filters)"
+Svc-->>Ctrl : "data + pagination"
+Ctrl-->>Client : "200 OK + localized message"
 ```
 
 **Diagram sources**
-- [conversation.event.ts](file://src/modules/chat/events/conversation.event.ts#L5-L16)
-- [message.service.ts](file://src/modules/chat/message/service.ts#L125-L131)
-- [message.repo.ts](file://src/modules/chat/message/repo.ts#L27-L39)
+
+- [controller.ts:25-44](../../../src/modules/chat/conversation/controller.ts#L25-L44)
+- [service.ts:77-84](../../../src/modules/chat/conversation/service.ts#L77-L84)
+- [repo.ts:81-243](../../../src/modules/chat/conversation/repo.ts#L81-L243)
+- [service.ts:128-151](../../../src/modules/chat/conversation/service.ts#L128-L151)
+
+**Section sources**
+
+- [service.ts:10-176](../../../src/modules/chat/conversation/service.ts#L10-L176)
+
+### Conversation Controller and Routes
+
+- POST /: Validates DTO, extracts user from request, calls service, returns localized success message.
+- GET /: Extracts page and optional name filters, calls service, returns data and pagination.
+- DELETE /: Validates path param, calls service, returns localized success message.
+
+```mermaid
+sequenceDiagram
+participant Client as "Client"
+participant Route as "Route"
+participant Ctrl as "Controller"
+participant Svc as "ConversationService"
+Client->>Route : "DELETE / : conversationId"
+Route->>Ctrl : "deleteConversationById()"
+Ctrl->>Svc : "deleteConversationById(userId, conversationId)"
+Svc-->>Ctrl : "void"
+Ctrl-->>Client : "200 OK + localized message"
+```
+
+**Diagram sources**
+
+- [route.ts:10](../../../src/modules/chat/conversation/route.ts#L10)
+- [controller.ts:50-65](../../../src/modules/chat/conversation/controller.ts#L50-L65)
+- [service.ts:86-88](../../../src/modules/chat/conversation/service.ts#L86-L88)
+
+**Section sources**
+
+- [route.ts:1-13](../../../src/modules/chat/conversation/route.ts#L1-L13)
+- [controller.ts:1-69](../../../src/modules/chat/conversation/controller.ts#L1-L69)
+
+### DTOs and Validation
+
+- CreateConversationDto: recipientId must be a non-empty UUID v4.
+
+**Section sources**
+
+- [dto.ts:3-7](../../../src/modules/chat/conversation/dto.ts#L3-L7)
+
+### Real-Time Conversation Updates
+
+- Socket initialization and middleware:
+  - Authentication via JWT from handshake auth or Authorization header.
+  - Payload size guard to prevent oversized events.
+- MessageEvent:
+  - Validates sender identity and room membership.
+  - Checks removal/block status via cache and services.
+  - Acknowledges immediately, encrypts content, and enqueues message processing.
+  - Emits typing, delivered, seen, and new-message events.
+- ConversationEvent:
+  - Validates participantship before allowing a user to join a conversation.
+  - Marks all messages as seen upon join.
+
+```mermaid
+sequenceDiagram
+participant Client as "Client"
+participant WS as "SocketManager"
+participant ME as "MessageEvent"
+participant MP as "MessageProducer"
+participant IO as "Socket.IO"
+Client->>WS : "Connect with JWT"
+WS->>ME : "Register handlers"
+Client->>ME : "sendMessage({conversationId, senderId, receiverId, message})"
+ME->>ME : "Validate sender identity and room membership"
+ME->>MP : "Produce encrypted message with status based on presence"
+MP-->>ME : "Queued"
+ME-->>IO : "Emit 'new-message' if receiver online"
+IO-->>Client : "Receive message ack and live updates"
+```
+
+**Diagram sources**
+
+- [socket.ts:35-83](../../../src/modules/chat/socket.ts#L35-L83)
+- [middleware.ts:6-31](../../../src/modules/chat/middleware.ts#L6-L31)
+- [message.event.ts:48-145](../../../src/modules/chat/events/message.event.ts#L48-L145)
+
+**Section sources**
+
+- [socket.ts:1-111](../../../src/modules/chat/socket.ts#L1-L111)
+- [middleware.ts:1-99](../../../src/modules/chat/middleware.ts#L1-L99)
+- [message.event.ts:1-249](../../../src/modules/chat/events/message.event.ts#L1-L249)
+- [conversation.event.ts:1-23](../../../src/modules/chat/events/conversation.event.ts#L1-L23)
 
 ## Dependency Analysis
-- Controllers depend on services.
-- Services depend on repositories and cache utilities.
-- Repositories depend on TypeORM and shared data source.
-- Real-time layer depends on Socket.IO and middleware.
-- Conversation listing and messaging queries rely on participant state tables (blocked_users, removed_users) and soft-delete semantics.
+
+- Controller depends on Service.
+- Service depends on Repository and external caches/services for block/removed checks.
+- Repository depends on TypeORM DataSource and environment configuration.
+- Real-time components depend on Socket.IO, middleware, and event handlers.
+- DTOs are consumed by routes and validated by middleware.
 
 ```mermaid
 graph LR
-CTRL["Conversation Controller"] --> SVC["Conversation Service"]
-MSGCTRL["Message Controller"] --> MSVC["Message Service"]
-SVC --> REPO["Conversation Repository"]
-MSVC --> MSGREPO["Message Repository"]
-REPO --> MODEL["Conversation Model"]
-MSGREPO --> MSGMODEL["Message Model"]
-EVT["Conversation Event"] --> MSVC
-SOCK["Socket Manager"] --> MW["Socket Middleware"]
-SVC -. uses .-> BUREPO["BlockedUser Repo"]
-SVC -. uses .-> RUREPO["RemovedUser Repo"]
+Ctrl["Controller"] --> Svc["Service"]
+Svc --> Repo["Repository"]
+Repo --> DS["AppDataSource"]
+Svc --> Cache["BlockCache/RemovedCache"]
+Svc --> BUSSvc["blockUserService/removeUserService"]
+WS["SocketManager"] --> ME["MessageEvent"]
+WS --> CE["ConversationEvent"]
+ME --> MP["MessageProducer"]
 ```
 
 **Diagram sources**
-- [controller.ts](file://src/modules/chat/conversation/controller.ts#L1-L49)
-- [service.ts](file://src/modules/chat/conversation/service.ts#L1-L10)
-- [repo.ts](file://src/modules/chat/conversation/repo.ts#L1-L12)
-- [message.controller.ts](file://src/modules/chat/message/controller.ts#L1-L33)
-- [message.service.ts](file://src/modules/chat/message/service.ts#L1-L5)
-- [message.repo.ts](file://src/modules/chat/message/repo.ts#L1-L6)
-- [conversation.event.ts](file://src/modules/chat/events/conversation.event.ts#L1-L18)
-- [socket.ts](file://src/modules/chat/socket.ts#L1-L98)
-- [middleware.ts](file://src/modules/chat/middleware.ts#L1-L79)
-- [blocked-user.repo.ts](file://src/modules/blocked-user/repo.ts#L1-L10)
-- [removed-user.repo.ts](file://src/modules/removed-user/repo.ts#L1-L10)
+
+- [controller.ts:1-69](../../../src/modules/chat/conversation/controller.ts#L1-L69)
+- [service.ts:1-180](../../../src/modules/chat/conversation/service.ts#L1-L180)
+- [repo.ts:1-282](../../../src/modules/chat/conversation/repo.ts#L1-L282)
+- [socket.ts:1-111](../../../src/modules/chat/socket.ts#L1-L111)
+- [message.event.ts:1-249](../../../src/modules/chat/events/message.event.ts#L1-L249)
+- [conversation.event.ts:1-23](../../../src/modules/chat/events/conversation.event.ts#L1-L23)
 
 **Section sources**
-- [controller.ts](file://src/modules/chat/conversation/controller.ts#L1-L49)
-- [service.ts](file://src/modules/chat/conversation/service.ts#L1-L10)
-- [repo.ts](file://src/modules/chat/conversation/repo.ts#L1-L12)
-- [message.controller.ts](file://src/modules/chat/message/controller.ts#L1-L33)
-- [message.service.ts](file://src/modules/chat/message/service.ts#L1-L5)
-- [message.repo.ts](file://src/modules/chat/message/repo.ts#L1-L6)
-- [conversation.event.ts](file://src/modules/chat/events/conversation.event.ts#L1-L18)
-- [socket.ts](file://src/modules/chat/socket.ts#L1-L98)
-- [middleware.ts](file://src/modules/chat/middleware.ts#L1-L79)
-- [blocked-user.repo.ts](file://src/modules/blocked-user/repo.ts#L1-L10)
-- [removed-user.repo.ts](file://src/modules/removed-user/repo.ts#L1-L10)
+
+- [controller.ts:1-69](../../../src/modules/chat/conversation/controller.ts#L1-L69)
+- [service.ts:1-180](../../../src/modules/chat/conversation/service.ts#L1-L180)
+- [repo.ts:1-282](../../../src/modules/chat/conversation/repo.ts#L1-L282)
+- [socket.ts:1-111](../../../src/modules/chat/socket.ts#L1-L111)
+- [message.event.ts:1-249](../../../src/modules/chat/events/message.event.ts#L1-L249)
+- [conversation.event.ts:1-23](../../../src/modules/chat/events/conversation.event.ts#L1-L23)
 
 ## Performance Considerations
-- Pagination: Fixed page size of 10 with totalCount derived from window function; suitable for moderate traffic.
-- Last message and unseen counts: Computed via lateral subqueries and correlated subqueries; ensure appropriate indexing on messages and conversations.
-- Soft-delete filters: Use of chat-cleared timestamps avoids scanning entire history post-clear.
-- Blocking windows: EXISTS checks against blocked_users reduce visibility of messages during active blocks.
-- Payload limits: Socket.IO payload size guard prevents oversized events.
+
+- Query optimization:
+  - Repository uses a single complex SQL query to compute last message, unread counts, and flags in one pass.
+  - Uses LATERAL JOIN for last message and EXISTS checks for block/removed flags to avoid N+1 patterns.
+- Pagination:
+  - Fixed page size of 10 with totalCount derived via window function.
+- Archival:
+  - Soft-archive via per-user cleared timestamps avoids data loss and supports efficient filtering.
+- Caching:
+  - Block/removed checks use cache first, falling back to services to reduce DB load.
+- Real-time:
+  - Immediate acknowledgments and conditional presence-based status minimize latency.
 
 [No sources needed since this section provides general guidance]
 
 ## Troubleshooting Guide
-- Authentication errors in Socket.IO:
-  - Ensure a valid token is provided in handshake auth or Authorization header.
-  - Token verification failures will trigger authentication errors.
+
+- Authentication failures in WebSocket:
+  - Ensure a valid JWT is provided in handshake auth or Authorization header.
+  - Check token signature against configured secret.
+- Unauthorized sender identity:
+  - Message sending requires senderId to match authenticated userId.
+- Not a participant:
+  - Joining a conversation requires being a participant; otherwise throws an error.
 - Payload too large:
-  - Socket.IO emits a payload-error event when payload exceeds configured limit.
-- Conversation creation fails:
-  - Verify recipientId is a valid UUID.
-  - Check blocking/removed states; blocked users or removed recipients will affect visibility.
-- Messages not appearing:
-  - Confirm chat was not cleared by the user (soft-delete cutoff).
-  - Check active blocks that may hide messages.
-- Unseen counters incorrect:
-  - Ensure message statuses are properly updated and not filtered by soft-delete or block windows.
+  - Socket payload size guard emits a structured error; upload large media via HTTP endpoints.
+- Conversation deletion:
+  - Only participants can delete; deletion archives the conversation for the user.
 
 **Section sources**
-- [middleware.ts](file://src/modules/chat/middleware.ts#L10-L31)
-- [middleware.ts](file://src/modules/chat/middleware.ts#L58-L78)
-- [dto.ts](file://src/modules/chat/conversation/dto.ts#L3-L7)
-- [repo.ts](file://src/modules/chat/conversation/repo.ts#L113-L124)
-- [message.repo.ts](file://src/modules/chat/message/repo.ts#L129-L143)
+
+- [middleware.ts:6-31](../../../src/modules/chat/middleware.ts#L6-L31)
+- [message.event.ts:58-63](../../../src/modules/chat/events/message.event.ts#L58-L63)
+- [conversation.event.ts:7-15](../../../src/modules/chat/events/conversation.event.ts#L7-L15)
+- [middleware.ts:58-99](../../../src/modules/chat/middleware.ts#L58-L99)
+- [repo.ts:254-266](../../../src/modules/chat/conversation/repo.ts#L254-L266)
 
 ## Conclusion
-The conversation management feature provides robust CRUD-like operations for conversations, integrates real-time seen updates, and enforces privacy via blocking and removal states. Last message tracking and unread counters are computed efficiently with SQL-level filters for soft-delete and block windows. Pagination and search capabilities enable scalable browsing of conversation lists.
+
+The conversation management system integrates robust persistence, efficient query composition, strict access control, and real-time capabilities. It supports creation, participant validation, archival, and rich list views with last message and unread indicators. Real-time messaging ensures immediate feedback and seamless user experiences while maintaining strong privacy controls.
 
 [No sources needed since this section summarizes without analyzing specific files]
 
 ## Appendices
 
-### API Endpoints Summary
-- POST /chat/conversations
-  - Description: Create a conversation with a recipient.
-  - Body: recipientId (UUID).
-  - Response: Normalized conversation with participant flags and metadata.
-- GET /chat/conversations
-  - Description: List conversations for a user.
-  - Query: page (number, default 1), name (optional text filter).
-  - Response: data (list of conversations), pagination (page, pageSize, total, totalPages, hasNextPage, hasPrevPage).
-- DELETE /chat/conversations/:conversationId
-  - Description: Delete a conversation (soft-delete by clearing user chat history).
-  - Response: Success message.
+### Practical Examples
+
+- Create a conversation
+  - Endpoint: POST /
+  - Request body: { recipientId: "<uuid>" }
+  - Behavior: Returns existing or newly created conversation with user metadata and flags.
+
+- List conversations with pagination and filters
+  - Endpoint: GET /
+  - Query params: page (default 1), name (optional)
+  - Behavior: Returns data array and pagination metadata.
+
+- Archive/delete a conversation
+  - Endpoint: DELETE /:conversationId
+  - Behavior: Archives the conversation for the requesting user.
+
+- Join a conversation (real-time)
+  - Event: join-conversation
+  - Payload: { conversationId }
+  - Behavior: Validates participantship and marks messages as seen.
+
+- Send a message (real-time)
+  - Event: send-message
+  - Payload: { conversationId, senderId, receiverId, message, media? }
+  - Behavior: Validates identity and room membership, acknowledges immediately, and enqueues processing.
 
 **Section sources**
-- [route.ts](file://src/modules/chat/conversation/route.ts#L8-L10)
-- [controller.ts](file://src/modules/chat/conversation/controller.ts#L7-L45)
-- [service.ts](file://src/modules/chat/conversation/service.ts#L100-L123)
-- [repo.ts](file://src/modules/chat/conversation/repo.ts#L236-L248)
 
-### Conversation Metadata and Flags
-- Conversation-level:
-  - conversationId, user.id, user.name, user.profilePicture, createdAt.
-  - Flags: isBlocked, isBlockedByReceiver, isRemoved, isRemovedByReceiver.
-- Last message:
-  - id, message, type, status, createdAt, unseenMessageCount.
-- Pagination:
-  - page, pageSize=10, total, totalPages, hasNextPage, hasPrevPage.
+- [route.ts:8-10](../../../src/modules/chat/conversation/route.ts#L8-L10)
+- [controller.ts:7-65](../../../src/modules/chat/conversation/controller.ts#L7-L65)
+- [conversation.event.ts:6-21](../../../src/modules/chat/events/conversation.event.ts#L6-L21)
+- [message.event.ts:48-145](../../../src/modules/chat/events/message.event.ts#L48-L145)
 
-**Section sources**
-- [service.ts](file://src/modules/chat/conversation/service.ts#L71-L98)
-- [service.ts](file://src/modules/chat/conversation/service.ts#L125-L146)
+### Privacy and Access Control
 
-### Search, Filtering, and Pagination
-- Name filter: ILIKE on user full name.
-- Pagination: LIMIT 10, OFFSET calculated from page.
-- Ordering: Last message created_at descending (nulls last).
+- Participant checks:
+  - Repository enforces membership via user1/user2 conditions.
+  - Service validates participantship before join operations.
+- Visibility filters:
+  - Repository excludes messages inside active block windows and before per-user chat-cleared timestamps.
+- Archival:
+  - Per-user chat-cleared timestamps effectively hide conversation history for that user without deleting data.
 
 **Section sources**
-- [repo.ts](file://src/modules/chat/conversation/repo.ts#L204-L216)
 
-### Deletion, Archiving, and Restoration
-- Deletion: Soft-delete via UPDATE chat_cleared_at for the user.
-- Restoration: Not exposed as a dedicated endpoint; implicit when chat-cleared timestamps are cleared at the persistence layer.
-
-**Section sources**
-- [repo.ts](file://src/modules/chat/conversation/repo.ts#L236-L248)
-
-### Real-time Integration Notes
-- Socket.IO initialization with authentication and payload guards.
-- On join, messages are marked as seen and user activity status is updated.
-
-**Section sources**
-- [socket.ts](file://src/modules/chat/socket.ts#L21-L87)
-- [conversation.event.ts](file://src/modules/chat/events/conversation.event.ts#L5-L16)
+- [repo.ts:214-234](../../../src/modules/chat/conversation/repo.ts#L214-L234)
+- [repo.ts:254-266](../../../src/modules/chat/conversation/repo.ts#L254-L266)
+- [conversation.event.ts:13-18](../../../src/modules/chat/events/conversation.event.ts#L13-L18)

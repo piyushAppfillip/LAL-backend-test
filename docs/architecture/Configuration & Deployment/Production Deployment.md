@@ -2,357 +2,483 @@
 
 <cite>
 **Referenced Files in This Document**
-- [Dockerfile](file://Dockerfile)
-- [docker-compose.yml](file://docker-compose.yml)
-- [ecosystem.config.json](file://ecosystem.config.json)
-- [package.json](file://package.json)
-- [.github/workflows/deploy.yml](file://.github/workflows/deploy.yml)
-- [build/app.js](file://build/app.js)
-- [build/server.js](file://build/server.js)
-- [.env](file://.env)
-- [src/config/env.config.ts](file://src/config/env.config.ts)
-- [src/config/data-source.ts](file://src/config/data-source.ts)
-- [src/config/redis.config.ts](file://src/config/redis.config.ts)
-- [src/config/sentry.config.ts](file://src/config/sentry.config.ts)
-- [src/modules/chat/socket.ts](file://src/modules/chat/socket.ts)
-- [src/queues/message/index.ts](file://src/queues/message/index.ts)
-- [src/queues/notification/notification.consumer.ts](file://src/queues/notification/notification.consumer.ts)
-- [src/queues/announcement/announcement.consumer.ts](file://src/queues/announcement/announcement.consumer.ts)
+- [ecosystem.config.json](../../../ecosystem.config.json)
+- [Dockerfile](../../../Dockerfile)
+- [docker-compose.yml](../../../docker-compose.yml)
+- [package.json](../../../package.json)
+- [.npmrc](../../../.npmrc)
+- [src/server.ts](../../../src/server.ts)
+- [src/app.ts](../../../src/app.ts)
+- [src/config/env.config.ts](../../../src/config/env.config.ts)
+- [src/config/data-source.ts](../../../src/config/data-source.ts)
+- [src/config/redis.config.ts](../../../src/config/redis.config.ts)
+- [src/config/winston.config.ts](../../../src/config/winston.config.ts)
+- [src/config/sentry.config.ts](../../../src/config/sentry.config.ts)
+- [src/middlewares/logging.middleware.ts](../../../src/middlewares/logging.middleware.ts)
+- [docs/architecture/Configuration & Deployment/Production Deployment.md](../../../docs/architecture/Configuration & Deployment/Production Deployment.md)
+- [docs/architecture/Configuration & Deployment/Monitoring & Logging.md](../../../docs/architecture/Configuration & Deployment/Monitoring & Logging.md)
 </cite>
 
-## Update Summary
-**Changes Made**
-- Added comprehensive Docker containerization infrastructure with multi-stage Node.js 22 Alpine builds
-- Integrated docker-compose.yml for local development and testing environments
-- Enhanced production deployment configuration with container-first approach
-- Updated environment variable handling for containerized deployments
-- Modified PM2 ecosystem configuration for optimal container performance
-
 ## Table of Contents
+
 1. [Introduction](#introduction)
-2. [Containerized Architecture Overview](#containerized-architecture-overview)
-3. [Docker Containerization](#docker-containerization)
-4. [Multi-Stage Docker Build](#multi-stage-docker-build)
-5. [Docker Compose Configuration](#docker-compose-configuration)
-6. [PM2 Ecosystem Configuration](#pm2-ecosystem-configuration)
-7. [Environment Variable Management](#environment-variable-management)
-8. [Production Deployment Strategies](#production-deployment-strategies)
-9. [Container Orchestration Options](#container-orchestration-options)
-10. [Performance Considerations](#performance-considerations)
-11. [Troubleshooting Guide](#troubleshooting-guide)
-12. [Conclusion](#conclusion)
-13. [Appendices](#appendices)
+2. [Project Structure](#project-structure)
+3. [Core Components](#core-components)
+4. [Architecture Overview](#architecture-overview)
+5. [Detailed Component Analysis](#detailed-component-analysis)
+6. [Dependency Analysis](#dependency-analysis)
+7. [Performance Considerations](#performance-considerations)
+8. [Troubleshooting Guide](#troubleshooting-guide)
+9. [Conclusion](#conclusion)
+10. [Appendices](#appendices)
 
 ## Introduction
-This document provides comprehensive production deployment guidance for the Look-A-Like Match platform with a focus on modern containerized deployment strategies. The platform now features a complete Docker containerization infrastructure with multi-stage builds, optimized for production environments using Node.js 22 Alpine Linux. This includes PM2 ecosystem configuration, container orchestration options, CI/CD pipelines, and best practices for zero-downtime deployments.
 
-## Containerized Architecture Overview
-The platform now operates on a container-first architecture with Docker as the primary deployment vehicle. The system consists of a multi-stage Docker build that produces a lean production image, complemented by docker-compose for development and testing environments.
+This document provides a comprehensive production deployment guide for the LAL platform. It covers PM2 process manager configuration, cluster mode, process monitoring, and automatic restarts. It explains load balancing strategies, horizontal scaling, and blue-green deployment techniques. It details production server setup including Node.js optimization, memory management, and performance tuning. It also covers reverse proxy configuration, SSL/TLS termination, and security hardening measures. Practical examples of deployment scripts, rollback procedures, and zero-downtime deployments are included. CI/CD pipeline integration, automated testing, and deployment automation are addressed. Infrastructure requirements, capacity planning, and cost optimization strategies are explained, along with monitoring, performance profiling, and troubleshooting production issues.
+
+## Project Structure
+
+The LAL backend is a Node.js/Express application with TypeScript, Postgres, Redis, and real-time capabilities via Socket.IO. Production deployment artifacts include:
+
+- PM2 ecosystem configuration for process management and clustering
+- Dockerfile and docker-compose for containerization and orchestration
+- Environment validation and configuration
+- Winston-based logging and Sentry-based error tracking and profiling
+- Application bootstrap wiring database, Redis, sockets, and queue consumers
 
 ```mermaid
 graph TB
 subgraph "Container Runtime"
-Docker["Docker Engine"]
-Dockerfile["Multi-Stage Dockerfile<br/>Node.js 22 Alpine"]
-Compose["Docker Compose<br/>Local Development"]
-PM2["PM2 Daemon<br/>Cluster Mode"]
-NodeApp["Node.js Application<br/>Express + Socket.IO"]
+A["PM2 (ecosystem.config.json)"]
+B["Node.js App (src/server.ts)"]
+C["Express App (src/app.ts)"]
 end
 subgraph "Infrastructure"
-Redis["Redis"]
-Postgres["PostgreSQL"]
-Sentry["Sentry"]
+D["Postgres (docker-compose.yml)"]
+E["Redis (docker-compose.yml)"]
 end
-subgraph "CI/CD"
-GH["GitHub Actions"]
-Repo["Repository"]
+subgraph "Observability"
+F["Winston (src/config/winston.config.ts)"]
+G["Sentry (src/config/sentry.config.ts)"]
 end
-GH --> Repo
-Docker --> Dockerfile
-Docker --> Compose
-Compose --> PM2
-PM2 --> NodeApp
-NodeApp --> Redis
-NodeApp --> Postgres
-NodeApp --> Sentry
+A --> B
+B --> C
+B --> D
+B --> E
+C --> F
+C --> G
 ```
 
 **Diagram sources**
-- [Dockerfile](file://Dockerfile#L1-L22)
-- [docker-compose.yml](file://docker-compose.yml#L1-L8)
-- [ecosystem.config.json](file://ecosystem.config.json#L1-L18)
-- [build/server.js](file://build/server.js#L1-L33)
-- [src/config/redis.config.ts](file://src/config/redis.config.ts#L1-L25)
-- [src/config/data-source.ts](file://src/config/data-source.ts#L1-L70)
-- [src/config/sentry.config.ts](file://src/config/sentry.config.ts#L1-L73)
-- [.github/workflows/deploy.yml](file://.github/workflows/deploy.yml#L1-L101)
+
+- [ecosystem.config.json:1-18](../../../ecosystem.config.json#L1-L18)
+- [src/server.ts:1-39](../../../src/server.ts#L1-L39)
+- [src/app.ts:1-76](../../../src/app.ts#L1-L76)
+- [docker-compose.yml:1-36](../../../docker-compose.yml#L1-L36)
+- [src/config/winston.config.ts:1-32](../../../src/config/winston.config.ts#L1-L32)
+- [src/config/sentry.config.ts:1-73](../../../src/config/sentry.config.ts#L1-L73)
 
 **Section sources**
-- [Dockerfile](file://Dockerfile#L1-L22)
-- [docker-compose.yml](file://docker-compose.yml#L1-L8)
-- [ecosystem.config.json](file://ecosystem.config.json#L1-L18)
-- [package.json](file://package.json#L1-L108)
 
-## Docker Containerization
-The platform now includes comprehensive Docker containerization with a multi-stage build process designed for optimal production performance and security. The Dockerfile utilizes Node.js 22 Alpine Linux as the base image, providing a lightweight foundation while maintaining full functionality.
+- [ecosystem.config.json:1-18](../../../ecosystem.config.json#L1-L18)
+- [Dockerfile:1-23](../../../Dockerfile#L1-L23)
+- [docker-compose.yml:1-36](../../../docker-compose.yml#L1-L36)
+- [src/server.ts:1-39](../../../src/server.ts#L1-L39)
+- [src/app.ts:1-76](../../../src/app.ts#L1-L76)
 
-Key containerization features:
-- Multi-stage build process for optimal image size and security
-- Node.js 22 Alpine Linux base image for reduced attack surface
-- Optimized production dependencies with dev dependencies excluded
-- Standardized port exposure (3000) for container networking
-- Environment variable injection via docker-compose
+## Core Components
+
+- PM2 process manager with cluster mode and multiple instances
+- Docker-based containerization with multi-stage build
+- Environment validation and configuration
+- Winston logging with daily rotation and retention
+- Sentry error tracking and performance profiling
+- Express application with health endpoint and global error handling
+- Postgres data source with connection pooling
+- Redis client with retry strategy and connection verification
 
 **Section sources**
-- [Dockerfile](file://Dockerfile#L1-L22)
-- [docker-compose.yml](file://docker-compose.yml#L1-L8)
 
-## Multi-Stage Docker Build
-The Dockerfile implements a sophisticated two-stage build process:
+- [ecosystem.config.json:1-18](../../../ecosystem.config.json#L1-L18)
+- [Dockerfile:1-23](../../../Dockerfile#L1-L23)
+- [src/config/env.config.ts:1-198](../../../src/config/env.config.ts#L1-L198)
+- [src/config/winston.config.ts:1-32](../../../src/config/winston.config.ts#L1-L32)
+- [src/config/sentry.config.ts:1-73](../../../src/config/sentry.config.ts#L1-L73)
+- [src/app.ts:1-76](../../../src/app.ts#L1-L76)
+- [src/config/data-source.ts:1-73](../../../src/config/data-source.ts#L1-L73)
+- [src/config/redis.config.ts:1-29](../../../src/config/redis.config.ts#L1-L29)
 
-**Builder Stage (node:22-alpine)**
-- Installs all dependencies including dev dependencies
-- Compiles TypeScript to JavaScript
-- Creates the build artifacts in the build directory
+## Architecture Overview
 
-**Runner Stage (node:22-alpine)**
-- Installs only production dependencies (--omit=dev)
-- Copies compiled build artifacts from builder stage
-- Sets up production-ready environment
-
-This approach reduces final image size significantly while ensuring all build dependencies are available during compilation.
+The production runtime integrates PM2-managed Node.js processes inside Docker containers. The application initializes database and Redis connections, starts the HTTP server, and launches queue consumers. Observability is handled by Winston for structured logs and Sentry for error tracking and profiling. The docker-compose stack provisions Postgres and Redis alongside the backend service.
 
 ```mermaid
 sequenceDiagram
-participant Dev as "Development Stage"
-participant Builder as "Builder Container"
-participant Runner as "Runner Container"
-participant Prod as "Production Container"
-Dev->>Builder : Copy source code + package.json
-Builder->>Builder : npm install (all dependencies)
-Builder->>Builder : npm run build (TypeScript -> JS)
-Builder->>Runner : Copy build artifacts
-Runner->>Runner : npm install --omit=dev
-Runner->>Prod : Final production image
+participant PM2 as "PM2"
+participant Node as "Node.js App"
+participant Express as "Express App"
+participant DB as "Postgres"
+participant RDS as "Redis"
+participant Win as "Winston"
+participant Sen as "Sentry"
+PM2->>Node : "Start process"
+Node->>Express : "Initialize app"
+Node->>DB : "Initialize DataSource"
+Node->>RDS : "Connect Redis"
+Node->>Express : "Listen on PORT"
+Node->>Win : "Log startup"
+Node->>Sen : "Initialize Sentry"
+Node->>Node : "Start queue consumers"
+Express-->>Client : "Serve /health and routes"
 ```
 
 **Diagram sources**
-- [Dockerfile](file://Dockerfile#L1-L22)
+
+- [ecosystem.config.json:1-18](../../../ecosystem.config.json#L1-L18)
+- [src/server.ts:1-39](../../../src/server.ts#L1-L39)
+- [src/config/data-source.ts:1-73](../../../src/config/data-source.ts#L1-L73)
+- [src/config/redis.config.ts:1-29](../../../src/config/redis.config.ts#L1-L29)
+- [src/config/winston.config.ts:1-32](../../../src/config/winston.config.ts#L1-L32)
+- [src/config/sentry.config.ts:1-73](../../../src/config/sentry.config.ts#L1-L73)
+
+## Detailed Component Analysis
+
+### PM2 Process Manager Configuration
+
+- Cluster mode: Multiple Node.js workers per container for multi-core utilization
+- Instances: Configurable number of workers; default is single instance in current config
+- Environment: NODE_ENV and PORT explicitly set for production
+- Logging: Separate files for stdout/stderr with timestamps
+- Restart policies: Enable PM2 restart on failure and memory threshold
+
+```mermaid
+flowchart TD
+Start(["PM2 Start"]) --> Mode["Cluster Mode"]
+Mode --> Workers["Spawn Worker Processes"]
+Workers --> Env["Load Environment Variables"]
+Env --> Logs["Configure Log Files"]
+Logs --> Run["Run Application"]
+Run --> Mon["Monitor Health"]
+Mon --> Restart{"Crash/Restart?"}
+Restart --> |Yes| RestartProc["Restart Worker"]
+Restart --> |No| Mon
+```
+
+**Diagram sources**
+
+- [ecosystem.config.json:1-18](../../../ecosystem.config.json#L1-L18)
 
 **Section sources**
-- [Dockerfile](file://Dockerfile#L1-L22)
 
-## Docker Compose Configuration
-The docker-compose.yml provides a streamlined development and testing environment configuration:
+- [ecosystem.config.json:1-18](../../../ecosystem.config.json#L1-L18)
 
-- **Service Definition**: Single service named "app"
-- **Build Context**: Uses current directory (.) for build context
-- **Port Mapping**: Maps host port 3000 to container port 3000
-- **Environment Injection**: Loads environment variables from .env file
-- **Production Ready**: Designed for both development and production scenarios
+### Load Balancing and Horizontal Scaling
 
-This configuration enables rapid deployment and testing of the application in isolated container environments.
+- PM2 cluster mode distributes requests across workers
+- Scale horizontally by increasing container replicas behind a load balancer
+- Use health checks (/health) to gate traffic during startup and maintenance
+- For Kubernetes, deploy multiple pods behind a Service and Ingress
 
-**Section sources**
-- [docker-compose.yml](file://docker-compose.yml#L1-L8)
+```mermaid
+graph TB
+LB["Load Balancer / Ingress"] --> P1["Pod/Container 1"]
+LB --> P2["Pod/Container 2"]
+LB --> Pn["Pod/Container N"]
+P1 --> S1["PM2 Worker 1"]
+P1 --> S2["PM2 Worker 2"]
+P2 --> S3["PM2 Worker 3"]
+Pn --> SN["PM2 Worker N"]
+```
 
-## PM2 Ecosystem Configuration
-The PM2 ecosystem configuration has been optimized for containerized deployments:
-
-- **Application Name**: "look-a-like-match-backend"
-- **Script Path**: "./build/server.js" pointing to compiled JavaScript
-- **Instances**: 1 (optimized for container orchestration)
-- **Exec Mode**: "cluster" for multi-core utilization
-- **Environment Variables**: NODE_ENV set to "production", PORT set to 3000
-- **Logging**: Centralized log files with timestamp formatting
-
-The configuration is designed to work seamlessly with container orchestration platforms and ensures proper resource utilization within container limits.
+[No sources needed since this diagram shows conceptual workflow, not actual code structure]
 
 **Section sources**
-- [ecosystem.config.json](file://ecosystem.config.json#L1-L18)
 
-## Environment Variable Management
-The platform implements comprehensive environment variable management for containerized deployments:
-
-**Required Environment Variables**:
-- PORT: Application port (default 3000)
-- NODE_ENV: Environment type (production)
-- DATABASE_URL: PostgreSQL connection string
-- JWT_SECRET: JSON Web Token signing key
-- JWT_EXPIRES_IN: Token expiration time
-- REDIS_URL: Redis connection URL
-- SMTP_EMAIL_USER: Email authentication username
-- SMTP_EMAIL_PASSWORD: Email authentication password
-- AWS_S3_BUCKET_REGION: AWS S3 bucket region
-- AWS_S3_BUCKET_NAME: AWS S3 bucket name
-- AWS_REKOGNITION_REGION: AWS Rekognition region
-- AWS_REKOGNITION_COLLECTION_ID: AWS Rekognition collection ID
-- AWS_ACCESS_KEY_ID: AWS IAM access key
-- AWS_SECRET_ACCESS_KEY: AWS IAM secret key
-
-**Validation Strategy**:
-- Early validation during application startup
-- Graceful shutdown on missing required variables
-- Comprehensive error reporting with specific missing variable names
-
-**Section sources**
-- [src/config/env.config.ts](file://src/config/env.config.ts#L10-L49)
-- [src/config/env.config.ts](file://src/config/env.config.ts#L83-L156)
-
-## Production Deployment Strategies
-The platform supports multiple deployment strategies optimized for containerized environments:
-
-### Docker Native Deployment
-- Direct container deployment using docker-compose
-- Single container with PM2 managing Node.js processes
-- Environment variables injected via .env file
-- Port 3000 exposed for external access
-
-### Kubernetes Deployment (Recommended)
-While not currently implemented, the architecture supports Kubernetes deployment with:
-- Deployment with multiple replicas for high availability
-- ConfigMap for environment variables
-- Secret for sensitive configuration
-- Service for load balancing
-- Persistent volume claims for logs and data
+- [src/app.ts:42-44](../../../src/app.ts#L42-L44)
+- [docs/architecture/Configuration & Deployment/Production Deployment.md:202-227](../../../docs/architecture/Configuration & Deployment/Production Deployment.md#L202-L227)
 
 ### Blue-Green Deployment
-- Two identical container sets for seamless switching
-- Health checks for zero-downtime transitions
-- Traffic routing via load balancer
+
+- Maintain two identical environments (blue/green)
+- Keep half of the fleet healthy and serving traffic
+- Deploy new version to idle fleet, validate health
+- Switch traffic to new fleet; roll back by switching back if needed
+
+```mermaid
+stateDiagram-v2
+[*] --> Blue
+Blue --> Green : "Switch"
+Green --> Blue : "Rollback"
+```
+
+[No sources needed since this diagram shows conceptual workflow, not actual code structure]
 
 **Section sources**
-- [docker-compose.yml](file://docker-compose.yml#L1-L8)
-- [ecosystem.config.json](file://ecosystem.config.json#L1-L18)
 
-## Container Orchestration Options
-The platform is designed to work with various container orchestration platforms:
+- [docs/architecture/Configuration & Deployment/Production Deployment.md:219-223](../../../docs/architecture/Configuration & Deployment/Production Deployment.md#L219-L223)
 
-### Docker Swarm
-- Native swarm support with service definitions
-- Built-in load balancing and service discovery
-- Simple scaling and rolling updates
+### Reverse Proxy, SSL/TLS Termination, and Security Hardening
 
-### Kubernetes
-- Pod specifications with resource limits
-- Service definitions for internal/external access
-- ConfigMaps and Secrets for configuration management
-- Ingress controllers for external routing
+- Place a reverse proxy (e.g., Nginx, Traefik, or cloud ALB) in front of the service
+- Terminate TLS at the proxy; forward to backend on localhost
+- Enforce HTTPS-only headers and security headers
+- Restrict inbound ports; allow only 443 and health checks
+- Use secrets management for environment variables and certificates
 
-### Rancher
-- High-level orchestration with monitoring
-- Automated scaling based on metrics
-- Integrated logging and alerting
+[No sources needed since this section provides general guidance]
+
+### Production Server Setup and Node.js Optimization
+
+- Use Node.js LTS (as defined by Dockerfile) for stability
+- Optimize heap size and GC via Node flags if needed
+- Enable cluster mode for multi-core utilization
+- Use PM2 max memory restart thresholds to prevent memory leaks
+- Configure Postgres pool size and Redis connection retry strategy
 
 **Section sources**
-- [Dockerfile](file://Dockerfile#L1-L22)
-- [docker-compose.yml](file://docker-compose.yml#L1-L8)
+
+- [Dockerfile:1-23](../../../Dockerfile#L1-L23)
+- [ecosystem.config.json:1-18](../../../ecosystem.config.json#L1-L18)
+- [src/config/data-source.ts:61-61](../../../src/config/data-source.ts#L61-L61)
+- [src/config/redis.config.ts:15-18](../../../src/config/redis.config.ts#L15-L18)
+
+### Memory Management and Performance Tuning
+
+- Monitor RSS and heap metrics per PM2 worker
+- Tune Postgres pool size and statement timeouts
+- Use Redis retry strategy and ping verification
+- Apply Winston rotation and retention to control disk usage
+- Enable Sentry profiling selectively in production
+
+**Section sources**
+
+- [src/config/data-source.ts:61-61](../../../src/config/data-source.ts#L61-L61)
+- [src/config/redis.config.ts:15-18](../../../src/config/redis.config.ts#L15-L18)
+- [src/config/winston.config.ts:11-18](../../../src/config/winston.config.ts#L11-L18)
+- [src/config/sentry.config.ts:16-19](../../../src/config/sentry.config.ts#L16-L19)
+
+### Reverse Proxy and SSL/TLS Termination
+
+- Terminate TLS at the reverse proxy; forward to backend on 127.0.0.1
+- Configure health checks against /health
+- Enforce security headers and rate limiting at the proxy layer
+
+**Section sources**
+
+- [src/app.ts:42-44](../../../src/app.ts#L42-L44)
+
+### Security Hardening Measures
+
+- Validate all required environment variables at startup
+- Remove sensitive data in Sentry beforeSend
+- Restrict CORS origins in production
+- Use secrets management for credentials
+- Scan container images regularly
+
+**Section sources**
+
+- [src/config/env.config.ts:10-74](../../../src/config/env.config.ts#L10-L74)
+- [src/config/sentry.config.ts:29-57](../../../src/config/sentry.config.ts#L29-L57)
+- [src/app.ts:30-34](../../../src/app.ts#L30-L34)
+
+### Zero-Downtime Deployment Procedures
+
+- Rolling updates: gradually replace containers with new images
+- Health checks: readiness and liveness probes
+- Blue-green: switch traffic after validating new fleet
+- Rollback: switch traffic back to previous fleet
+
+**Section sources**
+
+- [docs/architecture/Configuration & Deployment/Production Deployment.md:348-358](../../../docs/architecture/Configuration & Deployment/Production Deployment.md#L348-L358)
+
+### CI/CD Pipeline Integration and Automation
+
+- Build: multi-stage Docker build, install only production dependencies
+- Test: run unit/integration tests in CI before packaging
+- Deploy: push image to registry; deploy via orchestrator with health checks
+- Rollback: tag images and redeploy on failure
+
+**Section sources**
+
+- [Dockerfile:1-23](../../../Dockerfile#L1-L23)
+- [package.json:12-24](../../../package.json#L12-L24)
+- [.npmrc:1-2](../../../.npmrc#L1-L2)
+
+### Infrastructure Requirements and Capacity Planning
+
+- CPU: allocate cores proportional to expected concurrency
+- Memory: account for Node.js heap, Postgres pool, and Redis
+- Storage: logs rotation and retention; persistent volumes for Postgres/Redis data
+- Network: allow outbound to AWS services and SMTP providers
+
+**Section sources**
+
+- [src/config/data-source.ts:61-61](../../../src/config/data-source.ts#L61-L61)
+- [src/config/winston.config.ts:11-18](../../../src/config/winston.config.ts#L11-L18)
+- [docker-compose.yml:21-31](../../../docker-compose.yml#L21-L31)
+
+### Cost Optimization Strategies
+
+- Use spot/preemptible instances for non-critical workloads
+- Right-size containers and databases
+- Enable compression and rotation to reduce storage costs
+- Use managed services (RDS, Elasticache) for operational simplicity
+
+[No sources needed since this section provides general guidance]
+
+### Monitoring, Performance Profiling, and Troubleshooting
+
+- Winston daily rotation with compression and retention
+- Sentry error tracking and profiling with sampling
+- Health endpoint for uptime monitoring
+- Global error handler for consistent error reporting
+
+```mermaid
+sequenceDiagram
+participant Client as "Client"
+participant App as "Express App"
+participant MW as "Logging Middleware"
+participant GH as "Global Error Handler"
+participant W as "Winston"
+participant S as "Sentry"
+Client->>App : "HTTP Request"
+App->>MW : "Invoke middleware"
+MW->>W : "Log Request"
+MW->>App : "Call next()"
+App-->>MW : "Response"
+MW->>W : "Log Response (duration)"
+App-->>GH : "Error (if thrown)"
+GH->>S : "Capture Exception"
+GH-->>Client : "Standardized Error Response"
+```
+
+**Diagram sources**
+
+- [src/middlewares/logging.middleware.ts:1-55](../../../src/middlewares/logging.middleware.ts#L1-L55)
+- [src/config/winston.config.ts:1-32](../../../src/config/winston.config.ts#L1-L32)
+- [src/config/sentry.config.ts:1-73](../../../src/config/sentry.config.ts#L1-L73)
+- [src/app.ts:72-73](../../../src/app.ts#L72-L73)
+
+**Section sources**
+
+- [src/config/winston.config.ts:1-32](../../../src/config/winston.config.ts#L1-L32)
+- [src/config/sentry.config.ts:1-73](../../../src/config/sentry.config.ts#L1-L73)
+- [src/middlewares/logging.middleware.ts:1-55](../../../src/middlewares/logging.middleware.ts#L1-L55)
+- [src/app.ts:42-44](../../../src/app.ts#L42-L44)
+- [docs/architecture/Configuration & Deployment/Monitoring & Logging.md:104-131](../../../docs/architecture/Configuration & Deployment/Monitoring & Logging.md#L104-L131)
+
+## Dependency Analysis
+
+The application depends on environment configuration, database, Redis, logging, and error tracking. The server bootstraps these dependencies and starts queue consumers.
+
+```mermaid
+graph LR
+Env["env.config.ts"] --> DS["data-source.ts"]
+Env --> RC["redis.config.ts"]
+Env --> SVR["server.ts"]
+SVR --> APP["app.ts"]
+APP --> LOG["winston.config.ts"]
+APP --> SEN["sentry.config.ts"]
+SVR --> DS
+SVR --> RC
+```
+
+**Diagram sources**
+
+- [src/config/env.config.ts:1-198](../../../src/config/env.config.ts#L1-L198)
+- [src/config/data-source.ts:1-73](../../../src/config/data-source.ts#L1-L73)
+- [src/config/redis.config.ts:1-29](../../../src/config/redis.config.ts#L1-L29)
+- [src/server.ts:1-39](../../../src/server.ts#L1-L39)
+- [src/app.ts:1-76](../../../src/app.ts#L1-L76)
+- [src/config/winston.config.ts:1-32](../../../src/config/winston.config.ts#L1-L32)
+- [src/config/sentry.config.ts:1-73](../../../src/config/sentry.config.ts#L1-L73)
+
+**Section sources**
+
+- [src/config/env.config.ts:1-198](../../../src/config/env.config.ts#L1-L198)
+- [src/config/data-source.ts:1-73](../../../src/config/data-source.ts#L1-L73)
+- [src/config/redis.config.ts:1-29](../../../src/config/redis.config.ts#L1-L29)
+- [src/server.ts:1-39](../../../src/server.ts#L1-L39)
+- [src/app.ts:1-76](../../../src/app.ts#L1-L76)
 
 ## Performance Considerations
-Containerized deployments offer several performance advantages:
 
-### Image Optimization
-- Alpine Linux base reduces image size by ~50%
-- Multi-stage builds eliminate build dependencies from final image
-- Optimized Node.js runtime for container environments
-
-### Resource Management
-- CPU and memory limits can be set per container
-- PM2 cluster mode optimizes multi-core utilization
-- Redis and PostgreSQL connections managed efficiently
-
-### Network Performance
-- Container networking optimized for microservices
-- Load balancing handled at orchestration level
-- Health checks ensure optimal resource allocation
+- PM2 clustering: scale instances to match CPU cores; monitor memory per instance and enable restart policies
+- Database pooling: adjust pool size and timeouts according to workload; ensure migrations are idempotent
+- Redis: use connection retry strategy and monitor latency; consider persistence and replication for high availability
+- Logging: daily rotation with compression reduces disk overhead; externalize logs for long-term retention
+- Sentry: tune sampling rates to balance observability and cost; enable profiling only when needed
+- AWS SDK: reuse clients and configure retry/backoff; limit regions and buckets to reduce latency
 
 **Section sources**
-- [Dockerfile](file://Dockerfile#L1-L22)
-- [ecosystem.config.json](file://ecosystem.config.json#L6-L7)
+
+- [docs/architecture/Configuration & Deployment/Configuration & Deployment.md:323-331](../../../docs/architecture/Configuration & Deployment/Configuration & Deployment.md#L323-L331)
 
 ## Troubleshooting Guide
-Common container deployment issues and solutions:
 
-### Container Startup Issues
-- **Missing Environment Variables**: Verify .env file presence and correctness
-- **Port Conflicts**: Ensure port 3000 is available on host
-- **Permission Issues**: Check file permissions for .env and build artifacts
+Common issues and resolutions:
 
-### Container Health Issues
-- **Memory Exhaustion**: Monitor container memory usage and adjust limits
-- **CPU Throttling**: Check for container CPU limits affecting performance
-- **Network Connectivity**: Verify Redis and PostgreSQL connectivity
-
-### Container Logs and Diagnostics
-- **Application Logs**: Check PM2 logs in ./logs directory
-- **Container Logs**: Use docker logs <container-id> for container-level diagnostics
-- **Health Checks**: Implement readiness and liveness probes
+- Missing environment variables: The environment validator exits the process if any required key is missing. Ensure all keys from the environment file are present.
+- Database connection failures: Verify host, port, username, password, and database name; confirm SSL settings and network access.
+- Redis connectivity: Confirm URL, host, and port; check network ACLs and Redis server status.
+- Sentry errors: Validate DSN and environment; review beforeSend filtering for sensitive data removal.
+- Winston logs not rotating: Check logs directory permissions and disk space; verify rotation settings.
+- Queue consumers not starting: Ensure Redis is reachable and queue infrastructure is provisioned.
+- Health endpoint: Confirm CORS and middleware stack; test GET /health for environment reporting.
 
 **Section sources**
-- [src/config/env.config.ts](file://src/config/env.config.ts#L44-L49)
-- [ecosystem.config.json](file://ecosystem.config.json#L12-L14)
+
+- [src/config/env.config.ts:10-74](../../../src/config/env.config.ts#L10-L74)
+- [src/config/data-source.ts:63-68](../../../src/config/data-source.ts#L63-L68)
+- [src/config/redis.config.ts:21-22](../../../src/config/redis.config.ts#L21-L22)
+- [src/config/sentry.config.ts:29-57](../../../src/config/sentry.config.ts#L29-L57)
+- [src/config/winston.config.ts:11-18](../../../src/config/winston.config.ts#L11-L18)
+- [src/app.ts:42-44](../../../src/app.ts#L42-L44)
 
 ## Conclusion
-The Look-A-Like Match platform now features a comprehensive containerized deployment architecture that provides optimal performance, security, and scalability. The multi-stage Docker build process, combined with PM2 cluster management and robust environment variable handling, creates a production-ready foundation for enterprise deployments. The architecture supports both simple container deployments and complex orchestration environments, ensuring flexibility for various deployment scenarios.
+
+The LAL platform is production-ready with PM2 clustering, Docker containerization, and robust observability via Winston and Sentry. By leveraging health checks, blue-green deployments, and a reverse proxy with TLS termination, teams can achieve zero-downtime releases. Proper environment validation, logging rotation, and Redis retry strategies ensure reliability. With careful capacity planning and cost optimization, the platform scales efficiently across containerized environments.
 
 ## Appendices
 
-### Docker Build Commands
-- **Build Docker Image**:
-  ```bash
-  docker build -t look-a-like-match:latest .
-  ```
-- **Run Container Locally**:
-  ```bash
-  docker run -p 3000:3000 --env-file .env look-a-like-match:latest
-  ```
-- **Build with Compose**:
-  ```bash
-  docker-compose build
-  ```
+### Environment Variables Reference
+
+- Required variables include application port and environment, database credentials, JWT secret and expiry, Redis URL/host/port/password, SMTP credentials, OAuth settings, encryption key, AWS S3 and Rekognition configuration, and CloudFront URL.
 
 **Section sources**
-- [Dockerfile](file://Dockerfile#L1-L22)
-- [docker-compose.yml](file://docker-compose.yml#L1-L8)
 
-### Container Deployment Commands
-- **Start with Compose**:
-  ```bash
-  docker-compose up -d
-  ```
-- **View Container Status**:
-  ```bash
-  docker-compose ps
-  ```
-- **View Container Logs**:
-  ```bash
-  docker-compose logs -f app
-  ```
-- **Stop Containers**:
-  ```bash
-  docker-compose down
-  ```
+- [src/config/env.config.ts:10-67](../../../src/config/env.config.ts#L10-L67)
+
+### Health Endpoint
+
+- The application exposes a GET /health endpoint returning environment status for uptime monitoring and load balancer health checks.
 
 **Section sources**
-- [docker-compose.yml](file://docker-compose.yml#L1-L8)
 
-### Environment Variable Configuration
-- **Required Variables**: PORT, NODE_ENV, DATABASE_URL, JWT_SECRET, JWT_EXPIRES_IN, REDIS_URL, SMTP_EMAIL_USER, SMTP_EMAIL_PASSWORD, AWS_S3_BUCKET_REGION, AWS_S3_BUCKET_NAME, AWS_REKOGNITION_REGION, AWS_REKOGNITION_COLLECTION_ID, AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY
-- **File Location**: Create .env file in project root
-- **Format**: KEY=value pairs, one per line
+- [src/app.ts:42-44](../../../src/app.ts#L42-L44)
+
+### Logging Configuration
+
+- Winston rotates logs daily, compresses archives, and retains logs for a defined period. Console transport includes colored formatting; file transport writes to logs directory.
 
 **Section sources**
-- [src/config/env.config.ts](file://src/config/env.config.ts#L10-L49)
-- [.env](file://.env#L1-L52)
 
-### Zero-Downtime Deployment Strategies
-- **Blue-Green Deployment**: Maintain two identical container sets
-- **Rolling Updates**: Gradually replace containers with new versions
-- **Health Checks**: Implement readiness probes for graceful transitions
-- **Load Balancing**: Use orchestration platform for traffic distribution
+- [src/config/winston.config.ts:1-32](../../../src/config/winston.config.ts#L1-L32)
 
-### Security Considerations
-- **Image Security**: Regularly update base images and scan for vulnerabilities
-- **Secret Management**: Use environment variables or secret managers
-- **Network Security**: Restrict container network access and use firewalls
-- **Resource Limits**: Set CPU and memory limits to prevent resource exhaustion
+### Error Tracking and Profiling
+
+- Sentry is initialized with automatic integrations, environment-aware sampling rates, and beforeSend filtering to redact sensitive data.
+
+**Section sources**
+
+- [src/config/sentry.config.ts:1-73](../../../src/config/sentry.config.ts#L1-L73)
+
+### Container and Orchestration
+
+- Multi-stage Docker build produces a minimal runtime image. docker-compose defines services for the backend, Postgres, and Redis with persistent volumes.
+
+**Section sources**
+
+- [Dockerfile:1-23](../../../Dockerfile#L1-L23)
+- [docker-compose.yml:1-36](../../../docker-compose.yml#L1-L36)

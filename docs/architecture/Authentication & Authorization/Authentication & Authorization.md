@@ -2,24 +2,28 @@
 
 <cite>
 **Referenced Files in This Document**
-- [controller.ts](file://src/modules/auth/controller.ts)
-- [service.ts](file://src/modules/auth/service.ts)
-- [route.ts](file://src/modules/auth/route.ts)
-- [dto.ts](file://src/modules/auth/dto.ts)
-- [enums.ts](file://src/modules/auth/enums.ts)
-- [helper.ts](file://src/modules/auth/helper.ts)
-- [middleware.ts](file://src/modules/auth/middleware.ts)
-- [message.ts](file://src/modules/auth/message.ts)
-- [auth.middleware.ts](file://src/middlewares/auth.middleware.ts)
-- [jwt.util.ts](file://src/utils/jwt.util.ts)
-- [password.util.ts](file://src/utils/password.util.ts)
-- [env.config.ts](file://src/config/env.config.ts)
-- [model.ts](file://src/modules/role/model.ts)
-- [service.ts](file://src/modules/user/service.ts)
-- [constants.ts](file://src/constants.ts)
+- [app.ts](../../../src/app.ts)
+- [auth.controller.ts](../../../src/modules/auth/controller.ts)
+- [auth.service.ts](../../../src/modules/auth/service.ts)
+- [auth.route.ts](../../../src/modules/auth/route.ts)
+- [auth.dto.ts](../../../src/modules/auth/dto.ts)
+- [auth.enums.ts](../../../src/modules/auth/enums.ts)
+- [auth.helper.ts](../../../src/modules/auth/helper.ts)
+- [auth.message.ts](../../../src/modules/auth/message.ts)
+- [auth.middleware.ts](../../../src/middlewares/auth.middleware.ts)
+- [auth.middleware (module)](../../../src/modules/auth/middleware.ts)
+- [jwt.util.ts](../../../src/utils/jwt.util.ts)
+- [password.util.ts](../../../src/utils/password.util.ts)
+- [otp.util.ts](../../../src/utils/otp.util.ts)
+- [otp.cache.ts](../../../src/cache/otp.cache.ts)
+- [google.client.ts](../../../src/clients/google.ts)
+- [apple.client.ts](../../../src/clients/apple.ts)
+- [env.config.ts](../../../src/config/env.config.ts)
+- [constants.ts](../../../src/constants.ts)
 </cite>
 
 ## Table of Contents
+
 1. [Introduction](#introduction)
 2. [Project Structure](#project-structure)
 3. [Core Components](#core-components)
@@ -32,675 +36,521 @@
 10. [Appendices](#appendices)
 
 ## Introduction
-This document describes the authentication and authorization system for the Look-A-Like Match platform. It covers JWT-based authentication, token generation and validation, middleware-based route protection, role-based access control (RBAC), password hashing with bcrypt, and the end-to-end login/logout workflows. It also documents the authentication API endpoints, request/response schemas, error handling, and practical client integration guidance.
+
+This document explains the authentication and authorization system of the LAL platform. It covers JWT-based authentication, OAuth integrations with Google and Apple, OTP verification, password hashing, role-based access control, middleware enforcement, and practical usage patterns. It also documents the middleware stack, route protection strategies, and common troubleshooting scenarios.
 
 ## Project Structure
-The authentication system spans several modules and utilities:
-- Route definitions for authentication endpoints
-- Controller layer exposing endpoints
-- Service layer orchestrating business logic
-- Helper services for signup, login, and password reset
-- DTOs for request validation
-- Middleware for authentication and authorization
-- Utilities for JWT and password hashing
-- Environment configuration for secrets and expiration
-- Role entity and user service integration
+
+Authentication and authorization are implemented across several modules and utilities:
+
+- Express routes and controllers under the auth module
+- Services implementing login, signup, and password reset flows
+- Middleware enforcing authentication and authorization
+- Utilities for JWT signing/verification, password hashing, and OTP generation/validation
+- OAuth clients for Google and Apple
+- Environment configuration and constants
 
 ```mermaid
 graph TB
-subgraph "Auth Module"
-R["route.ts"]
-C["controller.ts"]
-S["service.ts"]
-H["helper.ts"]
-D["dto.ts"]
-E["enums.ts"]
-M["middleware.ts"]
-MSG["message.ts"]
+subgraph "HTTP Layer"
+APP["Express App<br/>src/app.ts"]
+ROUTER_AUTH["Auth Routes<br/>src/modules/auth/route.ts"]
 end
-subgraph "Middlewares"
-AMW["auth.middleware.ts"]
+subgraph "Auth Module"
+CTRL["Auth Controller<br/>src/modules/auth/controller.ts"]
+SVC["Auth Service<br/>src/modules/auth/service.ts"]
+HELP["Auth Helper<br/>src/modules/auth/helper.ts"]
+DTO["Auth DTOs<br/>src/modules/auth/dto.ts"]
+ENUMS["Auth Enums<br/>src/modules/auth/enums.ts"]
+MSG["Auth Messages<br/>src/modules/auth/message.ts"]
+end
+subgraph "Middleware"
+MW_AUTH["Auth Middleware<br/>src/middlewares/auth.middleware.ts"]
+MW_RATE["Forgot Password Limiter<br/>src/modules/auth/middleware.ts"]
 end
 subgraph "Utilities"
-J["jwt.util.ts"]
-P["password.util.ts"]
+JWT["JWT Util<br/>src/utils/jwt.util.ts"]
+PASS["Password Util<br/>src/utils/password.util.ts"]
+OTP_UTIL["OTP Util<br/>src/utils/otp.util.ts"]
+OTP_CACHE["OTP Cache<br/>src/cache/otp.cache.ts"]
+end
+subgraph "OAuth Clients"
+GCLIENT["Google Client<br/>src/clients/google.ts"]
+ACLIENT["Apple Client<br/>src/clients/apple.ts"]
 end
 subgraph "Config"
-ENV["env.config.ts"]
+ENV["Environment Config<br/>src/config/env.config.ts"]
+CONST["Constants<br/>src/constants.ts"]
 end
-subgraph "Domain Services"
-US["user/service.ts"]
-ROLE["role/model.ts"]
-end
-R --> C --> S --> H
-H --> J
-H --> P
-H --> US
-AMW --> J
-AMW --> ENV
-S --> D
-H --> D
-H --> MSG
-H --> E
-US --> ROLE
+APP --> ROUTER_AUTH
+ROUTER_AUTH --> CTRL
+CTRL --> SVC
+SVC --> HELP
+HELP --> JWT
+HELP --> PASS
+HELP --> OTP_UTIL
+OTP_UTIL --> OTP_CACHE
+HELP --> GCLIENT
+HELP --> ACLIENT
+APP --> MW_AUTH
+APP --> MW_RATE
+ENV --> JWT
+ENV --> OTP_UTIL
+ENV --> GCLIENT
+ENV --> ACLIENT
+CONST --> HELP
 ```
 
 **Diagram sources**
-- [route.ts](file://src/modules/auth/route.ts#L1-L21)
-- [controller.ts](file://src/modules/auth/controller.ts#L1-L70)
-- [service.ts](file://src/modules/auth/service.ts#L1-L46)
-- [helper.ts](file://src/modules/auth/helper.ts#L1-L416)
-- [dto.ts](file://src/modules/auth/dto.ts#L1-L141)
-- [enums.ts](file://src/modules/auth/enums.ts#L1-L15)
-- [middleware.ts](file://src/modules/auth/middleware.ts#L1-L16)
-- [message.ts](file://src/modules/auth/message.ts#L1-L105)
-- [auth.middleware.ts](file://src/middlewares/auth.middleware.ts#L1-L173)
-- [jwt.util.ts](file://src/utils/jwt.util.ts#L1-L70)
-- [password.util.ts](file://src/utils/password.util.ts#L1-L13)
-- [env.config.ts](file://src/config/env.config.ts#L1-L156)
-- [service.ts](file://src/modules/user/service.ts#L1-L561)
-- [model.ts](file://src/modules/role/model.ts#L1-L11)
+
+- [app.ts:46-48](../../../src/app.ts#L46-L48)
+- [auth.route.ts:14-29](../../../src/modules/auth/route.ts#L14-L29)
+- [auth.controller.ts:6-106](../../../src/modules/auth/controller.ts#L6-L106)
+- [auth.service.ts:17-57](../../../src/modules/auth/service.ts#L17-L57)
+- [auth.helper.ts:39-501](../../../src/modules/auth/helper.ts#L39-L501)
+- [jwt.util.ts:26-67](../../../src/utils/jwt.util.ts#L26-L67)
+- [password.util.ts:3-12](../../../src/utils/password.util.ts#L3-L12)
+- [otp.util.ts:22-87](../../../src/utils/otp.util.ts#L22-L87)
+- [otp.cache.ts:5-61](../../../src/cache/otp.cache.ts#L5-L61)
+- [google.client.ts:5-21](../../../src/clients/google.ts#L5-L21)
+- [apple.client.ts:21-95](../../../src/clients/apple.ts#L21-L95)
+- [env.config.ts:108-197](../../../src/config/env.config.ts#L108-L197)
+- [constants.ts:3-8](../../../src/constants.ts#L3-L8)
 
 **Section sources**
-- [route.ts](file://src/modules/auth/route.ts#L1-L21)
-- [controller.ts](file://src/modules/auth/controller.ts#L1-L70)
-- [service.ts](file://src/modules/auth/service.ts#L1-L46)
-- [helper.ts](file://src/modules/auth/helper.ts#L1-L416)
-- [dto.ts](file://src/modules/auth/dto.ts#L1-L141)
-- [enums.ts](file://src/modules/auth/enums.ts#L1-L15)
-- [middleware.ts](file://src/modules/auth/middleware.ts#L1-L16)
-- [message.ts](file://src/modules/auth/message.ts#L1-L105)
-- [auth.middleware.ts](file://src/middlewares/auth.middleware.ts#L1-L173)
-- [jwt.util.ts](file://src/utils/jwt.util.ts#L1-L70)
-- [password.util.ts](file://src/utils/password.util.ts#L1-L13)
-- [env.config.ts](file://src/config/env.config.ts#L1-L156)
-- [service.ts](file://src/modules/user/service.ts#L1-L561)
-- [model.ts](file://src/modules/role/model.ts#L1-L11)
+
+- [app.ts:24-48](../../../src/app.ts#L24-L48)
+- [auth.route.ts:14-29](../../../src/modules/auth/route.ts#L14-L29)
 
 ## Core Components
-- Authentication routes: signup, complete-signup, login, forgot-password, reset-password
-- Authentication controller: delegates to service layer and responds with localized messages
-- Authentication service: composes helper services for signup, login, and password reset
-- Helper services: SignupService, LoginService, PasswordResetService
-- DTOs: strict validation for signup, login, forgot-password, reset-password
-- JWT utilities: token generation and verification
-- Password utilities: bcrypt hashing and comparison
-- Authentication middleware: bearer token extraction, JWT verification, user injection, public/admin route detection
-- Authorization middleware: role enforcement (admin/user)
-- Environment configuration: JWT secret and expiry
-- User service: persistence, retrieval, password updates
-- Role entity: database representation of roles
+
+- JWT Utility: Generates and verifies tokens using environment-configured secret and expiration.
+- Password Utility: Hashes passwords with bcrypt and compares provided passwords against stored hashes.
+- OTP Utility and Cache: Generates 6-digit OTPs, stores them in cache with per-action TTLs, and validates OTPs.
+- OAuth Clients: Verify tokens with Google and Apple, returning user identifiers for sign-in/sign-up.
+- Auth Services: Implement email/password login, social login strategies, signup initiation/completion, and password reset.
+- Middleware: Enforces bearer token presence, verifies JWT, checks account suspension, and enforces role-based access.
 
 **Section sources**
-- [route.ts](file://src/modules/auth/route.ts#L1-L21)
-- [controller.ts](file://src/modules/auth/controller.ts#L1-L70)
-- [service.ts](file://src/modules/auth/service.ts#L1-L46)
-- [helper.ts](file://src/modules/auth/helper.ts#L1-L416)
-- [dto.ts](file://src/modules/auth/dto.ts#L1-L141)
-- [jwt.util.ts](file://src/utils/jwt.util.ts#L1-L70)
-- [password.util.ts](file://src/utils/password.util.ts#L1-L13)
-- [auth.middleware.ts](file://src/middlewares/auth.middleware.ts#L1-L173)
-- [env.config.ts](file://src/config/env.config.ts#L100-L104)
-- [service.ts](file://src/modules/user/service.ts#L162-L168)
-- [model.ts](file://src/modules/role/model.ts#L1-L11)
+
+- [jwt.util.ts:26-67](../../../src/utils/jwt.util.ts#L26-L67)
+- [password.util.ts:3-12](../../../src/utils/password.util.ts#L3-L12)
+- [otp.util.ts:22-87](../../../src/utils/otp.util.ts#L22-L87)
+- [otp.cache.ts:5-61](../../../src/cache/otp.cache.ts#L5-L61)
+- [google.client.ts:5-21](../../../src/clients/google.ts#L5-L21)
+- [apple.client.ts:21-95](../../../src/clients/apple.ts#L21-L95)
+- [auth.helper.ts:39-501](../../../src/modules/auth/helper.ts#L39-L501)
+- [auth.middleware.ts:112-225](../../../src/middlewares/auth.middleware.ts#L112-L225)
 
 ## Architecture Overview
-The authentication flow integrates route validation, DTO-based input sanitization, service orchestration, and middleware-based protection. Tokens carry user identity and role, enabling fine-grained authorization.
+
+The authentication pipeline integrates route handlers, services, and middleware to enforce secure access and manage user sessions via JWT.
 
 ```mermaid
 sequenceDiagram
 participant Client as "Client"
-participant Router as "Auth Routes"
-participant Controller as "Auth Controller"
-participant Service as "Auth Service"
-participant Helper as "Helper Services"
-participant JWT as "JwtUtil"
-participant UserSvc as "UserService"
-participant DB as "Database"
+participant Router as "Auth Router<br/>auth.route.ts"
+participant Ctrl as "Auth Controller<br/>auth.controller.ts"
+participant Svc as "Auth Service<br/>auth.service.ts"
+participant Helper as "Auth Helper<br/>auth.helper.ts"
+participant Jwt as "JWT Util<br/>jwt.util.ts"
+participant Pass as "Password Util<br/>password.util.ts"
+participant Otp as "OTP Util<br/>otp.util.ts"
+participant Cache as "OTP Cache<br/>otp.cache.ts"
 Client->>Router : POST /auth/signup
-Router->>Controller : validateDTO(SignupDto)
-Controller->>Service : signup(payload)
-Service->>Helper : SignupService.initiateSignup
-Helper->>Helper : generate OTP
-Helper->>UserSvc : save user (role=user, authType=email)
-Helper->>JWT : generateToken(user, role)
-JWT-->>Helper : signed token
-Helper-->>Service : {user, token}
-Service-->>Controller : {user, token}
-Controller-->>Client : 200 JSON {message, user, token}
-Client->>Router : POST /auth/login
-Router->>Controller : validateDTO(LoginDto)
-Controller->>Service : login(payload)
-Service->>Helper : LoginService.login
-Helper->>UserSvc : getActiveUserByEmailAndRole
-Helper->>UserSvc : comparePassword
-Helper->>JWT : generateToken(user, role)
-JWT-->>Helper : signed token
-Helper-->>Service : {user, token}
-Service-->>Controller : {user, token}
-Controller-->>Client : 200 JSON {message, user, token}
+Router->>Ctrl : signup(req,res)
+Ctrl->>Svc : signup(dto, lang)
+Svc->>Helper : initiateSignup(dto, lang)
+Helper->>Otp : send(email, action=signup)
+Otp->>Cache : setOtp(email, action, otp)
+Helper-->>Svc : {email}
+Svc-->>Ctrl : {email}
+Ctrl-->>Client : {message, email}
+Client->>Router : POST /auth/complete-signup
+Router->>Ctrl : completeSignup(req,res)
+Ctrl->>Svc : completeSignUp(dto, lang)
+Svc->>Helper : completeSignup(dto, lang)
+Helper->>Otp : verify({email, action=signup, otp})
+Otp->>Cache : getOtp(email, action)
+Helper->>Pass : hashPassword(password)
+Helper->>Jwt : generateToken(user, role)
+Helper-->>Svc : {user, token}
+Svc-->>Ctrl : {user, token}
+Ctrl-->>Client : {message, user, token}
 ```
 
 **Diagram sources**
-- [route.ts](file://src/modules/auth/route.ts#L9-L18)
-- [controller.ts](file://src/modules/auth/controller.ts#L7-L41)
-- [service.ts](file://src/modules/auth/service.ts#L22-L33)
-- [helper.ts](file://src/modules/auth/helper.ts#L36-L81)
-- [jwt.util.ts](file://src/utils/jwt.util.ts#L28-L53)
-- [service.ts](file://src/modules/user/service.ts#L104-L110)
+
+- [auth.route.ts:16-17](../../../src/modules/auth/route.ts#L16-L17)
+- [auth.controller.ts:7-36](../../../src/modules/auth/controller.ts#L7-L36)
+- [auth.service.ts:29-35](../../../src/modules/auth/service.ts#L29-L35)
+- [auth.helper.ts:44-87](../../../src/modules/auth/helper.ts#L44-L87)
+- [otp.util.ts:27-32](../../../src/utils/otp.util.ts#L27-L32)
+- [otp.cache.ts:24-29](../../../src/cache/otp.cache.ts#L24-L29)
+- [password.util.ts:4-7](../../../src/utils/password.util.ts#L4-L7)
+- [jwt.util.ts:27-51](../../../src/utils/jwt.util.ts#L27-L51)
 
 ## Detailed Component Analysis
 
-### Authentication Routes and Controllers
-- Routes define endpoints for signup, complete-signup, login, forgot-password, and reset-password.
-- Each route applies DTO validation before invoking the controller.
-- Controllers delegate to the service layer and return localized success messages.
+### JWT-Based Authentication
+
+- Token generation embeds user identity, preferences, and role, signed with a server-side secret and expiration.
+- Token verification occurs in middleware using the same secret; failures return unauthorized.
+- Refresh mechanism is not implemented; clients rely on short-lived tokens and re-authentication.
 
 ```mermaid
 flowchart TD
-Start(["Incoming Request"]) --> Validate["Validate DTO"]
-Validate --> Valid{"Valid?"}
-Valid --> |No| ErrorResponse["Return 400 with validation errors"]
-Valid --> |Yes| CallController["Call Auth Controller"]
-CallController --> CallService["Call Auth Service"]
-CallService --> ReturnResponse["Return JSON with message and payload"]
-ReturnResponse --> End(["End"])
-ErrorResponse --> End
+Start(["Login/Signup"]) --> Gen["Generate JWT<br/>jwt.util.generateToken(...)"]
+Gen --> Send["Send {user, token} to client"]
+Send --> NextReq["Next Request with Bearer token"]
+NextReq --> Verify["Verify JWT<br/>jwt.util.verifyToken(...)"]
+Verify --> Valid{"Valid?"}
+Valid --> |Yes| Attach["Attach user claims to request"]
+Valid --> |No| Error["Return 401 Unauthorized"]
+Attach --> Continue["Proceed to protected route"]
 ```
 
 **Diagram sources**
-- [route.ts](file://src/modules/auth/route.ts#L9-L18)
-- [controller.ts](file://src/modules/auth/controller.ts#L7-L41)
-- [dto.ts](file://src/modules/auth/dto.ts#L18-L56)
+
+- [jwt.util.ts:27-66](../../../src/utils/jwt.util.ts#L27-L66)
+- [auth.middleware.ts:142-182](../../../src/middlewares/auth.middleware.ts#L142-L182)
 
 **Section sources**
-- [route.ts](file://src/modules/auth/route.ts#L1-L21)
-- [controller.ts](file://src/modules/auth/controller.ts#L1-L70)
-- [dto.ts](file://src/modules/auth/dto.ts#L1-L141)
 
-### Authentication Service Orchestration
-- AuthService composes three helper services:
-  - SignupService: initiates OTP and completes signup with hashed password
-  - LoginService: supports email/password and social providers (Google, Apple placeholder)
-  - PasswordResetService: OTP-based password reset with validation
+- [jwt.util.ts:26-67](../../../src/utils/jwt.util.ts#L26-L67)
+- [auth.middleware.ts:112-183](../../../src/middlewares/auth.middleware.ts#L112-L183)
+
+### OAuth Integration: Google and Apple
+
+- Google: Verifies ID tokens via Google’s token info endpoint using configured API URL.
+- Apple: Generates a signed client secret JWT, exchanges authorization code for tokens, decodes id_token to extract user info.
 
 ```mermaid
-classDiagram
-class AuthService {
-+signup(data, lang)
-+completeSignUp(data, lang)
-+login(data, lang)
-+forgotPassword(data, lang)
-+resetPassword(data, lang)
-}
-class SignupService {
-+initiateSignup(data, lang)
-+completeSignup(data, lang)
-}
-class LoginService {
-+login(data, lang)
-}
-class PasswordResetService {
-+initiateForgotPassword(data, lang)
-+resetPassword(data, lang)
-}
-AuthService --> SignupService
-AuthService --> LoginService
-AuthService --> PasswordResetService
+sequenceDiagram
+participant Client as "Client"
+participant Router as "Auth Router<br/>auth.route.ts"
+participant Ctrl as "Auth Controller<br/>auth.controller.ts"
+participant Svc as "Auth Service<br/>auth.service.ts"
+participant Helper as "Auth Helper<br/>auth.helper.ts"
+participant G as "Google Client<br/>google.client.ts"
+participant A as "Apple Client<br/>apple.client.ts"
+participant Jwt as "JWT Util<br/>jwt.util.ts"
+Client->>Router : POST /auth/login {provider, socialToken}
+Router->>Ctrl : login(req,res)
+Ctrl->>Svc : login(dto, lang)
+Svc->>Helper : login(...social...)
+alt provider=google
+Helper->>G : verifyToken(idToken)
+G-->>Helper : {verified user data}
+else provider=apple
+Helper->>A : verifyToken(code)
+A-->>Helper : {id_token payload}
+end
+Helper->>Jwt : generateToken(user, role)
+Helper-->>Svc : {user, token}
+Svc-->>Ctrl : {user, token}
+Ctrl-->>Client : {user, token}
 ```
 
 **Diagram sources**
-- [service.ts](file://src/modules/auth/service.ts#L10-L43)
-- [helper.ts](file://src/modules/auth/helper.ts#L31-L108)
-- [helper.ts](file://src/modules/auth/helper.ts#L275-L331)
-- [helper.ts](file://src/modules/auth/helper.ts#L339-L415)
+
+- [auth.route.ts:18](../../../src/modules/auth/route.ts#L18)
+- [auth.controller.ts:38-53](../../../src/modules/auth/controller.ts#L38-L53)
+- [auth.service.ts:38-40](../../../src/modules/auth/service.ts#L38-L40)
+- [auth.helper.ts:366-411](../../../src/modules/auth/helper.ts#L366-L411)
+- [google.client.ts:6-20](../../../src/clients/google.ts#L6-L20)
+- [apple.client.ts:46-94](../../../src/clients/apple.ts#L46-L94)
+- [jwt.util.ts:27-51](../../../src/utils/jwt.util.ts#L27-L51)
 
 **Section sources**
-- [service.ts](file://src/modules/auth/service.ts#L1-L46)
-- [helper.ts](file://src/modules/auth/helper.ts#L1-L416)
 
-### JWT Utilities and Token Payload
-- JwtUtil generates tokens containing user identity, role, and notification preferences.
-- JwtUtil verifies tokens and throws unauthorized on failure.
-- Token expiration is controlled by environment configuration.
+- [google.client.ts:5-21](../../../src/clients/google.ts#L5-L21)
+- [apple.client.ts:21-95](../../../src/clients/apple.ts#L21-L95)
+- [auth.helper.ts:197-343](../../../src/modules/auth/helper.ts#L197-L343)
+
+### OTP Verification System
+
+- OTP generation produces a random 6-digit code.
+- OTP is stored in cache with action-specific TTLs (signup vs forgot-password).
+- Verification compares provided OTP with cached value and deletes upon success.
 
 ```mermaid
 flowchart TD
-GenStart(["Generate Token"]) --> GetSecret["Read JWT_SECRET and EXPIRES_IN"]
-GetSecret --> HasSecret{"Secret present?"}
-HasSecret --> |No| ThrowErr["Throw error"]
-HasSecret --> |Yes| BuildPayload["Build payload with userId, name, email, fcmToken,<br/>notifications, role"]
-BuildPayload --> Sign["Sign with secret and expiry"]
-Sign --> ReturnToken["Return signed token"]
+A["Initiate Action (signup/forgot-password)"] --> Gen["Generate OTP"]
+Gen --> Store["Store in Cache<br/>otp.cache.setOtp(...)"]
+Store --> Email["Send OTP via Email"]
+Email --> Client["Client submits OTP"]
+Client --> Verify["Verify OTP<br/>otp.util.verify(...)"]
+Verify --> Valid{"Match?"}
+Valid --> |Yes| Delete["Delete OTP from Cache"]
+Valid --> |No| Error["Return Invalid OTP"]
+Delete --> Done["Proceed with operation"]
 ```
 
 **Diagram sources**
-- [jwt.util.ts](file://src/utils/jwt.util.ts#L28-L53)
-- [env.config.ts](file://src/config/env.config.ts#L100-L104)
+
+- [otp.util.ts:23-60](../../../src/utils/otp.util.ts#L23-L60)
+- [otp.cache.ts:24-51](../../../src/cache/otp.cache.ts#L24-L51)
 
 **Section sources**
-- [jwt.util.ts](file://src/utils/jwt.util.ts#L1-L70)
-- [env.config.ts](file://src/config/env.config.ts#L100-L104)
+
+- [otp.util.ts:22-87](../../../src/utils/otp.util.ts#L22-L87)
+- [otp.cache.ts:5-61](../../../src/cache/otp.cache.ts#L5-L61)
+- [constants.ts:3-8](../../../src/constants.ts#L3-L8)
 
 ### Password Hashing with bcrypt
-- PasswordUtil hashes passwords with bcrypt at a fixed cost.
-- PasswordUtil compares plaintext against stored hash.
 
-```mermaid
-flowchart TD
-PWStart(["Password Received"]) --> Hash["Hash with bcrypt saltRounds=10"]
-Hash --> Store["Store hashed password"]
-Store --> VerifyStart(["Verify Login"]) --> Compare["Compare with bcrypt"]
-Compare --> Result{"Match?"}
-Result --> |Yes| Allow["Allow login"]
-Result --> |No| Deny["Deny login"]
-```
-
-**Diagram sources**
-- [password.util.ts](file://src/utils/password.util.ts#L4-L11)
-- [helper.ts](file://src/modules/auth/helper.ts#L55-L55)
-- [helper.ts](file://src/modules/auth/helper.ts#L177-L184)
-
-**Section sources**
-- [password.util.ts](file://src/utils/password.util.ts#L1-L13)
-- [helper.ts](file://src/modules/auth/helper.ts#L55-L55)
-- [helper.ts](file://src/modules/auth/helper.ts#L177-L184)
-
-### Authentication Middleware
-- authenticate:
-  - Skips public routes
-  - Extracts Bearer token from Authorization header
-  - Verifies token using JWT secret from environment
-  - Injects user claims into request object
-- authorize:
-  - Enforces admin vs user routes based on user role
-  - Returns appropriate 401/403 responses with localized messages
-
-```mermaid
-flowchart TD
-AMWStart(["Incoming Request"]) --> PublicCheck{"Public route?"}
-PublicCheck --> |Yes| Next["next()"]
-PublicCheck --> |No| Extract["Extract Authorization header"]
-Extract --> HasBearer{"Has Bearer?"}
-HasBearer --> |No| TokenMissing["401 Token missing"]
-HasBearer --> |Yes| ReadToken["Read token"]
-ReadToken --> SecretCheck{"JWT_SECRET configured?"}
-SecretCheck --> |No| SecretErr["500 JWT_SECRET not configured"]
-SecretCheck --> |Yes| Verify["jwt.verify(token, secret)"]
-Verify --> Verified{"Valid?"}
-Verified --> |No| Invalid["401 Invalid or expired token"]
-Verified --> |Yes| Inject["Inject user into req"]
-Inject --> RoleCheck{"Admin route?"}
-RoleCheck --> |Yes| AdminRole{"role=admin?"}
-AdminRole --> |No| Admin403["403 Admin access required"]
-AdminRole --> |Yes| Next
-RoleCheck --> |No| UserRole{"role=user?"}
-UserRole --> |No| User403["403 User access required"]
-UserRole --> |Yes| Next
-```
-
-**Diagram sources**
-- [auth.middleware.ts](file://src/middlewares/auth.middleware.ts#L79-L172)
-- [env.config.ts](file://src/config/env.config.ts#L100-L104)
-
-**Section sources**
-- [auth.middleware.ts](file://src/middlewares/auth.middleware.ts#L1-L173)
-- [env.config.ts](file://src/config/env.config.ts#L100-L104)
-
-### Authorization and Role-Based Access Control
-- Roles: admin and user
-- Admin routes are detected via regex patterns
-- authorize middleware enforces role-based access
+- Passwords are hashed using bcrypt with a fixed salt round count during user creation and password updates.
+- During login, provided passwords are compared against stored hashes.
 
 ```mermaid
 classDiagram
-class Role {
-+User
-+Admin
+class PasswordUtil {
++hashPassword(password) Promise~string~
++comparePassword(password, hashed) Promise~boolean~
 }
-class AuthMiddleware {
-+authenticate(req,res,next)
-+authorize(req,res,next)
-}
-AuthMiddleware --> Role : "checks"
 ```
 
 **Diagram sources**
-- [enums.ts](file://src/modules/auth/enums.ts#L11-L14)
-- [auth.middleware.ts](file://src/middlewares/auth.middleware.ts#L57-L77)
-- [auth.middleware.ts](file://src/middlewares/auth.middleware.ts#L132-L172)
+
+- [password.util.ts:3-12](../../../src/utils/password.util.ts#L3-L12)
 
 **Section sources**
-- [enums.ts](file://src/modules/auth/enums.ts#L1-L15)
-- [auth.middleware.ts](file://src/middlewares/auth.middleware.ts#L57-L77)
-- [auth.middleware.ts](file://src/middlewares/auth.middleware.ts#L132-L172)
 
-### Login Workflows
-- Email/Password login:
-  - Validates account active and not suspended
-  - Compares password with bcrypt hash
-  - Generates JWT with user claims and role
-- Social login (Google):
-  - Verifies external token via Google client
-  - Creates or retrieves user
-  - Generates JWT
+- [password.util.ts:3-12](../../../src/utils/password.util.ts#L3-L12)
+- [auth.helper.ts:60](../../../src/modules/auth/helper.ts#L60)
+- [auth.helper.ts:187](../../../src/modules/auth/helper.ts#L187)
+- [auth.helper.ts:444](../../../src/modules/auth/helper.ts#L444)
+
+### Role-Based Access Control
+
+- Roles: user and admin.
+- Authorization middleware enforces:
+  - Public routes are exempt from auth checks.
+  - Admin-only routes require role=admin.
+  - Non-admin routes require role=user.
+- Account suspension blocks access for suspended users unless route is exempt.
+
+```mermaid
+flowchart TD
+Req["Incoming Request"] --> Public{"Public Route?"}
+Public --> |Yes| Allow["Allow"]
+Public --> |No| Auth["Authenticate Bearer Token"]
+Auth --> Verified{"JWT Valid & User Active?"}
+Verified --> |No| Deny["401/403"]
+Verified --> |Yes| Admin{"Admin Route?"}
+Admin --> |Yes| CheckAdmin{"Role == admin?"}
+CheckAdmin --> |No| Deny
+CheckAdmin --> |Yes| Allow
+Admin --> |No| CheckUser{"Role == user?"}
+CheckUser --> |No| Deny
+CheckUser --> |Yes| Allow
+```
+
+**Diagram sources**
+
+- [auth.middleware.ts:71-98](../../../src/middlewares/auth.middleware.ts#L71-L98)
+- [auth.middleware.ts:112-225](../../../src/middlewares/auth.middleware.ts#L112-L225)
+
+**Section sources**
+
+- [auth.enums.ts:11-14](../../../src/modules/auth/enums.ts#L11-L14)
+- [auth.middleware.ts:71-98](../../../src/middlewares/auth.middleware.ts#L71-L98)
+- [auth.middleware.ts:185-225](../../../src/middlewares/auth.middleware.ts#L185-L225)
+
+### Middleware Stack and Route Protection
+
+- Global middleware order:
+  - Logging (optional)
+  - Health check endpoint
+  - Authentication middleware (enforces bearer token and user status)
+  - Authorization middleware (enforces roles and exemptions)
+  - Route modules mounted after middleware
+  - Global error handler
+- Rate limiting applied to forgot-password endpoint.
 
 ```mermaid
 sequenceDiagram
 participant Client as "Client"
-participant Ctrl as "Auth Controller"
-participant Svc as "Auth Service"
-participant LSvc as "LoginService"
-participant Strat as "EmailLoginStrategy/GoogleLoginStrategy"
-participant User as "UserService"
-participant JWT as "JwtUtil"
-Client->>Ctrl : POST /auth/login
-Ctrl->>Svc : login(payload)
-Svc->>LSvc : login(payload)
-alt provider=google
-LSvc->>Strat : GoogleLoginStrategy.login
-Strat->>User : getOrCreateUser
-else provider=email
-LSvc->>Strat : EmailLoginStrategy.login
-Strat->>User : getActiveUserByEmailAndRole
-Strat->>User : comparePassword
-end
-Strat->>JWT : generateToken(user, role)
-JWT-->>Strat : token
-Strat-->>LSvc : {user, token}
-LSvc-->>Svc : {user, token}
-Svc-->>Ctrl : {user, token}
-Ctrl-->>Client : 200 JSON {message, user, token}
+participant App as "Express App<br/>app.ts"
+participant MWAuth as "authenticate()<br/>auth.middleware.ts"
+participant MWAuthz as "authorize()<br/>auth.middleware.ts"
+participant Router as "Auth Router<br/>auth.route.ts"
+Client->>App : HTTP Request
+App->>MWAuth : Enforce token presence & validity
+MWAuth->>MWAuthz : Attach user claims & check roles
+MWAuthz->>Router : Forward to matched route
+Router-->>Client : Response
 ```
 
 **Diagram sources**
-- [controller.ts](file://src/modules/auth/controller.ts#L30-L41)
-- [service.ts](file://src/modules/auth/service.ts#L31-L33)
-- [helper.ts](file://src/modules/auth/helper.ts#L275-L331)
-- [helper.ts](file://src/modules/auth/helper.ts#L126-L185)
-- [helper.ts](file://src/modules/auth/helper.ts#L187-L261)
-- [jwt.util.ts](file://src/utils/jwt.util.ts#L28-L53)
+
+- [app.ts:46-48](../../../src/app.ts#L46-L48)
+- [auth.middleware.ts:112-225](../../../src/middlewares/auth.middleware.ts#L112-L225)
+- [auth.route.ts:14-29](../../../src/modules/auth/route.ts#L14-L29)
 
 **Section sources**
-- [controller.ts](file://src/modules/auth/controller.ts#L30-L41)
-- [service.ts](file://src/modules/auth/service.ts#L31-L33)
-- [helper.ts](file://src/modules/auth/helper.ts#L275-L331)
-- [helper.ts](file://src/modules/auth/helper.ts#L126-L185)
-- [helper.ts](file://src/modules/auth/helper.ts#L187-L261)
-- [jwt.util.ts](file://src/utils/jwt.util.ts#L28-L53)
 
-### Logout Workflow
-- No dedicated logout endpoint exists.
-- Clients should discard the JWT token locally.
-- Token expiration is enforced server-side during authentication middleware verification.
+- [app.ts:24-73](../../../src/app.ts#L24-L73)
+- [auth.middleware.ts:71-98](../../../src/middlewares/auth.middleware.ts#L71-L98)
+- [auth.middleware (module):5-15](../../../src/modules/auth/middleware.ts#L5-L15)
 
-**Section sources**
-- [auth.middleware.ts](file://src/middlewares/auth.middleware.ts#L108-L129)
-- [jwt.util.ts](file://src/utils/jwt.util.ts#L55-L68)
+### Practical Authentication Flows and Examples
 
-### Password Reset Workflow
-- Initiate: validates user exists, generates OTP, stores in cache, sends email
-- Reset: validates OTP, ensures new password differs from old, hashes and updates
-
-```mermaid
-sequenceDiagram
-participant Client as "Client"
-participant Ctrl as "Auth Controller"
-participant Svc as "Auth Service"
-participant PRSvc as "PasswordResetService"
-participant User as "UserService"
-participant OTP as "OtpCache"
-participant Mail as "EmailUtil"
-Client->>Ctrl : POST /auth/forgot-password
-Ctrl->>Svc : forgotPassword(payload)
-Svc->>PRSvc : initiateForgotPassword(payload)
-PRSvc->>User : getActiveUserByEmail
-PRSvc->>OTP : setOtp(email, forgot-password, otp)
-PRSvc->>Mail : sendOtpEmail(email, otp)
-PRSvc-->>Svc : {email}
-Svc-->>Ctrl : {email}
-Ctrl-->>Client : 200 JSON {message, email}
-Client->>Ctrl : POST /auth/reset-password
-Ctrl->>Svc : resetPassword(payload)
-Svc->>PRSvc : resetPassword(payload)
-PRSvc->>User : getActiveUserByEmail
-PRSvc->>OTP : verifyOtp(email, otp)
-PRSvc->>User : updateUserPassword(hashed)
-PRSvc-->>Svc : void
-Svc-->>Ctrl : void
-Ctrl-->>Client : 200 JSON {message}
-```
-
-**Diagram sources**
-- [controller.ts](file://src/modules/auth/controller.ts#L43-L66)
-- [service.ts](file://src/modules/auth/service.ts#L36-L42)
-- [helper.ts](file://src/modules/auth/helper.ts#L339-L415)
-- [service.ts](file://src/modules/user/service.ts#L166-L168)
+- Email/Password Login:
+  - Endpoint: POST /auth/login
+  - DTO fields: email, password, role, optional fcmToken
+  - Flow: validate credentials, check suspension, optionally update FCM token, issue JWT
+  - Example snippet path: [auth.controller.ts:38-53](../../../src/modules/auth/controller.ts#L38-L53), [auth.service.ts:38-40](../../../src/modules/auth/service.ts#L38-L40), [auth.helper.ts:132-195](../../../src/modules/auth/helper.ts#L132-L195)
+- Social Login (Google):
+  - Endpoint: POST /auth/login with provider=google and socialToken
+  - Flow: verify Google ID token, upsert user, optionally update FCM token, issue JWT
+  - Example snippet path: [auth.helper.ts:197-241](../../../src/modules/auth/helper.ts#L197-L241), [google.client.ts:6-20](../../../src/clients/google.ts#L6-L20)
+- Social Login (Apple):
+  - Endpoint: POST /auth/login with provider=apple and socialToken
+  - Flow: exchange code for tokens, decode id_token, upsert user, optionally update FCM token, issue JWT
+  - Example snippet path: [auth.helper.ts:269-343](../../../src/modules/auth/helper.ts#L269-L343), [apple.client.ts:46-94](../../../src/clients/apple.ts#L46-L94)
+- Signup Initiation:
+  - Endpoint: POST /auth/signup
+  - DTO fields: email
+  - Flow: validate uniqueness, send OTP, return email
+  - Example snippet path: [auth.controller.ts:7-19](../../../src/modules/auth/controller.ts#L7-L19), [auth.service.ts:29-31](../../../src/modules/auth/service.ts#L29-L31), [auth.helper.ts:44-52](../../../src/modules/auth/helper.ts#L44-L52)
+- Complete Signup:
+  - Endpoint: POST /auth/complete-signup
+  - DTO fields: fullName, email, password, otp, optional fcmToken
+  - Flow: verify OTP, hash password, create user, optionally update FCM token, issue JWT
+  - Example snippet path: [auth.controller.ts:21-36](../../../src/modules/auth/controller.ts#L21-L36), [auth.service.ts:33-35](../../../src/modules/auth/service.ts#L33-L35), [auth.helper.ts:54-87](../../../src/modules/auth/helper.ts#L54-L87)
+- Password Reset:
+  - Endpoints: POST /auth/forgot-password, POST /auth/reset-password
+  - DTOs: email, newPassword, otp
+  - Flow: send OTP, verify OTP, hash new password, update user
+  - Example snippet path: [auth.controller.ts:55-86](../../../src/modules/auth/controller.ts#L55-L86), [auth.service.ts:48-54](../../../src/modules/auth/service.ts#L48-L54), [auth.helper.ts:424-447](../../../src/modules/auth/helper.ts#L424-L447)
 
 **Section sources**
-- [controller.ts](file://src/modules/auth/controller.ts#L43-L66)
-- [service.ts](file://src/modules/auth/service.ts#L36-L42)
-- [helper.ts](file://src/modules/auth/helper.ts#L339-L415)
-- [service.ts](file://src/modules/user/service.ts#L166-L168)
 
-### API Endpoints Specification
-
-- POST /auth/signup
-  - Request: SignupDto
-    - email: string, required, valid email
-  - Response: EmailResponse
-    - email: string
-  - Notes: Sends OTP to email; user not yet created
-
-- POST /auth/complete-signup
-  - Request: CompleteSignupDto
-    - fullName: string, required
-    - email: string, required, valid email
-    - password: string, required, 8–100 chars, mixed case, digit, special char
-    - fcmToken: string, required
-    - otp: number, required, 6-digit
-  - Response: AuthResponse
-    - user: sanitized user object
-    - token: JWT string
-  - Notes: Creates user with role=user and authType=email
-
-- POST /auth/login
-  - Request: LoginDto
-    - email: string, optional if provider present
-    - password: string, optional if provider present
-    - fcmToken: string, optional
-    - role: enum 'user' | 'admin', required for email login
-    - provider: enum 'google' | 'apple', optional
-    - socialToken: string, required if provider present
-  - Response: AuthResponse
-    - user: sanitized user object
-    - token: JWT string
-  - Notes: Supports email/password and social providers
-
-- POST /auth/forgot-password
-  - Request: ForgotPasswordDto
-    - email: string, required, valid email
-  - Response: EmailResponse
-    - email: string
-  - Notes: Rate-limited endpoint; sends OTP to email
-
-- POST /auth/reset-password
-  - Request: ResetPasswordDto
-    - email: string, required, valid email
-    - newPassword: string, required, 8–100 chars, mixed case, digit, special char
-    - otp: number, required, 6-digit
-  - Response: void
-  - Notes: Updates user password with hashed value
-
-- Error Responses
-  - 400 Bad Request: Validation errors, invalid credentials, unsupported provider
-  - 401 Unauthorized: Missing/invalid/expired token, unauthorized
-  - 403 Forbidden: Admin access required, user access required
-  - 404 Not Found: User not found (forgot password)
-  - 429 Too Many Requests: Forgot password rate limit exceeded
-
-**Section sources**
-- [route.ts](file://src/modules/auth/route.ts#L9-L18)
-- [dto.ts](file://src/modules/auth/dto.ts#L18-L141)
-- [helper.ts](file://src/modules/auth/helper.ts#L36-L81)
-- [helper.ts](file://src/modules/auth/helper.ts#L126-L185)
-- [helper.ts](file://src/modules/auth/helper.ts#L187-L261)
-- [helper.ts](file://src/modules/auth/helper.ts#L339-L415)
-- [auth.middleware.ts](file://src/middlewares/auth.middleware.ts#L18-L55)
-- [middleware.ts](file://src/modules/auth/middleware.ts#L5-L15)
-
-### Security Measures
-- JWT-based sessionless authentication with configurable expiry
-- Strict DTO validation and sanitization
-- bcrypt password hashing with fixed cost
-- OTP-based flows for signup and password reset with expiry
-- Public/admin route separation and role enforcement
-- Environment validation for JWT secret and other secrets
-- Rate limiting for sensitive endpoints
-
-**Section sources**
-- [jwt.util.ts](file://src/utils/jwt.util.ts#L28-L53)
-- [password.util.ts](file://src/utils/password.util.ts#L4-L11)
-- [dto.ts](file://src/modules/auth/dto.ts#L18-L141)
-- [env.config.ts](file://src/config/env.config.ts#L10-L49)
-- [middleware.ts](file://src/modules/auth/middleware.ts#L5-L15)
-- [auth.middleware.ts](file://src/middlewares/auth.middleware.ts#L57-L77)
-
-### Practical Client Integration Examples
-- Login
-  - Send POST /auth/login with email/password or provider/socialToken
-  - On success, store the returned JWT token
-  - Include Authorization: Bearer <token> on protected requests
-- Signup
-  - POST /auth/signup with email
-  - Receive OTP, then POST /auth/complete-signup with fullName, password, fcmToken, otp
-  - Store returned JWT token
-- Password Reset
-  - POST /auth/forgot-password with email
-  - Receive OTP, then POST /auth/reset-password with email, newPassword, otp
-- Logout
-  - Discard JWT token locally; no server-side invalidation endpoint
-
-**Section sources**
-- [controller.ts](file://src/modules/auth/controller.ts#L7-L66)
-- [auth.middleware.ts](file://src/middlewares/auth.middleware.ts#L79-L130)
-
-### Error Handling
-- Authentication middleware returns localized messages for missing token, invalid/expired token, JWT secret not configured, unauthorized, admin/user access required.
-- Service layer throws domain-specific exceptions (not found, bad request) with localized messages.
-- Rate limiter returns structured error on excessive forgot-password attempts.
-
-**Section sources**
-- [auth.middleware.ts](file://src/middlewares/auth.middleware.ts#L18-L55)
-- [helper.ts](file://src/modules/auth/helper.ts#L87-L97)
-- [helper.ts](file://src/modules/auth/helper.ts#L137-L141)
-- [helper.ts](file://src/modules/auth/helper.ts#L375-L388)
-- [helper.ts](file://src/modules/auth/helper.ts#L390-L405)
-- [middleware.ts](file://src/modules/auth/middleware.ts#L5-L15)
+- [auth.route.ts:16-27](../../../src/modules/auth/route.ts#L16-L27)
+- [auth.dto.ts:18-146](../../../src/modules/auth/dto.ts#L18-L146)
+- [auth.controller.ts:7-103](../../../src/modules/auth/controller.ts#L7-L103)
+- [auth.service.ts:17-57](../../../src/modules/auth/service.ts#L17-L57)
+- [auth.helper.ts:39-501](../../../src/modules/auth/helper.ts#L39-L501)
 
 ## Dependency Analysis
+
+Key dependencies and relationships:
+
+- Controllers depend on Services.
+- Services orchestrate Strategies via the Helper.
+- Strategies depend on OAuth clients, JWT utility, password utility, and OTP utilities.
+- Middleware depends on environment configuration and user service for account status.
+- Environment configuration supplies secrets and provider settings.
+
 ```mermaid
 graph LR
-R["route.ts"] --> C["controller.ts"]
-C --> S["service.ts"]
-S --> HS["helper.ts"]
-HS --> US["user/service.ts"]
-HS --> J["jwt.util.ts"]
-HS --> P["password.util.ts"]
-AMW["auth.middleware.ts"] --> J
-AMW --> ENV["env.config.ts"]
-HS --> DTO["dto.ts"]
-HS --> MSG["message.ts"]
-HS --> ENUM["enums.ts"]
-US --> ROLE["role/model.ts"]
+CTRL["Auth Controller"] --> SVC["Auth Service"]
+SVC --> HELP["Auth Helper"]
+HELP --> JWT["JWT Util"]
+HELP --> PASS["Password Util"]
+HELP --> OTP["OTP Util"]
+OTP --> CACHE["OTP Cache"]
+HELP --> G["Google Client"]
+HELP --> A["Apple Client"]
+MW["Auth Middleware"] --> ENV["Env Config"]
+MW --> HELP
 ```
 
 **Diagram sources**
-- [route.ts](file://src/modules/auth/route.ts#L1-L21)
-- [controller.ts](file://src/modules/auth/controller.ts#L1-L70)
-- [service.ts](file://src/modules/auth/service.ts#L1-L46)
-- [helper.ts](file://src/modules/auth/helper.ts#L1-L416)
-- [jwt.util.ts](file://src/utils/jwt.util.ts#L1-L70)
-- [password.util.ts](file://src/utils/password.util.ts#L1-L13)
-- [auth.middleware.ts](file://src/middlewares/auth.middleware.ts#L1-L173)
-- [env.config.ts](file://src/config/env.config.ts#L1-L156)
-- [dto.ts](file://src/modules/auth/dto.ts#L1-L141)
-- [message.ts](file://src/modules/auth/message.ts#L1-L105)
-- [enums.ts](file://src/modules/auth/enums.ts#L1-L15)
-- [service.ts](file://src/modules/user/service.ts#L1-L561)
-- [model.ts](file://src/modules/role/model.ts#L1-L11)
+
+- [auth.controller.ts:1-107](../../../src/modules/auth/controller.ts#L1-L107)
+- [auth.service.ts:17-57](../../../src/modules/auth/service.ts#L17-L57)
+- [auth.helper.ts:39-501](../../../src/modules/auth/helper.ts#L39-L501)
+- [jwt.util.ts:26-67](../../../src/utils/jwt.util.ts#L26-L67)
+- [password.util.ts:3-12](../../../src/utils/password.util.ts#L3-L12)
+- [otp.util.ts:22-87](../../../src/utils/otp.util.ts#L22-L87)
+- [otp.cache.ts:5-61](../../../src/cache/otp.cache.ts#L5-L61)
+- [google.client.ts:5-21](../../../src/clients/google.ts#L5-L21)
+- [apple.client.ts:21-95](../../../src/clients/apple.ts#L21-L95)
+- [auth.middleware.ts:112-225](../../../src/middlewares/auth.middleware.ts#L112-L225)
+- [env.config.ts:108-197](../../../src/config/env.config.ts#L108-L197)
 
 **Section sources**
-- [route.ts](file://src/modules/auth/route.ts#L1-L21)
-- [controller.ts](file://src/modules/auth/controller.ts#L1-L70)
-- [service.ts](file://src/modules/auth/service.ts#L1-L46)
-- [helper.ts](file://src/modules/auth/helper.ts#L1-L416)
-- [jwt.util.ts](file://src/utils/jwt.util.ts#L1-L70)
-- [password.util.ts](file://src/utils/password.util.ts#L1-L13)
-- [auth.middleware.ts](file://src/middlewares/auth.middleware.ts#L1-L173)
-- [env.config.ts](file://src/config/env.config.ts#L1-L156)
-- [dto.ts](file://src/modules/auth/dto.ts#L1-L141)
-- [message.ts](file://src/modules/auth/message.ts#L1-L105)
-- [enums.ts](file://src/modules/auth/enums.ts#L1-L15)
-- [service.ts](file://src/modules/user/service.ts#L1-L561)
-- [model.ts](file://src/modules/role/model.ts#L1-L11)
+
+- [auth.controller.ts:1-107](../../../src/modules/auth/controller.ts#L1-L107)
+- [auth.service.ts:17-57](../../../src/modules/auth/service.ts#L17-L57)
+- [auth.helper.ts:39-501](../../../src/modules/auth/helper.ts#L39-L501)
+- [auth.middleware.ts:112-225](../../../src/middlewares/auth.middleware.ts#L112-L225)
+- [env.config.ts:108-197](../../../src/config/env.config.ts#L108-L197)
 
 ## Performance Considerations
-- Token verification is CPU-bound but fast; keep JWT_SECRET short-lived if needed via EXPIRES_IN
-- bcrypt hashing cost is fixed; consider adjusting salt rounds if performance becomes a concern
-- OTP caching and email delivery are externalized; ensure cache TTL aligns with OTP expiry
-- Rate limiting reduces brute-force attempts on forgot-password
 
-[No sources needed since this section provides general guidance]
+- JWT signing/verification is lightweight; ensure secret rotation procedures are followed carefully.
+- OTP caching reduces database load; tune TTLs according to user experience needs.
+- Rate limiting on forgot-password prevents abuse without impacting legitimate users.
+- Consider adding refresh token storage and rotation for long-lived sessions if required.
 
 ## Troubleshooting Guide
-- 401 Missing Token
-  - Ensure Authorization header is present and starts with "Bearer "
-- 401 Invalid or Expired Token
-  - Verify JWT_SECRET correctness and token expiry
-- 500 JWT_SECRET Not Configured
-  - Confirm environment variable is set
-- 403 Admin/User Access Required
-  - Ensure user role matches route requirements
-- 400 Invalid Credentials
-  - Check email/password or provider token validity
-- 429 Too Many Requests (Forgot Password)
-  - Respect rate limit; wait for cooldown
+
+Common issues and resolutions:
+
+- Missing Authorization header or malformed Bearer token:
+  - Symptom: 401 Unauthorized
+  - Resolution: Ensure requests include a valid Bearer token
+  - Reference: [auth.middleware.ts:120-127](../../../src/middlewares/auth.middleware.ts#L120-L127)
+- Invalid or expired JWT:
+  - Symptom: 401 Unauthorized
+  - Resolution: Re-authenticate; verify JWT_SECRET and expiration settings
+  - Reference: [auth.middleware.ts:175-182](../../../src/middlewares/auth.middleware.ts#L175-L182), [jwt.util.ts:53-66](../../../src/utils/jwt.util.ts#L53-L66)
+- JWT_SECRET not configured:
+  - Symptom: 500 Internal Server Error
+  - Resolution: Set JWT_SECRET and JWT_EXPIRES_IN in environment
+  - Reference: [auth.middleware.ts:132-139](../../../src/middlewares/auth.middleware.ts#L132-L139), [env.config.ts:22-24](../../../src/config/env.config.ts#L22-L24)
+- Account suspended:
+  - Symptom: 403 Forbidden
+  - Resolution: Contact support; user cannot access protected routes until reinstated
+  - Reference: [auth.middleware.ts:156-163](../../../src/middlewares/auth.middleware.ts#L156-L163)
+- Admin access required:
+  - Symptom: 403 Forbidden
+  - Resolution: Ensure user role is admin for admin routes
+  - Reference: [auth.middleware.ts:203-213](../../../src/middlewares/auth.middleware.ts#L203-L213)
+- Unsupported provider:
+  - Symptom: 400 Bad Request
+  - Resolution: Use supported providers (google, apple)
+  - Reference: [auth.helper.ts:405](../../../src/modules/auth/helper.ts#L405)
+- Invalid OTP or expired:
+  - Symptom: 400 Bad Request
+  - Resolution: Resend OTP; ensure cache is reachable and TTLs are valid
+  - Reference: [otp.util.ts:44-60](../../../src/utils/otp.util.ts#L44-L60), [otp.cache.ts:24-51](../../../src/cache/otp.cache.ts#L24-L51)
+- Google/Apple token verification failure:
+  - Symptom: 400 Bad Request
+  - Resolution: Confirm provider configuration and token validity
+  - Reference: [google.client.ts:17-20](../../../src/clients/google.ts#L17-L20), [apple.client.ts:68-70](../../../src/clients/apple.ts#L68-L70)
 
 **Section sources**
-- [auth.middleware.ts](file://src/middlewares/auth.middleware.ts#L87-L129)
-- [jwt.util.ts](file://src/utils/jwt.util.ts#L55-L68)
-- [env.config.ts](file://src/config/env.config.ts#L100-L104)
-- [middleware.ts](file://src/modules/auth/middleware.ts#L5-L15)
+
+- [auth.middleware.ts:120-182](../../../src/middlewares/auth.middleware.ts#L120-L182)
+- [jwt.util.ts:53-66](../../../src/utils/jwt.util.ts#L53-L66)
+- [env.config.ts:22-24](../../../src/config/env.config.ts#L22-L24)
+- [auth.middleware.ts:156-163](../../../src/middlewares/auth.middleware.ts#L156-L163)
+- [auth.middleware.ts:203-213](../../../src/middlewares/auth.middleware.ts#L203-L213)
+- [auth.helper.ts:405](../../../src/modules/auth/helper.ts#L405)
+- [otp.util.ts:44-60](../../../src/utils/otp.util.ts#L44-L60)
+- [otp.cache.ts:24-51](../../../src/cache/otp.cache.ts#L24-L51)
+- [google.client.ts:17-20](../../../src/clients/google.ts#L17-L20)
+- [apple.client.ts:68-70](../../../src/clients/apple.ts#L68-L70)
 
 ## Conclusion
-The authentication system employs robust JWT-based authentication, strict input validation, bcrypt password hashing, and middleware-driven protection. It supports both email/password and social login, with OTP-based flows for secure onboarding and password resets. RBAC is enforced via middleware to protect admin routes and enforce user-only access where required.
 
-[No sources needed since this section summarizes without analyzing specific files]
+The LAL platform implements a robust authentication and authorization system centered on JWT, with strong support for email/password and social login via Google and Apple. OTP-based flows protect sensitive operations, while middleware ensures consistent enforcement of bearer tokens, account status, and role-based access. Proper environment configuration and cache connectivity are essential for reliable operation.
 
 ## Appendices
 
-### Endpoint Reference
-- POST /auth/signup
-  - Request: SignupDto
-  - Response: EmailResponse
-- POST /auth/complete-signup
-  - Request: CompleteSignupDto
-  - Response: AuthResponse
-- POST /auth/login
-  - Request: LoginDto
-  - Response: AuthResponse
-- POST /auth/forgot-password
-  - Request: ForgotPasswordDto
-  - Response: EmailResponse
-- POST /auth/reset-password
-  - Request: ResetPasswordDto
-  - Response: void
+### Environment Variables for Authentication
+
+- JWT: JWT_SECRET, JWT_EXPIRES_IN
+- OTP: SIGNUP_OTP_EXPIRY_SECONDS, FORGOT_PASSWORD_OTP_EXPIRY_SECONDS, EDIT_EMAIL_OTP_EXPIRY_SECONDS, DELETE_PROFILE_OTP_EXPIRY_SECONDS
+- OAuth: GOOGLE_OAUTH_API_URL, APPLE_PRIVATE_KEY, APPLE_TEAM_ID, APPLE_CLIENT_ID, APPLE_KEY_ID, APPLE_REDIRECT_URI
 
 **Section sources**
-- [route.ts](file://src/modules/auth/route.ts#L9-L18)
-- [dto.ts](file://src/modules/auth/dto.ts#L18-L141)
-- [helper.ts](file://src/modules/auth/helper.ts#L36-L81)
-- [helper.ts](file://src/modules/auth/helper.ts#L126-L185)
-- [helper.ts](file://src/modules/auth/helper.ts#L187-L261)
-- [helper.ts](file://src/modules/auth/helper.ts#L339-L415)
+
+- [env.config.ts:22-24](../../../src/config/env.config.ts#L22-L24)
+- [env.config.ts:146-151](../../../src/config/env.config.ts#L146-L151)
+- [env.config.ts:154-166](../../../src/config/env.config.ts#L154-L166)
