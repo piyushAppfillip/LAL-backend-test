@@ -105,6 +105,7 @@ class UserService {
 
     if (result.isProfileViewNotificationEnabled && currentUser) {
       NotificationProducer.produce({
+        senderName: currentUser.name,
         senderId: currentUser.id,
         recipientId: userId,
         type: NotificationType.PROFILE_VIEW,

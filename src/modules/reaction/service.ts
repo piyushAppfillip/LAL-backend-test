@@ -4,11 +4,6 @@ import { reactionRepository } from './repo';
 import { userService } from '../user/service';
 import { NotificationType } from '@/constants';
 import { BadRequestException } from '@/exceptions';
-import {
-  REACTION_ERROR_MESSAGES,
-  REACTION_NOTIFICATION_MESSAGES,
-  REACTION_SUCCESS_MESSAGES,
-} from './message';
 import { SaveDislikeDto, SaveLikeDto } from './dto';
 import { DeepPartial, EntityManager } from 'typeorm';
 import { AppDataSource } from '@/config/data-source';
@@ -16,6 +11,7 @@ import { matchService } from '@/modules/match/service';
 import { removeUserService } from '../removed-user/service';
 import { ReactionStatus, ReactionType, Variant } from './enums';
 import { NotificationProducer } from '@/queues/notification/notification.producer';
+import { REACTION_ERROR_MESSAGES, REACTION_NOTIFICATION_MESSAGES } from './message';
 
 interface ReactionGiver {
   id: string;
@@ -60,6 +56,7 @@ class ReactionService {
       if (!isMutual && notificationSettings?.isLikeNotificationEnabled)
         NotificationProducer.produce({
           senderId: pair.giverId,
+          senderName: pair.giverName,
           recipientId: pair.receiverId,
           type: NotificationType.LIKE,
           channel: 'list',
@@ -193,6 +190,7 @@ class ReactionService {
 
     if (isMatchNotificationEnabled)
       NotificationProducer.produce({
+        senderName: pair.giverName,
         recipientId: pair.receiverId,
         type: NotificationType.MATCH,
         channel: 'both',

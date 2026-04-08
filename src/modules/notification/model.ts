@@ -22,11 +22,29 @@ export class Notification {
   @JoinColumn({ name: 'sender_id' })
   sender?: User;
 
-  @Column({ name: 'title', type: 'varchar', length: 32 })
-  title: string;
+  @Column({ name: 'title_en', type: 'varchar', length: 32 })
+  titleEn: string;
 
-  @Column({ name: 'description', type: 'text' })
-  description: string;
+  @Column({ name: 'title_es', type: 'varchar', length: 32 })
+  titleEs: string;
+
+  @Column({ name: 'title_ar', type: 'varchar', length: 32 })
+  titleAr: string;
+
+  @Column({ name: 'title_fr', type: 'varchar', length: 32 })
+  titleFr: string;
+
+  @Column({ name: 'description_en', type: 'text' })
+  descriptionEn: string;
+
+  @Column({ name: 'description_es', type: 'text' })
+  descriptionEs: string;
+
+  @Column({ name: 'description_ar', type: 'text' })
+  descriptionAr: string;
+
+  @Column({ name: 'description_fr', type: 'text' })
+  descriptionFr: string;
 
   @Column({
     type: 'enum',

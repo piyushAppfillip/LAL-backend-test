@@ -36,10 +36,11 @@ export class PushNotificationHandler implements INotificationHandler {
 
 export class ListNotificationHandler implements INotificationHandler {
   async handle(payload: NotificationPayload): Promise<void> {
-    const { senderId, recipientId, type, data } = payload;
+    const { senderId, senderName, recipientId, type, data } = payload;
 
     await notificationService.save({
       senderId,
+      senderName,
       recipientId,
       title: data.title,
       description: data.body,

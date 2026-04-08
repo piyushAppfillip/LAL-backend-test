@@ -3,11 +3,14 @@ import { NotificationType } from '@/constants';
 import { notificationRepository } from './repo';
 import { DeepPartial, MoreThan } from 'typeorm';
 import { BadRequestException } from '@/exceptions';
-import { USER_ERROR_MESSAGES } from '../user/message';
 import { MessageUtil, RekognitionUtil } from '@/utils';
+import { REACTION_NOTIFICATION_MESSAGES } from '../reaction/message';
+import { USER_ERROR_MESSAGES, USER_NOTIFICATIONS } from '../user/message';
+import { SUBSCRIPTION_NOTIFICATION_MESSAGES } from '../subscription/message';
 
 interface NotificationData {
   senderId?: string;
+  senderName?: string;
   recipientId: string;
   title: string;
   description: string;
@@ -108,27 +111,16 @@ class NotificationService {
   }
 
   async save(data: NotificationData) {
-    if (data.type === NotificationType.PROFILE_VIEW) {
-      const twentyFourHoursAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);
-
-      const existing = await notificationRepository.findBy({
-        sender: { id: data.senderId },
-        recipient: { id: data.recipientId },
-        type: NotificationType.PROFILE_VIEW,
-        createdAt: MoreThan(twentyFourHoursAgo),
-      });
-
-      if (existing) {
-        await notificationRepository.updateCreatedAt(existing.id);
-        return;
-      }
+    if (await this.shouldSkipProfileViewNotification(data)) {
+      return;
     }
+
+    const content = this.buildNotificationContent(data);
 
     await notificationRepository.save({
       ...(data.senderId && { sender: { id: data.senderId } as DeepPartial<any> }),
       recipient: { id: data.recipientId } as DeepPartial<any>,
-      title: data.title,
-      description: data.description,
+      ...content,
       type: data.type,
     });
   }
@@ -144,6 +136,120 @@ class NotificationService {
         MessageUtil.getLocalizedMessage(USER_ERROR_MESSAGES.USER_NOT_FOUND, languageCode),
       );
     }
+  }
+
+  private async shouldSkipProfileViewNotification(data: NotificationData): Promise<boolean> {
+    if (data.type !== NotificationType.PROFILE_VIEW) return false;
+
+    const twentyFourHoursAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);
+
+    const existing = await notificationRepository.findBy({
+      sender: { id: data.senderId },
+      recipient: { id: data.recipientId },
+      type: NotificationType.PROFILE_VIEW,
+      createdAt: MoreThan(twentyFourHoursAgo),
+    });
+
+    if (existing) {
+      await notificationRepository.updateCreatedAt(existing.id);
+      return true;
+    }
+
+    return false;
+  }
+
+  /*   --------------------------------------------------------------------------
+   *  PRIVATE METHODS - Builders
+   *  --------------------------------------------------------------------------
+   */
+  private buildNotificationContent(data: NotificationData) {
+    switch (data.type) {
+      case NotificationType.LIKE:
+        return this.buildLikeContent(data);
+
+      case NotificationType.MATCH:
+        return this.buildMatchContent(data);
+
+      case NotificationType.SUBSCRIPTION_STARTED:
+      case NotificationType.SUBSCRIPTION_RENEWED:
+        return this.buildSubscriptionContent(data);
+
+      case NotificationType.PROFILE_VIEW:
+        return this.buildProfileViewContent(data);
+
+      default:
+        throw new Error(`Unsupported notification type: ${data.type}`);
+    }
+  }
+
+  private buildLikeContent(data: NotificationData) {
+    return this.buildMultilingualContent({
+      title: data.title,
+      descriptionBuilder: (lang) =>
+        `${data.senderName} ${MessageUtil.getLocalizedMessage(
+          REACTION_NOTIFICATION_MESSAGES.LIKED_PROFILE.BODY,
+          lang,
+        )}`,
+    });
+  }
+
+  private buildMatchContent(data: NotificationData) {
+    return this.buildMultilingualContent({
+      titleBuilder: (lang) =>
+        MessageUtil.getLocalizedMessage(REACTION_NOTIFICATION_MESSAGES.MATCH.TITLE, lang),
+
+      descriptionBuilder: (lang) =>
+        MessageUtil.getLocalizedMessage(REACTION_NOTIFICATION_MESSAGES.MATCH.BODY.PART_1, lang) +
+        (data.senderName || '') +
+        MessageUtil.getLocalizedMessage(REACTION_NOTIFICATION_MESSAGES.MATCH.BODY.PART_2, lang),
+    });
+  }
+
+  private buildSubscriptionContent(data: NotificationData) {
+    const key =
+      data.type === NotificationType.SUBSCRIPTION_STARTED
+        ? SUBSCRIPTION_NOTIFICATION_MESSAGES.SUBSCRIPTION_STARTED
+        : SUBSCRIPTION_NOTIFICATION_MESSAGES.SUBSCRIPTION_RENEWED;
+
+    return this.buildMultilingualContent({
+      titleBuilder: (lang) => MessageUtil.getLocalizedMessage(key.TITLE, lang),
+      descriptionBuilder: (lang) => MessageUtil.getLocalizedMessage(key.BODY, lang),
+    });
+  }
+
+  private buildProfileViewContent(data: NotificationData) {
+    const senderName = data.senderName || '';
+
+    return this.buildMultilingualContent({
+      title: senderName,
+      descriptionBuilder: (lang) =>
+        `${senderName} ${MessageUtil.getLocalizedMessage(
+          USER_NOTIFICATIONS.PROFILE_VIEWED_NOTIFICATION.BODY,
+          lang,
+        )}`,
+    });
+  }
+
+  private buildMultilingualContent({
+    title,
+    titleBuilder,
+    descriptionBuilder,
+  }: {
+    title?: string;
+    titleBuilder?: (lang: string) => string;
+    descriptionBuilder: (lang: string) => string;
+  }) {
+    const langs = ['en', 'es', 'ar', 'fr'] as const;
+
+    const result: any = {};
+
+    langs.forEach((lang) => {
+      result[`title${lang.toUpperCase()}`] = titleBuilder ? titleBuilder(lang) : title;
+
+      result[`description${lang.toUpperCase()}`] = descriptionBuilder(lang);
+    });
+
+    return result;
   }
 }
 

@@ -3,6 +3,7 @@ import { NotificationChannel, NotificationType } from '@/constants';
 
 export interface NotificationPayload {
   senderId?: string;
+  senderName?: string;
   recipientId: string;
   type: NotificationType;
   channel: NotificationChannel;

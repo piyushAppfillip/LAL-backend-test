@@ -20,7 +20,8 @@ export enum NotificationType {
   LIKE = 'like',
   MATCH = 'match',
   MESSAGE = 'message',
-  SUBSCRIPTION = 'subscription',
+  SUBSCRIPTION_STARTED = 'subscription_started',
+  SUBSCRIPTION_RENEWED = 'subscription_renewed',
 }
 
 export type NotificationChannel = 'push' | 'list' | 'both';
