@@ -34,6 +34,7 @@ class NotificationService {
     /* ***** GET NOTIFICATIONS ***** */
     const { notifications, total } = await notificationRepository.findNotificationsByUserId(
       userId,
+      languageCode,
       filters,
     );
 
@@ -200,6 +201,7 @@ class NotificationService {
 
       descriptionBuilder: (lang) =>
         MessageUtil.getLocalizedMessage(REACTION_NOTIFICATION_MESSAGES.MATCH.BODY.PART_1, lang) +
+        ' ' +
         (data.senderName || '') +
         MessageUtil.getLocalizedMessage(REACTION_NOTIFICATION_MESSAGES.MATCH.BODY.PART_2, lang),
     });
@@ -218,7 +220,7 @@ class NotificationService {
   }
 
   private buildProfileViewContent(data: NotificationData) {
-    const senderName = data.senderName || '';
+    const senderName = data.senderName || 'Someone';
 
     return this.buildMultilingualContent({
       title: senderName,
@@ -244,9 +246,11 @@ class NotificationService {
     const result: any = {};
 
     langs.forEach((lang) => {
-      result[`title${lang.toUpperCase()}`] = titleBuilder ? titleBuilder(lang) : title;
+      const suffix = lang.charAt(0).toUpperCase() + lang.slice(1);
 
-      result[`description${lang.toUpperCase()}`] = descriptionBuilder(lang);
+      result[`title${suffix}`] = titleBuilder ? titleBuilder(lang) : (title ?? '');
+
+      result[`description${suffix}`] = descriptionBuilder(lang) ?? '';
     });
 
     return result;

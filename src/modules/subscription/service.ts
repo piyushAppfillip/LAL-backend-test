@@ -77,7 +77,7 @@ class SubscriptionService {
         if (notificationSettings?.isSubscriptionNotificationEnabled)
           await NotificationProducer.produce({
             recipientId: userId,
-            type: NotificationType.SUBSCRIPTION,
+            type: NotificationType.SUBSCRIPTION_RENEWED,
             channel: 'list',
             data: {
               title: MessageUtil.getLocalizedMessage(
@@ -107,7 +107,7 @@ class SubscriptionService {
 
       await NotificationProducer.produce({
         recipientId: userId,
-        type: NotificationType.SUBSCRIPTION,
+        type: NotificationType.SUBSCRIPTION_STARTED,
         channel: 'list',
         data: {
           title: MessageUtil.getLocalizedMessage(

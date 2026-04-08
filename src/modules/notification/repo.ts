@@ -17,18 +17,27 @@ class NotificationRepository {
     return this.repository.save(notification);
   }
 
-  async findNotificationsByUserId(userId: string, filters: { page: number }) {
+  async findNotificationsByUserId(userId: string, languageCode: string, filters: { page: number }) {
     const limit = 10;
     const page = filters.page || 1;
     const offset = (page - 1) * limit;
+
+    const languageMap: Record<string, { title: string; description: string }> = {
+      en: { title: 'n.title_en', description: 'n.description_en' },
+      es: { title: 'n.title_es', description: 'n.description_es' },
+      ar: { title: 'n.title_ar', description: 'n.description_ar' },
+      fr: { title: 'n.title_fr', description: 'n.description_fr' },
+    };
+
+    const lang = languageMap[languageCode] || languageMap['en'];
 
     const notifications = await AppDataSource.query(
       `
         SELECT
           COUNT(*) OVER() AS "totalCount",
           n.id,
-          n.title,
-          n.description,
+          ${lang.title} AS "title",
+          ${lang.description} AS "description",
           n.type,
           n.is_read AS "isRead",
           n.created_at AS "createdAt",

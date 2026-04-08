@@ -16,7 +16,11 @@ export interface NotificationPayload {
 
 export class NotificationProducer {
   static async produce(payload: NotificationPayload): Promise<void> {
-    await notificationQueue.add('send-notification', payload);
-    console.log(`🔔 Queued ${payload.type} notification for user ${payload.recipientId}`);
+    try {
+      await notificationQueue.add('send-notification', payload);
+      console.log(`🔔 Queued ${payload.type} notification for user ${payload.recipientId}`);
+    } catch (error) {
+      console.error('Failed to queue notification:', error);
+    }
   }
 }
