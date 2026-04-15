@@ -1,7 +1,7 @@
 version: '3.8'
 
 services:
-  app:
+  app-prod:
     build: .
     image: lal-backend_app-prod
     container_name: lal-app-prod
@@ -10,10 +10,10 @@ services:
     env_file:
       - .env
     depends_on:
-      - postgres
-      - redis
+      - postgres-prod
+      - redis-prod
 
-  postgres:
+  postgres-prod:
     image: postgres:16-alpine
     container_name: lal-postgres-prod
     ports:
@@ -23,7 +23,7 @@ services:
     volumes:
       - postgres_data_prod:/var/lib/postgresql/data
 
-  redis:
+  redis-prod:
     image: redis:7-alpine
     container_name: lal-redis-prod
     ports:

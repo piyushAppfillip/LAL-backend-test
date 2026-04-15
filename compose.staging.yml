@@ -1,7 +1,7 @@
 version: '3.8'
 
 services:
-  app:
+  app-stg:
     build: .
     image: lal-backend_app-stg
     container_name: lal-app-stg
@@ -10,10 +10,10 @@ services:
     env_file:
       - .env
     depends_on:
-      - postgres
-      - redis
+      - postgres-stg
+      - redis-stg
 
-  postgres:
+  postgres-stg:
     image: postgres:16-alpine
     container_name: lal-postgres-stg
     ports:
@@ -23,7 +23,7 @@ services:
     volumes:
       - postgres_data_stg:/var/lib/postgresql/data
 
-  redis:
+  redis-stg:
     image: redis:7-alpine
     container_name: lal-redis-stg
     ports:
