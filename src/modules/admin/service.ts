@@ -1,4 +1,6 @@
+import { randomUUID } from 'crypto';
 import { EntityManager } from 'typeorm';
+import { GoogleTranslateUtil } from '@/utils';
 import { ReportsFilters } from '../reports/types';
 import { AnnouncementDto, PromptDto } from './dto';
 import { BadRequestException } from '@/exceptions';
@@ -9,7 +11,6 @@ import { promptService } from '@/modules/prompt/service';
 import { AnnouncementFilters } from '../annoucement/types';
 import { announcementService } from '../annoucement/service';
 import { announcementQueue } from '@/queues/announcement/announcement.queue';
-import { randomUUID } from 'node:crypto';
 
 class AdminService {
   async getDashboardStats(filter: 'monthly' | 'annually') {
@@ -41,11 +42,16 @@ class AdminService {
   }
 
   async savePrompt(data: PromptDto) {
+    const questionEn = await GoogleTranslateUtil.translateText(data.question, 'en');
+    const questionFr = await GoogleTranslateUtil.translateText(data.question, 'fr');
+    const questionEs = await GoogleTranslateUtil.translateText(data.question, 'es');
+    const questionAr = await GoogleTranslateUtil.translateText(data.question, 'ar');
+
     return promptService.save({
-      questionEn: data.question,
-      questionFr: data.question,
-      questionEs: data.question,
-      questionAr: data.question,
+      questionEn,
+      questionFr,
+      questionEs,
+      questionAr,
     });
   }
 

@@ -9,3 +9,4 @@ export { MessageUtil } from './message.util';
 export { PasswordUtil } from './password.util';
 export { SocketRoomUtil } from './socket-room.util';
 export { RekognitionUtil } from './rekognition.util';
+export { GoogleTranslateUtil } from './google-translate.util';

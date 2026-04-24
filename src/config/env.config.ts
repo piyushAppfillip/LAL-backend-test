@@ -64,6 +64,10 @@ const REQUIRED_ENVS = [
 
   // CloudFront
   'AWS_CLOUDFRONT_URL',
+
+  /* *****  Google ***** */
+
+  'TRANSLATION_API_KEY',
 ] as const;
 
 for (const key of REQUIRED_ENVS) {
@@ -189,6 +193,12 @@ export const ENV = Object.freeze({
 
   ENCRYPTION: {
     KEY: process.env.ENCRYPTION_KEY!,
+  },
+
+  /* -------------------------------- GOOGLE ---------------------------------- */
+
+  GOOGLE: {
+    TRANSLATE_API_KEY: process.env.TRANSLATION_API_KEY!,
   },
 
   SENTRY: {
