@@ -1,8 +1,9 @@
+import { EntityManager } from 'typeorm';
 import { notificationTokenRepository } from './repo';
 
 class NotificationTokenService {
-  async updateToken(userId: string, token: string) {
-    await notificationTokenRepository.upsert(userId, token);
+  async updateToken(userId: string, token: string, manager?: EntityManager) {
+    await notificationTokenRepository.upsert(userId, token, manager);
   }
 
   async findTokensByUserId(userId: string) {

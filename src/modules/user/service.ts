@@ -10,7 +10,7 @@ import { DeepPartial, EntityManager, Not } from 'typeorm';
 import { interestService } from '@/modules/interest/service';
 import { userPhotoService } from '@/modules/user-photo/service';
 import { userProfileService } from '@/modules/user-profile/service';
-import { GenderEnum, NotificationType, OtpAction } from '@/constants';
+import { GenderEnum, NotificationType, OtpAction, PreferredLanguage } from '@/constants';
 import { NotificationProducer } from '@/queues/notification/notification.producer';
 import { S3Util, RekognitionUtil, CacheUtil, MessageUtil, PasswordUtil, OtpUtil } from '@/utils';
 import {
@@ -397,6 +397,22 @@ class UserService {
 
   async deleteAccount(userId: string) {
     return userRepository.deleteUserById(userId);
+  }
+
+  async updatePreferredLangById(
+    userId: string,
+    preferredLanguage: string,
+    manager?: EntityManager,
+  ) {
+    if (!Object.values(PreferredLanguage).includes(preferredLanguage as PreferredLanguage)) {
+      throw new Error('Invalid language code');
+    }
+
+    return userRepository.updatePreferredLangById(
+      userId,
+      preferredLanguage as PreferredLanguage,
+      manager,
+    );
   }
 
   /*   --------------------------------------------------------------------------

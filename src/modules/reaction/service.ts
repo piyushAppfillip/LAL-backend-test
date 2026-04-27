@@ -45,12 +45,7 @@ class ReactionService {
 
       const { like, isMutual } = await this.insertLikeAndDetectMutual(pair, data, manager);
       const match = isMutual
-        ? await this.handleMutualLike(
-            pair,
-            notificationSettings?.isMatchNotificationEnabled,
-            manager,
-            languageCode,
-          )
+        ? await this.handleMutualLike(pair, notificationSettings, manager)
         : null;
 
       if (!isMutual && notificationSettings?.isLikeNotificationEnabled)
@@ -173,9 +168,8 @@ class ReactionService {
 
   private async handleMutualLike(
     pair: ReactionPair,
-    isMatchNotificationEnabled = false,
+    notificationSettings: any,
     manager: EntityManager,
-    languageCode: string,
   ) {
     await reactionRepository.updateReactionStatusToAccepted(pair, manager);
     await reactionRepository.updateReactionStatusToAccepted(
@@ -188,7 +182,9 @@ class ReactionService {
       manager,
     );
 
-    if (isMatchNotificationEnabled)
+    if (notificationSettings?.isMatchNotificationEnabled) {
+      const languageCode = notificationSettings?.preferredLang || 'en';
+
       NotificationProducer.produce({
         senderName: pair.giverName,
         recipientId: pair.receiverId,
@@ -199,6 +195,7 @@ class ReactionService {
           body: `${MessageUtil.getLocalizedMessage(REACTION_NOTIFICATION_MESSAGES.MATCH.BODY.PART_1, languageCode)} ${pair.giverName} ${MessageUtil.getLocalizedMessage(REACTION_NOTIFICATION_MESSAGES.MATCH.BODY.PART_2, languageCode)}`,
         },
       });
+    }
 
     return match;
   }

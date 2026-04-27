@@ -1,8 +1,8 @@
-import { DeepPartial } from 'typeorm';
+import { DeepPartial, EntityManager } from 'typeorm';
 import { AppleAuthService } from '@/clients/apple';
 import { GoogleAuthService } from '@/clients/google';
 import { userService } from '@/modules/user/service';
-import { OtpAction, sanitizeUser } from '@/constants';
+import { OtpAction, PreferredLanguage, sanitizeUser } from '@/constants';
 import { AuthType, Role, SocialProvider } from './enums';
 import { BadRequestException, NotFoundException } from '@/exceptions';
 import { notificationTokenService } from '../user/notification-tokens/service';
@@ -21,6 +21,7 @@ import {
   RESET_PASSWORD_ERROR_MESSAGES,
   SIGNUP_ERROR_MESSAGES,
 } from './message';
+import { AppDataSource } from '@/config/data-source';
 
 export interface AuthResponse {
   user: any;
@@ -65,6 +66,7 @@ export class SignupService {
       passwordHash,
       role: { id: 2 } as DeepPartial<any>,
       authType: AuthType.Email,
+      preferredLang: languageCode as PreferredLanguage,
     });
 
     if (fcmToken) await notificationTokenService.updateToken(user.id, fcmToken);
@@ -147,7 +149,13 @@ class EmailLoginStrategy implements ILoginStrategy {
     this.validateAccountStatus(userDetails, languageCode);
     await this.validatePassword(password, userDetails.passwordHash, languageCode);
 
-    if (fcmToken) await notificationTokenService.updateToken(userDetails.id, fcmToken);
+    await this.executeTransaction(async (manager) => {
+      if (fcmToken) {
+        await notificationTokenService.updateToken(userDetails.id, fcmToken, manager);
+      }
+
+      await userService.updatePreferredLangById(userDetails.id, languageCode, manager);
+    });
 
     const token = JwtUtil.generateToken(
       {
@@ -192,6 +200,30 @@ class EmailLoginStrategy implements ILoginStrategy {
       );
     }
   }
+
+  /*   --------------------------------------------------------------------------
+   *  PRIVATE METHODS - Transactional Helper
+   *  --------------------------------------------------------------------------
+   */
+
+  private async executeTransaction<T>(
+    callback: (manager: EntityManager) => Promise<T>,
+  ): Promise<T> {
+    const queryRunner = AppDataSource.createQueryRunner();
+    await queryRunner.connect();
+    await queryRunner.startTransaction();
+
+    try {
+      const result = await callback(queryRunner.manager);
+      await queryRunner.commitTransaction();
+      return result;
+    } catch (error) {
+      await queryRunner.rollbackTransaction();
+      throw error;
+    } finally {
+      await queryRunner.release();
+    }
+  }
 }
 
 class GoogleLoginStrategy implements ILoginStrategy {
@@ -204,7 +236,13 @@ class GoogleLoginStrategy implements ILoginStrategy {
     const googleUserData = await this.verifyGoogleToken(idToken, languageCode);
     const user = await this.getOrCreateUser(googleUserData, languageCode);
 
-    if (fcmToken) await notificationTokenService.updateToken(user.id, fcmToken);
+    await this.executeTransaction(async (manager) => {
+      if (fcmToken) {
+        await notificationTokenService.updateToken(user.id, fcmToken, manager);
+      }
+
+      await userService.updatePreferredLangById(user.id, languageCode, manager);
+    });
 
     const token = JwtUtil.generateToken(
       {
@@ -262,6 +300,30 @@ class GoogleLoginStrategy implements ILoginStrategy {
       throw new BadRequestException(
         MessageUtil.getLocalizedMessage(LOGIN_ERROR_MESSAGES.ACCOUNT_SUSPENDED, languageCode),
       );
+    }
+  }
+
+  /*   --------------------------------------------------------------------------
+   *  PRIVATE METHODS - Transactional Helper
+   *  --------------------------------------------------------------------------
+   */
+
+  private async executeTransaction<T>(
+    callback: (manager: EntityManager) => Promise<T>,
+  ): Promise<T> {
+    const queryRunner = AppDataSource.createQueryRunner();
+    await queryRunner.connect();
+    await queryRunner.startTransaction();
+
+    try {
+      const result = await callback(queryRunner.manager);
+      await queryRunner.commitTransaction();
+      return result;
+    } catch (error) {
+      await queryRunner.rollbackTransaction();
+      throw error;
+    } finally {
+      await queryRunner.release();
     }
   }
 }

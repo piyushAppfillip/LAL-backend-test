@@ -65,6 +65,7 @@ router.delete(
 );
 router.delete('/v2/profile', userController.deleteAccount);
 
-router.delete('/v2/profile', userController.deleteAccount);
+/* ***** PREFERRED LANGUAGE ***** */
+router.patch('/preferred-language', userController.updatePreferredLanguage);
 
 export default router;

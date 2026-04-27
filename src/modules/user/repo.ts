@@ -3,6 +3,7 @@ import { Category } from './enums';
 import { ENV } from '@/config/env.config';
 import { AppDataSource } from '@/config/data-source';
 import { Repository, EntityManager, UpdateResult } from 'typeorm';
+import { PreferredLanguage } from '@/constants';
 
 class UserRepository {
   private repository: Repository<User>;
@@ -1256,6 +1257,7 @@ class UserRepository {
     isMatchNotificationEnabled: boolean;
     isMessageNotificationEnabled: boolean;
     isSubscriptionNotificationEnabled: boolean;
+    preferredLang: PreferredLanguage;
   } | null> {
     const repo = manager ? manager.getRepository(User) : this.repository;
 
@@ -1267,6 +1269,7 @@ class UserRepository {
         'isMatchNotificationEnabled',
         'isMessageNotificationEnabled',
         'isSubscriptionNotificationEnabled',
+        'preferredLang',
       ],
     });
 
@@ -1294,6 +1297,16 @@ class UserRepository {
       isSuspended: result?.isSuspended ?? false,
       hasSubscription: result?.hasSubscription ?? false,
     };
+  }
+
+  async updatePreferredLangById(
+    userId: string,
+    preferredLanguage: PreferredLanguage,
+    manager?: EntityManager,
+  ): Promise<UpdateResult> {
+    const repo = manager ? manager.getRepository(User) : this.repository;
+
+    return repo.update({ id: userId }, { preferredLang: preferredLanguage });
   }
 }
 

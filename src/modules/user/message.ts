@@ -77,6 +77,12 @@ export const USER_SUCCESS_MESSAGES = {
     es: 'Configuración de notificaciones actualizada con éxito.',
     ar: 'تم تحديث إعدادات الإشعارات بنجاح.',
   },
+  PREFERRED_LANGUAGE_UPDATED: {
+    en: 'Preferred language updated successfully.',
+    fr: 'La langue préférée a été mise à jour avec succès.',
+    es: 'El idioma preferido se actualizó con éxito.',
+    ar: 'تم تحديث اللغة المفضلة بنجاح.',
+  },
 };
 
 export const USER_ERROR_MESSAGES = {

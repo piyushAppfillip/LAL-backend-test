@@ -11,6 +11,7 @@ import {
   ManyToOne,
   PrimaryGeneratedColumn,
 } from 'typeorm';
+import { PreferredLanguage } from '@/constants';
 
 // @Index('idx_users_email', ['email'], { unique: true })
 // @Index('idx_users_email_active', ['email', 'isSuspended'])
@@ -67,6 +68,14 @@ export class User {
 
   @Column({ default: true, name: 'is_subscription_notification_enabled' })
   isSubscriptionNotificationEnabled!: boolean;
+
+  @Column({
+    name: 'preferred_lang',
+    type: 'enum',
+    enum: PreferredLanguage,
+    default: PreferredLanguage.EN,
+  })
+  preferredLang!: PreferredLanguage;
 
   @CreateDateColumn({ name: 'created_at' })
   createdAt!: Date;

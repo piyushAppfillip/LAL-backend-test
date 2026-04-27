@@ -1,4 +1,4 @@
-import { Repository } from 'typeorm';
+import { EntityManager, Repository } from 'typeorm';
 import { NotificationToken } from './model';
 import { AppDataSource } from '@/config/data-source';
 
@@ -9,10 +9,15 @@ class NotificationTokenRepository {
     this.repository = AppDataSource.getRepository(NotificationToken);
   }
 
-  async upsert(userId: string, token: string) {
-    return this.repository.upsert(
+  async upsert(userId: string, token: string, manager?: EntityManager) {
+    const repo = manager ? manager.getRepository(NotificationToken) : this.repository;
+
+    return repo.upsert(
       { user: { id: userId }, token },
-      { conflictPaths: ['token'], skipUpdateIfNoValuesChanged: true },
+      {
+        conflictPaths: ['token'],
+        skipUpdateIfNoValuesChanged: true,
+      },
     );
   }
 

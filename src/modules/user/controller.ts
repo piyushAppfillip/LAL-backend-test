@@ -367,6 +367,24 @@ class UserController {
       throw err;
     }
   }
+
+  async updatePreferredLanguage(req: Request, res: Response) {
+    try {
+      const userId = (req as any).user?.userId;
+      const languageCode = HeaderUtil.getLanguageCode(req);
+
+      await userService.updatePreferredLangById(userId, languageCode);
+
+      res.status(200).json({
+        message: MessageUtil.getLocalizedMessage(
+          USER_SUCCESS_MESSAGES.PREFERRED_LANGUAGE_UPDATED,
+          languageCode,
+        ),
+      });
+    } catch (err: any) {
+      throw err;
+    }
+  }
 }
 
 export const userController = new UserController();

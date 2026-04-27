@@ -24,6 +24,13 @@ export enum NotificationType {
   SUBSCRIPTION_RENEWED = 'subscription_renewed',
 }
 
+export enum PreferredLanguage {
+  EN = 'en',
+  AR = 'ar',
+  FR = 'fr',
+  ES = 'es',
+}
+
 export type NotificationChannel = 'push' | 'list' | 'both';
 
 export function generateRequestID() {
