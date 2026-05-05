@@ -14,5 +14,6 @@ router.patch(
 );
 
 router.post('/webhooks/google', subscriptionController.listenGoogleWebhookEvents);
+router.post('/webhooks/apple', subscriptionController.listenAppleWebhookEvents);
 
 export default router;

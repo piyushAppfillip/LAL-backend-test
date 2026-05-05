@@ -83,6 +83,9 @@ export class LoginDto {
   @IsOptional()
   fcmToken!: string;
 
+  @IsOptional()
+  fullName!: string;
+
   /**
    * User's role.
    * Required when logging in via email/password (i.e., when `provider` is not provided).

@@ -40,9 +40,5 @@ export class MessageConsumer {
     this.worker.on('failed', (job, error) => {
       console.error(`❌ Consumer job ${job?.id} failed:`, error);
     });
-
-    this.worker.on('ready', () => {
-      console.log('🚀 Message consumer ready');
-    });
   }
 }

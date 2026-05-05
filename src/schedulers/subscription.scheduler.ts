@@ -13,7 +13,7 @@ export class SubscriptionScheduler {
     this.task = cron.schedule('0 0 * * *', async () => {
       console.log('🕛 Running subscription expiry check...');
       await this.checkExpiredSubscriptions();
-      await this.notifyUpgradeToPremium();
+      // await this.notifyUpgradeToPremium();
     });
 
     console.log('📅 Subscription scheduler started — runs every 24h at midnight');

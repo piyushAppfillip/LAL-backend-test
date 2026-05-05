@@ -61,6 +61,20 @@ class SubscriptionController {
       });
     } catch (err: any) {
       console.error('[Google Webhook] Error:', err.message);
+      res.status(200).send({ status: 'OK' });
+    }
+  }
+
+  async listenAppleWebhookEvents(req: Request, res: Response) {
+    try {
+      await subscriptionService.listenAppleWebhookEvents(req.body);
+
+      res.status(200).send({
+        status: 'OK',
+      });
+    } catch (err: any) {
+      console.error('[Apple Webhook] Error:', err.message);
+      res.status(200).send({ status: 'OK' });
     }
   }
 }

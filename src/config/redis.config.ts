@@ -19,7 +19,6 @@ const redisClient = new Redis(ENV.REDIS.URL, {
 });
 
 redisClient.on('error', (err: any) => console.log('Redis Client Error', err));
-redisClient.on('connect', () => console.log('🚀 Redis Client Connected'));
 
 export const connectRedis = async () => {
   await redisClient.ping();

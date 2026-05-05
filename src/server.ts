@@ -9,6 +9,7 @@ import app from '@/app';
 import '@/config/sentry.config';
 import { ENV } from '@/config/env.config';
 import { MessageConsumer } from '@/queues/message';
+import { transporter } from './config/email.config';
 import { AppDataSource } from '@/config/data-source';
 import { connectRedis } from '@/config/redis.config';
 import { initializeSocket } from './modules/chat/socket';
@@ -18,21 +19,45 @@ import { SubscriptionScheduler } from './schedulers/subscription.scheduler';
 
 const PORT = ENV.APP.PORT || 3000;
 
-const server = http.createServer(app);
+const startServer = async () => {
+  /* ─────────────────────────────── Database ─────────────────────────────── */
+  await AppDataSource.initialize();
+  console.log('🚀 Database Connected');
 
-initializeSocket(server);
+  /* ─────────────────────────────── Redis ─────────────────────────────── */
+  await connectRedis();
+  console.log('🚀 Redis Connected');
 
-AppDataSource.initialize()
-  .then(async () => {
-    console.log('🚀 Database Connected');
+  /* ─────────────────────────────── Socket ─────────────────────────────── */
+  const server = http.createServer(app);
 
-    await connectRedis();
+  initializeSocket(server);
+  console.log('🚀 Socket Initialized');
 
-    server.listen(PORT, () => console.log(`🚀 Server running on port ${PORT}`));
+  /* ─────────────────────────────── Nodemailer ─────────────────────────────── */
+  await transporter.verify();
+  console.log('🚀 Nodemailer is ready');
 
-    await MessageConsumer.consume();
-    await NotificationConsumer.consume();
-    await AnnouncementConsumer.consume();
-    // await SubscriptionScheduler.start();
-  })
-  .catch((err) => console.error('DB Connection error:', err));
+  /* ─────────────────────────────── Consumers ─────────────────────────────── */
+  await MessageConsumer.consume();
+  console.log('🚀 Message Consumer Started');
+
+  await NotificationConsumer.consume();
+  console.log('🚀 Notification Consumer Started');
+
+  await AnnouncementConsumer.consume();
+  console.log('🚀 Announcement Consumer Started');
+
+  /* ─────────────────────────────── Schedulers ─────────────────────────────── */
+
+  // await SubscriptionScheduler.start();
+  // console.log('🚀 Subscription Scheduler Started');
+
+  /* ─────────────────────────────── Server ─────────────────────────────── */
+  server.listen(PORT, () => console.log(`🚀 Server running on port ${PORT}`));
+};
+
+startServer().catch((err) => {
+  console.error('💥 Failed to start server:', err);
+  process.exit(1);
+});

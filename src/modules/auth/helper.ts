@@ -2,11 +2,11 @@ import { DeepPartial, EntityManager } from 'typeorm';
 import { AppleAuthService } from '@/clients/apple';
 import { GoogleAuthService } from '@/clients/google';
 import { userService } from '@/modules/user/service';
-import { OtpAction, PreferredLanguage, sanitizeUser } from '@/constants';
 import { AuthType, Role, SocialProvider } from './enums';
+import { JwtUtil, OtpUtil, PasswordUtil, MessageUtil } from '@/utils';
 import { BadRequestException, NotFoundException } from '@/exceptions';
+import { OtpAction, PreferredLanguage, sanitizeUser } from '@/constants';
 import { notificationTokenService } from '../user/notification-tokens/service';
-import { JwtUtil, OtpUtil, EmailUtil, PasswordUtil, MessageUtil } from '@/utils';
 import {
   SignupDto,
   ForgotPasswordDto,
@@ -330,13 +330,13 @@ class GoogleLoginStrategy implements ILoginStrategy {
 
 class AppleLoginStrategy implements ILoginStrategy {
   async login(
-    data: { idToken: string; fcmToken: string },
+    data: { idToken: string; fcmToken: string; fullName?: string },
     languageCode: string,
   ): Promise<AuthResponse> {
-    const { idToken, fcmToken } = data;
+    const { idToken, fullName, fcmToken } = data;
 
     const appleUserData = await this.verifyAppleToken(idToken, languageCode);
-    const user = await this.getOrCreateUser(appleUserData, languageCode);
+    const user = await this.getOrCreateUser({ ...appleUserData, fullName }, languageCode);
 
     if (fcmToken) await notificationTokenService.updateToken(user.id, fcmToken);
 
@@ -364,7 +364,7 @@ class AppleLoginStrategy implements ILoginStrategy {
   private async verifyAppleToken(code: string, languageCode: string): Promise<any> {
     try {
       return await AppleAuthService.verifyToken(code);
-    } catch {
+    } catch (error) {
       throw new BadRequestException(
         MessageUtil.getLocalizedMessage(LOGIN_ERROR_MESSAGES.INVALID_CREDENTIALS, languageCode),
       );
@@ -427,8 +427,8 @@ export class LoginService {
    */
   async login(data: LoginDto, languageCode: string): Promise<AuthResponse> {
     if (data.provider) {
-      const { provider, socialToken, fcmToken } = data;
-      return this.loginWithSocial({ provider, socialToken, fcmToken }, languageCode);
+      const { provider, socialToken, fullName, fcmToken } = data;
+      return this.loginWithSocial({ provider, socialToken, fullName, fcmToken }, languageCode);
     }
 
     const { email, password, fcmToken, role } = data;
@@ -458,17 +458,17 @@ export class LoginService {
   }
 
   private async loginWithSocial(
-    data: { provider: SocialProvider; socialToken: string; fcmToken: string },
+    data: { provider: SocialProvider; socialToken: string; fcmToken: string; fullName?: string },
     languageCode: string,
   ): Promise<AuthResponse> {
-    const { provider, fcmToken, socialToken } = data;
+    const { provider, fcmToken, socialToken, fullName } = data;
     const strategy = this.strategies.get(provider);
 
     if (!strategy) {
       throw new BadRequestException('Unsupported provider');
     }
 
-    return strategy.login({ idToken: socialToken, fcmToken }, languageCode);
+    return strategy.login({ idToken: socialToken, fcmToken, fullName }, languageCode);
   }
 }
 

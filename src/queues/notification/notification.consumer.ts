@@ -49,9 +49,5 @@ export class NotificationConsumer {
     this.worker?.on('failed', (job, error) => {
       console.error(`❌ Notification job ${job?.id} failed:`, error);
     });
-
-    this.worker?.on('ready', () => {
-      console.log('🚀 Notification consumer ready');
-    });
   }
 }

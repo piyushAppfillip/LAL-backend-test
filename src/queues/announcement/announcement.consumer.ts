@@ -123,9 +123,5 @@ export class AnnouncementConsumer {
     this.worker.on('failed', (job, error) => {
       console.error(`❌ Announcement job ${job?.id} (${job?.name}) failed:`, error);
     });
-
-    this.worker.on('ready', () => {
-      console.log('🚀 Announcement consumer ready');
-    });
   }
 }

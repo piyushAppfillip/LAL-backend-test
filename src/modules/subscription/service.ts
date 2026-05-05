@@ -178,6 +178,11 @@ class SubscriptionService {
     await handler.handle(data);
   }
 
+  async listenAppleWebhookEvents(data: any) {
+    const handler = SubscriptionWebhookFactory.get(Platform.IOS);
+    await handler.handle(data);
+  }
+
   async hasActiveSubscription(userId: string) {
     return subscriptionRepository.hasActiveSubscription(userId);
   }

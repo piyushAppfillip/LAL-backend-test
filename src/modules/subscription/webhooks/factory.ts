@@ -1,9 +1,11 @@
 import { Platform } from '../enums';
 import { SubscriptionWebhook } from './index';
+import { AppleWebhookService } from './apple-webhook';
 import { GoogleWebhookService } from './google-webhook';
 
 const webhookHandlers: Partial<Record<Platform, SubscriptionWebhook>> = {
   [Platform.ANDROID]: new GoogleWebhookService(),
+  [Platform.IOS]: new AppleWebhookService(),
 };
 
 export class SubscriptionWebhookFactory {

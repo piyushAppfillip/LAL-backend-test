@@ -59,7 +59,7 @@ export const AppDataSource = new DataSource({
     Subscription,
   ],
   poolSize: 20,
-  synchronize: false,
+  synchronize: true,
   ssl: {
     rejectUnauthorized: false,
   },
