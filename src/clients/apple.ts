@@ -1,24 +1,14 @@
-import axios from 'axios';
 import jwt from 'jsonwebtoken';
+import jwksClient from 'jwks-rsa';
 import { ENV } from '@/config/env.config';
 import { BadRequestException } from '@/exceptions/bad-request.exception';
-
-import jwksClient from 'jwks-rsa';
 
 const client = jwksClient({
   jwksUri: 'https://appleid.apple.com/auth/keys',
   cache: true,
   cacheMaxEntries: 5,
-  cacheMaxAge: 600000, // 10 minutes
+  cacheMaxAge: 600000,
 });
-
-interface AppleTokenResponse {
-  access_token: string;
-  token_type: string;
-  expires_in: number;
-  refresh_token: string;
-  id_token: string;
-}
 
 interface AppleUserPayload {
   sub: string;
@@ -28,57 +18,6 @@ interface AppleUserPayload {
 }
 
 export class AppleAuthService {
-  /**
-   * Generates a client_secret JWT signed with your Apple private key.
-   * Apple requires this instead of a static secret.
-   */
-  private static generateClientSecret(): string {
-    const privateKey = ENV.OAUTH.APPLE.PRIVATE_KEY.replace(/\\n/g, '\n');
-
-    const payload = {
-      iss: ENV.OAUTH.APPLE.TEAM_ID, // Your Apple Team ID
-      iat: Math.floor(Date.now() / 1000),
-      exp: Math.floor(Date.now() / 1000) + 60 * 60, // 1 hour expiry
-      aud: 'https://appleid.apple.com',
-      sub: ENV.OAUTH.APPLE.CLIENT_ID,
-    };
-
-    return jwt.sign(payload, privateKey, {
-      algorithm: 'ES256',
-      keyid: ENV.OAUTH.APPLE.KEY_ID,
-    });
-  }
-
-  /**
-   * Exchanges an authorization code for Apple tokens.
-   */
-  static async exchangeCode(code: string): Promise<AppleTokenResponse> {
-    try {
-      const clientSecret = this.generateClientSecret();
-
-      const params = new URLSearchParams({
-        grant_type: 'authorization_code',
-        code,
-        redirect_uri: ENV.OAUTH.APPLE.REDIRECT_URI,
-        client_id: ENV.OAUTH.APPLE.CLIENT_ID,
-        client_secret: clientSecret,
-      });
-
-      const response = await axios({
-        method: 'POST',
-        url: 'https://appleid.apple.com/auth/token',
-        headers: {
-          'Content-Type': 'application/x-www-form-urlencoded',
-        },
-        data: params.toString(),
-      });
-
-      return response.data as AppleTokenResponse;
-    } catch (error) {
-      throw new BadRequestException('Unable to exchange code with Apple');
-    }
-  }
-
   /**
    * Decodes and returns the user payload from Apple's id_token JWT.
    * The id_token is a signed JWT, decode without verifying for basic use,
