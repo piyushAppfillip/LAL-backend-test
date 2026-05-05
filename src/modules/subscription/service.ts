@@ -36,9 +36,9 @@ class SubscriptionService {
         productId: data.productId,
       });
 
-      const notificationSettings = await userService.getNotificationSettingsOfUser(userId, manager);
-
       await userRepository.updateIsOnboardedById(userId, manager);
+
+      const notificationSettings = await userService.getNotificationSettingsOfUser(userId, manager);
 
       const existing = await subscriptionRepository.findByOriginalTransactionId(
         validated.originalTransactionId,

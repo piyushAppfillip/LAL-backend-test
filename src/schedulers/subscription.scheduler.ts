@@ -35,6 +35,7 @@ export class SubscriptionScheduler {
         this.expireTrials(subscriptionRepo, now),
         this.expireActiveSubscriptions(subscriptionRepo, now),
         this.expireCancelledSubscriptions(subscriptionRepo, now),
+        this.expireStaleActiveSubscriptions(subscriptionRepo, now),
       ]);
 
       console.log('✅ Subscription expiry check completed');
@@ -84,6 +85,28 @@ export class SubscriptionScheduler {
       .execute();
 
     console.log(`🔔 Expired active (no-renew): ${result.affected ?? 0} subscription(s) updated`);
+  }
+
+  private static async expireStaleActiveSubscriptions(
+    repo: ReturnType<typeof AppDataSource.getRepository<Subscription>>,
+    now: Date,
+  ) {
+    /* ***** Safety net: auto-renew is on but period ended 24h+ ago — webhook likely missed ***** */
+    const cutoff = new Date(now.getTime() - 24 * 60 * 60 * 1000);
+
+    const result = await repo
+      .createQueryBuilder()
+      .update(Subscription)
+      .set({ status: SubscriptionStatus.EXPIRED })
+      .where('current_period_end <= :cutoff', { cutoff })
+      .andWhere('status = :status', { status: SubscriptionStatus.ACTIVE })
+      .andWhere('is_trial = :isTrial', { isTrial: false })
+      .andWhere('auto_renew_status = :autoRenew', { autoRenew: true })
+      .execute();
+
+    console.log(
+      `🔔 Expired stale active (missed webhook): ${result.affected ?? 0} subscription(s) updated`,
+    );
   }
 
   /**
