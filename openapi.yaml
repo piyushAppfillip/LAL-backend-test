@@ -929,6 +929,15 @@ components:
         password:
           type: string
           example: Password123!
+        fullName:
+          type: string
+          nullable: true
+          description: Optional full name
+          example: John Doe
+        fcm:
+          type: string
+          description: FCM device token (required)
+          example: fcm-token
         role:
           type: string
           example: user
@@ -937,7 +946,9 @@ components:
           example: google
         socialToken:
           type: string
-          example: google-oauth-token
+          example: oauth-token
+      required:
+        - fcm
     ForgotPasswordDto:
       type: object
       properties:

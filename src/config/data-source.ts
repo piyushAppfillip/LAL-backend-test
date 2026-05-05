@@ -8,6 +8,7 @@ import { Role } from '@/modules/role/model';
 import { User } from '@/modules/user/model';
 import { Match } from '@/modules/match/model';
 import { Prompt } from '@/modules/prompt/model';
+import { Report } from '@/modules/reports/model';
 import { Interest } from '@/modules/interest/model';
 import { Language } from '@/modules/language/model';
 import { Reaction } from '@/modules/reaction/model';
@@ -24,7 +25,6 @@ import { Conversation } from '@/modules/chat/conversation/model';
 import { DatingPreference } from '@/modules/dating-preference/model';
 import { LifestylePreference } from '@/modules/lifestyle-preference/model';
 import { NotificationToken } from '@/modules/user/notification-tokens/model';
-import { Report } from '@/modules/reports/model';
 
 const isProd = ENV.APP.ENVIRONMENT === 'production';
 
@@ -59,7 +59,7 @@ export const AppDataSource = new DataSource({
     Subscription,
   ],
   poolSize: 20,
-  synchronize: true,
+  synchronize: false,
   ssl: {
     rejectUnauthorized: false,
   },

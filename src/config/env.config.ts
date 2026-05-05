@@ -39,11 +39,7 @@ const REQUIRED_ENVS = [
   'GOOGLE_OAUTH_API_URL',
 
   // Apple
-  'APPLE_PRIVATE_KEY',
-  'APPLE_TEAM_ID',
   'APPLE_CLIENT_ID',
-  'APPLE_KEY_ID',
-  'APPLE_REDIRECT_URI',
 
   // Encryption
   'ENCRYPTION_KEY',
@@ -161,11 +157,7 @@ export const ENV = Object.freeze({
 
     // Apple
     APPLE: {
-      PRIVATE_KEY: process.env.APPLE_PRIVATE_KEY!,
-      TEAM_ID: process.env.APPLE_TEAM_ID!,
       CLIENT_ID: process.env.APPLE_CLIENT_ID!,
-      KEY_ID: process.env.APPLE_KEY_ID!,
-      REDIRECT_URI: process.env.APPLE_REDIRECT_URI!,
     },
   },
 
