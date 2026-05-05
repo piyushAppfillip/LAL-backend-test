@@ -10,8 +10,8 @@ import { interestService } from '@/modules/interest/service';
 import { userPhotoService } from '@/modules/user-photo/service';
 import { USER_ERROR_MESSAGES, USER_NOTIFICATIONS } from './message';
 import { userProfileService } from '@/modules/user-profile/service';
-import { GenderEnum, NotificationType, OtpAction, PreferredLanguage } from '@/constants';
 import { NotificationProducer } from '@/queues/notification/notification.producer';
+import { GenderEnum, NotificationType, OtpAction, PreferredLanguage } from '@/constants';
 import { S3Util, RekognitionUtil, CacheUtil, MessageUtil, PasswordUtil, OtpUtil } from '@/utils';
 import {
   ChangePasswordDto,
