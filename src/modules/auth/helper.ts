@@ -280,15 +280,18 @@ class GoogleLoginStrategy implements ILoginStrategy {
   private async getOrCreateUser(googleUserData: any, languageCode: string): Promise<any> {
     const { email, given_name, family_name } = googleUserData;
 
-    const existingUser = await userService.getActiveUserByEmailAndRole(email, Role.User);
+    const savedEmail = email?.toLowerCase();
+
+    const existingUser = await userService.getActiveUserByEmailAndRole(savedEmail, Role.User);
 
     if (existingUser) {
       this.validateAccountStatus(existingUser, languageCode);
+
       return existingUser;
     }
 
     return userService.saveUser({
-      email,
+      email: savedEmail,
       fullName: `${given_name} ${family_name}`,
       authType: AuthType.Social,
       role: { id: 2 } as DeepPartial<any>,
@@ -330,13 +333,22 @@ class GoogleLoginStrategy implements ILoginStrategy {
 
 class AppleLoginStrategy implements ILoginStrategy {
   async login(
-    data: { idToken: string; fcmToken: string; fullName?: string },
+    data: { idToken: string; fcmToken: string; authorizationCode?: string; fullName?: string },
     languageCode: string,
   ): Promise<AuthResponse> {
-    const { idToken, fullName, fcmToken } = data;
+    const { idToken, fcmToken, authorizationCode, fullName } = data;
 
     const appleUserData = await this.verifyAppleToken(idToken, languageCode);
-    const user = await this.getOrCreateUser({ ...appleUserData, fullName }, languageCode);
+
+    /* ***** Exchange authorization code for refresh_token (only present on first login) ***** */
+    const refreshToken = authorizationCode
+      ? await AppleAuthService.getRefreshToken(authorizationCode)
+      : null;
+
+    const user = await this.getOrCreateUser(
+      { ...appleUserData, fullName, refreshToken },
+      languageCode,
+    );
 
     if (fcmToken) await notificationTokenService.updateToken(user.id, fcmToken);
 
@@ -372,10 +384,10 @@ class AppleLoginStrategy implements ILoginStrategy {
   }
 
   private async getOrCreateUser(
-    appleUserData: { sub: string; email?: string; fullName?: string },
+    appleUserData: { sub: string; email?: string; refreshToken?: string; fullName?: string },
     languageCode: string,
   ): Promise<any> {
-    const { sub, email, fullName } = appleUserData;
+    const { sub, email, refreshToken, fullName } = appleUserData;
 
     /* ***** Primary lookup by sub, works on every login including re-installs ***** */
     const existingUser = await userService.getUserByAppleSub(sub);
@@ -387,9 +399,10 @@ class AppleLoginStrategy implements ILoginStrategy {
 
     /* ***** New user, save with sub; email/fullName only present on first authorization ***** */
     return userService.saveUser({
-      email,
+      email: email?.toLowerCase(),
       fullName,
       appleSub: sub,
+      appleRefreshToken: refreshToken,
       authType: AuthType.Social,
       role: { id: 2 } as DeepPartial<any>,
     });
@@ -427,8 +440,11 @@ export class LoginService {
    */
   async login(data: LoginDto, languageCode: string): Promise<AuthResponse> {
     if (data.provider) {
-      const { provider, socialToken, fullName, fcmToken } = data;
-      return this.loginWithSocial({ provider, socialToken, fullName, fcmToken }, languageCode);
+      const { provider, socialToken, authorizationCode, fullName, fcmToken } = data;
+      return this.loginWithSocial(
+        { provider, socialToken, authorizationCode, fullName, fcmToken },
+        languageCode,
+      );
     }
 
     const { email, password, fcmToken, role } = data;
@@ -458,17 +474,26 @@ export class LoginService {
   }
 
   private async loginWithSocial(
-    data: { provider: SocialProvider; socialToken: string; fcmToken: string; fullName?: string },
+    data: {
+      provider: SocialProvider;
+      socialToken: string;
+      fcmToken: string;
+      authorizationCode?: string;
+      fullName?: string;
+    },
     languageCode: string,
   ): Promise<AuthResponse> {
-    const { provider, fcmToken, socialToken, fullName } = data;
+    const { provider, fcmToken, socialToken, authorizationCode, fullName } = data;
     const strategy = this.strategies.get(provider);
 
     if (!strategy) {
       throw new BadRequestException('Unsupported provider');
     }
 
-    return strategy.login({ idToken: socialToken, fcmToken, fullName }, languageCode);
+    return strategy.login(
+      { idToken: socialToken, fcmToken, authorizationCode, fullName },
+      languageCode,
+    );
   }
 }
 
@@ -500,7 +525,11 @@ export class PasswordResetService {
     const { email, newPassword, otp } = data;
 
     const user = await this.validateUserExists(email, languageCode);
-    await this.validatePasswordNotSame(newPassword, user.passwordHash, languageCode);
+    await this.validatePasswordNotSame(
+      { newPassword, currentPasswordHash: user.passwordHash },
+      user.authType,
+      languageCode,
+    );
     await this.verifyOtp(email, otp, languageCode);
 
     const passwordHash = await PasswordUtil.hashPassword(newPassword);
@@ -528,10 +557,14 @@ export class PasswordResetService {
   }
 
   private async validatePasswordNotSame(
-    newPassword: string,
-    currentPasswordHash: string,
+    passwords: { newPassword: string; currentPasswordHash: string },
+    authType: AuthType,
     languageCode: string,
   ): Promise<void> {
+    const { newPassword, currentPasswordHash } = passwords;
+
+    if (!currentPasswordHash && authType === AuthType.Social) return;
+
     if (!currentPasswordHash)
       throw new BadRequestException(
         MessageUtil.getLocalizedMessage(

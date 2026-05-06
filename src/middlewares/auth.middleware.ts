@@ -71,6 +71,7 @@ export const AUTH_MIDDLEWARE_ERROR_MESSAGES = {
 const ADMIN_ROUTES = [/(?:\/api)?\/admin\/*/];
 const PUBLIC_ROUTES = [
   /(?:\/api)?\/subscription\/webhooks\/google/,
+  /(?:\/api)?\/subscription\/webhooks\/apple/,
   /(?:\/api)?\/otp\/test-push/,
   /(?:\/api)?\/debug-sentry/,
   /(?:\/api)?\/auth\/login/,
@@ -139,19 +140,14 @@ export const authenticate = async (req: AuthRequest, res: Response, next: NextFu
   }
 
   try {
+    const languageCode = HeaderUtil.getLanguageCode(req);
+
     const decoded = jwt.verify(token, secret) as JwtPayload;
 
-    req.user = {
-      userId: decoded.userId,
-      name: decoded.name,
-      email: decoded.email,
-      fcmToken: decoded.fcmToken,
-      isMatchNotificationEnabled: decoded.isMatchNotificationEnabled,
-      isProfileViewNotificationEnabled: decoded.isProfileViewNotificationEnabled,
-      role: decoded.role,
-    };
-
-    const { isSuspended, hasSubscription } = await userService.getUserAuthStatus(req.user.userId);
+    const { isSuspended, hasSubscription } = await userService.getUserAuthStatus(
+      decoded.userId,
+      languageCode,
+    );
 
     if (isSuspended && !isExemptRoute(req.originalUrl)) {
       return res.status(403).json({
@@ -170,6 +166,16 @@ export const authenticate = async (req: AuthRequest, res: Response, next: NextFu
     //     ),
     //   });
     // }
+
+    req.user = {
+      userId: decoded.userId,
+      name: decoded.name,
+      email: decoded.email,
+      fcmToken: decoded.fcmToken,
+      isMatchNotificationEnabled: decoded.isMatchNotificationEnabled,
+      isProfileViewNotificationEnabled: decoded.isProfileViewNotificationEnabled,
+      role: decoded.role,
+    };
 
     next();
   } catch {

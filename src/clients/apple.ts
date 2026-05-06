@@ -50,6 +50,88 @@ export class AppleAuthService {
     }
   }
 
+  /*   --------------------------------------------------------------------------
+   *  Revoke Apple Token — call on account deletion
+   *  Apple mandates this: https://developer.apple.com/documentation/sign_in_with_apple/revoke_tokens
+   *  Revoking forces fresh authorization next login → Apple sends fullName again
+   *  --------------------------------------------------------------------------
+   */
+  static async revokeToken(appleRefreshToken: string): Promise<void> {
+    try {
+      const clientSecret = this.generateClientSecret();
+
+      // Step 1: Exchange identityToken for refresh_token
+      const params = new URLSearchParams({
+        client_id: ENV.OAUTH.APPLE.CLIENT_ID,
+        client_secret: clientSecret,
+        token: appleRefreshToken,
+        token_type_hint: 'refresh_token',
+      });
+
+      const response = await fetch('https://appleid.apple.com/auth/revoke', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: params.toString(),
+      });
+
+      if (!response.ok) {
+        throw new BadRequestException('Failed to revoke Apple token');
+      }
+    } catch (error) {
+      if (error instanceof BadRequestException) throw error;
+      // Non-blocking — don't fail account deletion if revocation fails
+      console.error('Apple token revocation failed:', error);
+    }
+  }
+
+  /*   --------------------------------------------------------------------------
+   *  Exchange authorization code for refresh_token
+   *  Call this on first Apple login to get & save the refresh_token
+   *  --------------------------------------------------------------------------
+   */
+  static async getRefreshToken(authorizationCode: string): Promise<string | null> {
+    try {
+      const clientSecret = this.generateClientSecret();
+
+      const params = new URLSearchParams({
+        client_id: ENV.OAUTH.APPLE.CLIENT_ID,
+        client_secret: clientSecret,
+        code: authorizationCode,
+        grant_type: 'authorization_code',
+      });
+
+      const response = await fetch('https://appleid.apple.com/auth/token', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: params.toString(),
+      });
+
+      const data = (await response.json()) as { refresh_token?: string };
+      return data.refresh_token ?? null;
+    } catch (error) {
+      console.error('Failed to get Apple refresh token:', error);
+      return null;
+    }
+  }
+
+  /*   --------------------------------------------------------------------------
+   *  Generate Apple client secret (JWT signed with private key)
+   *  Required for token exchange and revocation
+   *  --------------------------------------------------------------------------
+   */
+  private static generateClientSecret(): string {
+    const privateKey = ENV.OAUTH.APPLE.PRIVATE_KEY.replace(/\\n/g, '\n');
+
+    return jwt.sign({}, privateKey, {
+      algorithm: 'ES256',
+      expiresIn: '1h',
+      audience: 'https://appleid.apple.com',
+      issuer: ENV.OAUTH.APPLE.TEAM_ID, // e.g. "ABC1234DEF"
+      subject: ENV.OAUTH.APPLE.CLIENT_ID, // e.g. "com.yourapp.bundle"
+      keyid: ENV.OAUTH.APPLE.KEY_ID, // e.g. "XYZKEY1234"
+    });
+  }
+
   private static getAppleSigningKey(kid: string): Promise<string> {
     return new Promise((resolve, reject) => {
       client.getSigningKey(kid, (err, key) => {

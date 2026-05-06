@@ -86,6 +86,9 @@ export class LoginDto {
   @IsOptional()
   fullName!: string;
 
+  @IsOptional()
+  authorizationCode!: string;
+
   /**
    * User's role.
    * Required when logging in via email/password (i.e., when `provider` is not provided).
@@ -115,6 +118,7 @@ export class LoginDto {
 }
 
 export class ForgotPasswordDto {
+  @Transform(({ value }) => value?.trim().toLowerCase())
   @IsEmail()
   @IsNotEmpty()
   email!: string;

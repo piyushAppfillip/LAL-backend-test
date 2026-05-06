@@ -4,6 +4,7 @@ import * as UserMapper from './mapper';
 import { userRepository } from './repo';
 import { ENV } from '@/config/env.config';
 import { BadRequestException } from '@/exceptions';
+import { AppleAuthService } from '@/clients/apple';
 import { AppDataSource } from '@/config/data-source';
 import { DeepPartial, EntityManager, Not } from 'typeorm';
 import { interestService } from '@/modules/interest/service';
@@ -392,10 +393,22 @@ class UserService {
       languageCode,
     });
 
+    const userDetails = await userRepository.findActiveUserById(userId, languageCode);
+
+    if (userDetails?.appleRefreshToken) {
+      await AppleAuthService.revokeToken(userDetails.appleRefreshToken);
+    }
+
     return userRepository.deleteUserById(userId);
   }
 
   async deleteAccount(userId: string) {
+    const userDetails = await userRepository.findById(userId);
+
+    if (userDetails?.appleRefreshToken) {
+      await AppleAuthService.revokeToken(userDetails.appleRefreshToken);
+    }
+
     return userRepository.deleteUserById(userId);
   }
 
@@ -421,8 +434,9 @@ class UserService {
    */
   async getUserAuthStatus(
     userId: string,
+    languageCode: string,
   ): Promise<{ isSuspended: boolean; hasSubscription: boolean }> {
-    return userRepository.findUserAuthStatus(userId);
+    return userRepository.findUserAuthStatus(userId, languageCode);
   }
 
   /*   --------------------------------------------------------------------------

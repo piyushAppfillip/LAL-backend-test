@@ -36,6 +36,9 @@ export class User {
   @Column({ name: 'apple_sub', type: 'varchar', length: 255, nullable: true, unique: true })
   appleSub!: string;
 
+  @Column({ name: 'apple_refresh_token', type: 'text', nullable: true })
+  appleRefreshToken!: string;
+
   @Column({ name: 'country', nullable: true, type: 'varchar', length: 32 })
   country!: string;
 

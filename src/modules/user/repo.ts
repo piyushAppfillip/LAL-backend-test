@@ -4,6 +4,9 @@ import { ENV } from '@/config/env.config';
 import { AppDataSource } from '@/config/data-source';
 import { Repository, EntityManager, UpdateResult } from 'typeorm';
 import { PreferredLanguage } from '@/constants';
+import { BadRequestException } from '@/exceptions';
+import { MessageUtil } from '@/utils';
+import { USER_ERROR_MESSAGES } from './message';
 
 class UserRepository {
   private repository: Repository<User>;
@@ -1278,6 +1281,7 @@ class UserRepository {
 
   async findUserAuthStatus(
     userId: string,
+    languageCode: string,
   ): Promise<{ isSuspended: boolean; hasSubscription: boolean }> {
     const result = await this.repository
       .createQueryBuilder('u')
@@ -1292,6 +1296,12 @@ class UserRepository {
       )
       .where('u.id = :userId', { userId })
       .getRawOne();
+
+    if (!result) {
+      throw new BadRequestException(
+        MessageUtil.getLocalizedMessage(USER_ERROR_MESSAGES.USER_NOT_FOUND, languageCode),
+      );
+    }
 
     return {
       isSuspended: result?.isSuspended ?? false,

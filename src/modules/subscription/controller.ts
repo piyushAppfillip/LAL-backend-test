@@ -61,7 +61,6 @@ class SubscriptionController {
       });
     } catch (err: any) {
       console.error('[Google Webhook] Error:', err.message);
-      res.status(500).send({ status: 'ERROR' });
     }
   }
 
@@ -74,7 +73,6 @@ class SubscriptionController {
       });
     } catch (err: any) {
       console.error('[Apple Webhook] Error:', err.message);
-      res.status(500).send({ status: 'ERROR' });
     }
   }
 }

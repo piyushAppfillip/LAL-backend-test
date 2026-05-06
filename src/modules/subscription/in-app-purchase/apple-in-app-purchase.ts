@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { ENV } from '@/config/env.config';
 import { InAppPurchase, VerifySubscription } from '.';
 
 const APPLE_PRODUCTION_URL = 'https://buy.itunes.apple.com/verifyReceipt';
@@ -8,7 +9,7 @@ export class AppleInAppPurchase implements InAppPurchase {
   async verifySubscription({ receipt }: { receipt?: string }): Promise<VerifySubscription> {
     if (!receipt) throw new Error('receipt is required for iOS');
 
-    const body = { 'receipt-data': receipt, password: process.env.APPLE_SHARED_SECRET };
+    const body = { 'receipt-data': receipt, password: ENV.OAUTH.APPLE.SHARED_SECRET };
 
     let res = await axios.post(this.url, body, { timeout: 10_000 });
 
