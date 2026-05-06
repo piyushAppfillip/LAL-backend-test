@@ -142,19 +142,6 @@ export class SocketEventHandler {
               payload.receiverId,
             );
 
-            console.log({
-              recipientId: payload.receiverId,
-              type: NotificationType.MESSAGE,
-              channel: 'push',
-              data: {
-                conversationId: messageData.conversationId,
-                title: `${socket.user.name}`,
-                body:
-                  messageData.message.content ||
-                  `${messageData.message.type.charAt(0).toUpperCase() + messageData.message.type.slice(1)}`,
-              },
-            });
-
             if (notificationSettings?.isMessageNotificationEnabled)
               await NotificationProducer.produce({
                 recipientId: payload.receiverId,

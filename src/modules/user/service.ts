@@ -463,6 +463,16 @@ class UserService {
     return userRepository.findNotificationSettingsById(userId, manager);
   }
 
+  async getNotificationSettingsByOriginalTransactionId(
+    originalTransactionId: string,
+    manager?: EntityManager,
+  ) {
+    return userRepository.findNotificationSettingsByOriginalTransactionId(
+      originalTransactionId,
+      manager,
+    );
+  }
+
   /*   --------------------------------------------------------------------------
    *  PRIVATE METHODS - Validations
    *  --------------------------------------------------------------------------

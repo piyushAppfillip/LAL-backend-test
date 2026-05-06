@@ -38,8 +38,6 @@ class SubscriptionService {
 
       await userRepository.updateIsOnboardedById(userId, manager);
 
-      const notificationSettings = await userService.getNotificationSettingsOfUser(userId, manager);
-
       const existing = await subscriptionRepository.findByOriginalTransactionId(
         validated.originalTransactionId,
         manager,
@@ -74,27 +72,10 @@ class SubscriptionService {
           );
         }
 
-        if (notificationSettings?.isSubscriptionNotificationEnabled)
-          await NotificationProducer.produce({
-            recipientId: userId,
-            type: NotificationType.SUBSCRIPTION_RENEWED,
-            channel: 'list',
-            data: {
-              title: MessageUtil.getLocalizedMessage(
-                SUBSCRIPTION_NOTIFICATION_MESSAGES.SUBSCRIPTION_RENEWED.TITLE,
-                languageCode,
-              ),
-              body: MessageUtil.getLocalizedMessage(
-                SUBSCRIPTION_NOTIFICATION_MESSAGES.SUBSCRIPTION_RENEWED.BODY,
-                languageCode,
-              ),
-            },
-          });
-
         return subscriptionRepository.save(
           {
             ...existing,
-            status: SubscriptionStatus.ACTIVE,
+            status: SubscriptionStatus.PENDING,
             latestReceipt: data.receipt ?? null,
             purchaseToken: data.purchaseToken ?? null,
             billingCycleStart: validated.billingCycleStart,
@@ -105,28 +86,12 @@ class SubscriptionService {
         );
       }
 
-      await NotificationProducer.produce({
-        recipientId: userId,
-        type: NotificationType.SUBSCRIPTION_STARTED,
-        channel: 'list',
-        data: {
-          title: MessageUtil.getLocalizedMessage(
-            SUBSCRIPTION_NOTIFICATION_MESSAGES.SUBSCRIPTION_STARTED.TITLE,
-            languageCode,
-          ),
-          body: MessageUtil.getLocalizedMessage(
-            SUBSCRIPTION_NOTIFICATION_MESSAGES.SUBSCRIPTION_STARTED.BODY,
-            languageCode,
-          ),
-        },
-      });
-
       return subscriptionRepository.save(
         {
           user: { id: userId } as DeepPartial<any>,
           productId: data.productId,
           platform: data.platform,
-          status: SubscriptionStatus.ACTIVE,
+          status: SubscriptionStatus.PENDING,
           originalTransactionId: validated.originalTransactionId,
           latestReceipt: data.receipt ?? null,
           purchaseToken: data.purchaseToken ?? null,

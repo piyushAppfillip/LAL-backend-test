@@ -1,6 +1,11 @@
+import { MessageUtil } from '@/utils';
 import { SubscriptionWebhook } from '.';
 import { SubscriptionStatus } from '../enums';
+import { NotificationType } from '@/constants';
 import { subscriptionRepository } from '../repo';
+import { userService } from '@/modules/user/service';
+import { SUBSCRIPTION_NOTIFICATION_MESSAGES } from '../message';
+import { NotificationProducer } from '@/queues/notification/notification.producer';
 
 /* ***** Notification types from App Store Server Notifications V2 ***** */
 enum AppleNotificationType {
@@ -172,6 +177,27 @@ export class AppleWebhookService implements SubscriptionWebhook {
     switch (notificationType) {
       /* ***** New purchase or re-subscribe ***** */
       case AppleNotificationType.SUBSCRIBED: {
+        const notificationSettings =
+          await userService.getNotificationSettingsByOriginalTransactionId(originalTransactionId);
+
+        if (notificationSettings?.isSubscriptionNotificationEnabled) {
+          await NotificationProducer.produce({
+            recipientId: notificationSettings.userId,
+            type: NotificationType.SUBSCRIPTION_STARTED,
+            channel: 'list',
+            data: {
+              title: MessageUtil.getLocalizedMessage(
+                SUBSCRIPTION_NOTIFICATION_MESSAGES.SUBSCRIPTION_STARTED.TITLE,
+                notificationSettings.preferredLang,
+              ),
+              body: MessageUtil.getLocalizedMessage(
+                SUBSCRIPTION_NOTIFICATION_MESSAGES.SUBSCRIPTION_STARTED.BODY,
+                notificationSettings.preferredLang,
+              ),
+            },
+          });
+        }
+
         subscription.status = SubscriptionStatus.ACTIVE;
         subscription.autoRenewStatus = renewalInfo.autoRenewStatus === 1;
         subscription.cancelledAt = null;
@@ -182,6 +208,27 @@ export class AppleWebhookService implements SubscriptionWebhook {
 
       /* ***** Successfully renewed (including recovery from billing retry) ***** */
       case AppleNotificationType.DID_RENEW: {
+        const notificationSettings =
+          await userService.getNotificationSettingsByOriginalTransactionId(originalTransactionId);
+
+        if (notificationSettings?.isSubscriptionNotificationEnabled) {
+          await NotificationProducer.produce({
+            recipientId: notificationSettings.userId,
+            type: NotificationType.SUBSCRIPTION_STARTED,
+            channel: 'list',
+            data: {
+              title: MessageUtil.getLocalizedMessage(
+                SUBSCRIPTION_NOTIFICATION_MESSAGES.SUBSCRIPTION_RENEWED.TITLE,
+                notificationSettings.preferredLang,
+              ),
+              body: MessageUtil.getLocalizedMessage(
+                SUBSCRIPTION_NOTIFICATION_MESSAGES.SUBSCRIPTION_RENEWED.BODY,
+                notificationSettings.preferredLang,
+              ),
+            },
+          });
+        }
+
         subscription.status = SubscriptionStatus.ACTIVE;
         subscription.autoRenewStatus = true;
         subscription.cancelledAt = null;

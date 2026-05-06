@@ -1,7 +1,6 @@
 import path from 'path';
 import { google } from 'googleapis';
 import { InAppPurchase, VerifySubscription } from '.';
-import serviceAccountKeyOfInAppPurchase from '../../../private-keys/in-app-purchase/lookalikematch-5f22e16df54d.json';
 
 const keyFilePath = path.resolve(
   __dirname,

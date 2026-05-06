@@ -341,9 +341,7 @@ class AppleLoginStrategy implements ILoginStrategy {
     const appleUserData = await this.verifyAppleToken(idToken, languageCode);
 
     /* ***** Exchange authorization code for refresh_token (only present on first login) ***** */
-    const refreshToken = authorizationCode
-      ? await AppleAuthService.getRefreshToken(authorizationCode)
-      : null;
+    const refreshToken = await AppleAuthService.getRefreshToken(authorizationCode ?? '');
 
     const user = await this.getOrCreateUser(
       { ...appleUserData, fullName, refreshToken },

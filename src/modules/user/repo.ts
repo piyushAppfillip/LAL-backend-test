@@ -1279,6 +1279,45 @@ class UserRepository {
     return result ?? null;
   }
 
+  async findNotificationSettingsByOriginalTransactionId(
+    originalTransactionId: string,
+    manager?: EntityManager,
+  ): Promise<{
+    userId: string;
+    isProfileViewNotificationEnabled: boolean;
+    isLikeNotificationEnabled: boolean;
+    isMatchNotificationEnabled: boolean;
+    isMessageNotificationEnabled: boolean;
+    isSubscriptionNotificationEnabled: boolean;
+    preferredLang: PreferredLanguage;
+  } | null> {
+    const repository = manager ? manager.getRepository(User) : this.repository;
+
+    const baseId = originalTransactionId.includes('..')
+      ? originalTransactionId.split('..')[0]
+      : originalTransactionId;
+
+    const result = await repository.query(
+      `
+    SELECT
+      u.id                                   AS "userId",
+      u.is_profile_view_notification_enabled AS "isProfileViewNotificationEnabled",
+      u.is_like_notification_enabled         AS "isLikeNotificationEnabled",
+      u.is_match_notification_enabled        AS "isMatchNotificationEnabled",
+      u.is_message_notification_enabled      AS "isMessageNotificationEnabled",
+      u.is_subscription_notification_enabled AS "isSubscriptionNotificationEnabled",
+      u.preferred_lang                       AS "preferredLang"
+    FROM subscriptions s
+    JOIN users u ON u.id = s.user_id
+    WHERE s.original_transaction_id ILIKE $1
+    LIMIT 1
+    `,
+      [`${baseId}%`],
+    );
+
+    return result[0] ?? null;
+  }
+
   async findUserAuthStatus(
     userId: string,
     languageCode: string,
