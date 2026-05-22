@@ -8,15 +8,11 @@ import { BadRequestException } from '@/exceptions';
 import { AppDataSource } from '@/config/data-source';
 import { DeepPartial, EntityManager } from 'typeorm';
 import { Platform, SubscriptionStatus } from './enums';
-import {
-  SUBSCRIPTION_ERROR_MESSAGES,
-  SUBSCRIPTION_NOTIFICATION_MESSAGES,
-  SUBSCRIPTION_SUCCESS_MESSAGES,
-} from './message';
 import { SubscriptionWebhookFactory } from './webhooks/factory';
 import { InAppPurchaseFactory } from './in-app-purchase/factory';
 import { CancelSubscriptionDto, UpdateIsFreeTrialModalShownDto } from './dto';
 import { NotificationProducer } from '@/queues/notification/notification.producer';
+import { SUBSCRIPTION_ERROR_MESSAGES, SUBSCRIPTION_NOTIFICATION_MESSAGES } from './message';
 
 interface PurchaseInput {
   platform: Platform;
@@ -36,12 +32,11 @@ class SubscriptionService {
         productId: data.productId,
       });
 
-      await userRepository.updateIsOnboardedById(userId, manager);
-
       const existing = await subscriptionRepository.findByOriginalTransactionId(
         validated.originalTransactionId,
-        manager,
       );
+
+      const notificationSettings = await userService.getNotificationSettingsOfUser(userId);
 
       if (existing) {
         const existingUserId = existing.user.id ?? existing.user;
@@ -72,26 +67,57 @@ class SubscriptionService {
           );
         }
 
-        return subscriptionRepository.save(
-          {
-            ...existing,
-            status: SubscriptionStatus.PENDING,
-            latestReceipt: data.receipt ?? null,
-            purchaseToken: data.purchaseToken ?? null,
-            billingCycleStart: validated.billingCycleStart,
-            billingCycleEnd: validated.billingCycleEnd,
-            metadata: validated.rawResponse,
+        await NotificationProducer.produce({
+          recipientId: userId,
+          type: NotificationType.SUBSCRIPTION_RENEWED,
+          channel: 'list',
+          data: {
+            title: MessageUtil.getLocalizedMessage(
+              SUBSCRIPTION_NOTIFICATION_MESSAGES.SUBSCRIPTION_RENEWED.TITLE,
+              notificationSettings?.preferredLang || languageCode,
+            ),
+            body: MessageUtil.getLocalizedMessage(
+              SUBSCRIPTION_NOTIFICATION_MESSAGES.SUBSCRIPTION_RENEWED.BODY,
+              notificationSettings?.preferredLang || languageCode,
+            ),
           },
-          manager,
-        );
+        });
+
+        return subscriptionRepository.save({
+          ...existing,
+          status: SubscriptionStatus.ACTIVE,
+          latestReceipt: data.receipt ?? null,
+          purchaseToken: data.purchaseToken ?? null,
+          billingCycleStart: validated.billingCycleStart,
+          billingCycleEnd: validated.billingCycleEnd,
+          metadata: validated.rawResponse,
+        });
       }
+
+      await userRepository.updateIsOnboardedById(userId, manager);
+
+      await NotificationProducer.produce({
+        recipientId: userId,
+        type: NotificationType.SUBSCRIPTION_STARTED,
+        channel: 'list',
+        data: {
+          title: MessageUtil.getLocalizedMessage(
+            SUBSCRIPTION_NOTIFICATION_MESSAGES.SUBSCRIPTION_STARTED.TITLE,
+            notificationSettings?.preferredLang || languageCode,
+          ),
+          body: MessageUtil.getLocalizedMessage(
+            SUBSCRIPTION_NOTIFICATION_MESSAGES.SUBSCRIPTION_STARTED.BODY,
+            notificationSettings?.preferredLang || languageCode,
+          ),
+        },
+      });
 
       return subscriptionRepository.save(
         {
           user: { id: userId } as DeepPartial<any>,
           productId: data.productId,
           platform: data.platform,
-          status: SubscriptionStatus.PENDING,
+          status: SubscriptionStatus.ACTIVE,
           originalTransactionId: validated.originalTransactionId,
           latestReceipt: data.receipt ?? null,
           purchaseToken: data.purchaseToken ?? null,

@@ -21,6 +21,7 @@ import {
   NotificationSettingsDto,
   OnboardingDTO,
 } from './dto';
+import { AuthType } from '../auth/enums';
 
 interface UserHistoryFilters {
   page?: number;
@@ -282,6 +283,7 @@ class UserService {
         );
 
         await this.markUserAsVerifiedById(userId, manager);
+
         await CacheUtil.invalidateAll();
       });
     } catch (error) {
@@ -395,18 +397,46 @@ class UserService {
 
     const userDetails = await userRepository.findActiveUserById(userId, languageCode);
 
-    if (userDetails?.appleRefreshToken) {
-      await AppleAuthService.revokeToken(userDetails.appleRefreshToken);
+    if (!userDetails)
+      throw new BadRequestException(
+        MessageUtil.getLocalizedMessage(USER_ERROR_MESSAGES.USER_NOT_FOUND, languageCode),
+      );
+
+    if (user.hasSubscription)
+      throw new BadRequestException(
+        MessageUtil.getLocalizedMessage(
+          USER_ERROR_MESSAGES.CANNOT_DELETE_ACTIVE_SUBSCRIPTION,
+          languageCode,
+        ),
+      );
+
+    if (userDetails.authType === AuthType.Social) {
+      if (userDetails?.appleRefreshToken)
+        await AppleAuthService.revokeToken(userDetails.appleRefreshToken);
     }
 
     return userRepository.deleteUserById(userId);
   }
 
-  async deleteAccount(userId: string) {
+  async deleteAccount(userId: string, languageCode: string) {
     const userDetails = await userRepository.findById(userId);
 
-    if (userDetails?.appleRefreshToken) {
-      await AppleAuthService.revokeToken(userDetails.appleRefreshToken);
+    if (!userDetails)
+      throw new BadRequestException(
+        MessageUtil.getLocalizedMessage(USER_ERROR_MESSAGES.USER_NOT_FOUND, languageCode),
+      );
+
+    if (userDetails.hasSubscription)
+      throw new BadRequestException(
+        MessageUtil.getLocalizedMessage(
+          USER_ERROR_MESSAGES.CANNOT_DELETE_ACTIVE_SUBSCRIPTION,
+          languageCode,
+        ),
+      );
+
+    if (userDetails.authType === AuthType.Social) {
+      if (userDetails?.appleRefreshToken)
+        await AppleAuthService.revokeToken(userDetails.appleRefreshToken);
     }
 
     return userRepository.deleteUserById(userId);
@@ -455,8 +485,8 @@ class UserService {
    *  FOR NOTIFICATION CONSUMER
    *  --------------------------------------------------------------------------
    */
-  async getUsersWithTokens(batchSize: number, offset: number) {
-    return userRepository.findUsersWithTokens(batchSize, offset);
+  async getUsersWithTokens() {
+    return userRepository.findUsersWithTokens();
   }
 
   async getNotificationSettingsOfUser(userId: string, manager?: EntityManager) {

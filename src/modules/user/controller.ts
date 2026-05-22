@@ -349,11 +349,11 @@ class UserController {
   }
 
   async deleteAccount(req: Request, res: Response) {
-    const userId = (req as any).userId;
+    const userId = (req as any).user?.userId;
     const languageCode = HeaderUtil.getLanguageCode(req);
 
     try {
-      const result = await userService.deleteAccount(userId);
+      const result = await userService.deleteAccount(userId, languageCode);
 
       res.status(200).json({
         message: MessageUtil.getLocalizedMessage(

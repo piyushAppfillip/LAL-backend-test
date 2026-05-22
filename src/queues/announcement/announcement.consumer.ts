@@ -1,13 +1,9 @@
 import { Worker, Job } from 'bullmq';
 import admin from '@/config/firebase.config';
 import { userService } from '@/modules/user/service';
-import { announcementQueue } from './announcement.queue';
 import { createBullMQConnection } from '@/config/redis.config';
 import { AnnouncementStatus } from '@/modules/annoucement/enums';
 import { announcementService } from '@/modules/annoucement/service';
-
-/* ***** This controls in-memory safety and query (100) rows per batch */
-const BATCH_SIZE = 100;
 
 export class AnnouncementConsumer {
   private static worker: Worker;
@@ -20,7 +16,7 @@ export class AnnouncementConsumer {
       },
       {
         connection: createBullMQConnection(),
-        lockDuration: 10_000 /* ***** 10 seconds ***** */,
+        lockDuration: 60_000 /* ***** 60 seconds ***** */,
       },
     );
 
@@ -28,81 +24,24 @@ export class AnnouncementConsumer {
   }
 
   private static async processJob(job: Job) {
-    if (job.name === 'announcement') {
-      await this.handleAnnouncement(job);
-    }
-
-    if (job.name === 'send-announcement') {
-      await this.handleSendAnnouncement(job);
-    }
+    await this.handleAnnouncement(job);
   }
 
   private static async handleAnnouncement(job: Job) {
-    const { announcementId, title, body, scheduledTime } = job.data;
+    const { announcementId, title, body } = job.data;
 
-    let offset = 0;
-    let hasMore = true;
-    let totalQueued = 0;
+    const users: { userId: string; fcmTokens: string[] }[] = await userService.getUsersWithTokens();
 
-    /* ***** Calculate delay from scheduledTime if provided ***** */
-    const delay = scheduledTime ? Math.max(0, new Date(scheduledTime).getTime() - Date.now()) : 0;
-    console.log(delay);
+    const tokens: string[] = users.flatMap((u) => u.fcmTokens);
 
-    while (hasMore) {
-      const users = await userService.getUsersWithTokens(BATCH_SIZE, offset);
+    await announcementService.updateStatus(announcementId, AnnouncementStatus.DELIVERED);
 
-      if (users.length === 0) {
-        hasMore = false;
-        break;
-      }
-
-      const jobs = users.flatMap(
-        (user: { userId: string; fcmTokens: string[] }, userIndex: number) =>
-          user.fcmTokens.map((fcmToken, index) => ({
-            name: 'send-announcement',
-            data: {
-              fcmToken,
-              title,
-              body,
-              announcementId,
-              isFirst: offset === 0 && userIndex === 0 && index === 0,
-            },
-            opts: {
-              delay,
-              attempts: 3,
-              backoff: { type: 'exponential', delay: 1000 },
-            },
-          })),
-      );
-
-      await announcementQueue.addBulk(jobs);
-
-      totalQueued += users.length;
-      offset += BATCH_SIZE;
-      hasMore = users.length === BATCH_SIZE;
-
-      console.log(`📦 Queued batch — offset: ${offset}, total queued: ${totalQueued}`);
-    }
-
-    console.log(`✅ Dispatch complete — ${totalQueued} notifications queued`);
-  }
-
-  private static async handleSendAnnouncement(job: Job) {
-    const { fcmToken, title, body, announcementId, isFirst } = job.data;
-
-    /* ***** Update status only for the first job ***** */
-    if (isFirst) {
-      await announcementService.updateStatus(announcementId, AnnouncementStatus.DELIVERED);
-    }
-
-    /* ***** Send Announcement Notification ***** */
-    await admin.messaging().send({
-      token: fcmToken,
-      notification: {
-        title,
-        body,
-      },
+    await admin.messaging().sendEachForMulticast({
+      tokens,
+      notification: { title, body },
     });
+
+    console.log(`✅ Announcement sent to ${tokens.length} tokens`);
   }
 
   static async stop() {

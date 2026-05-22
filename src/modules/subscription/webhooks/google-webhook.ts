@@ -1,13 +1,8 @@
 import path from 'path';
 import { google } from 'googleapis';
-import { MessageUtil } from '@/utils';
 import { SubscriptionWebhook } from '.';
 import { SubscriptionStatus } from '../enums';
-import { NotificationType } from '@/constants';
 import { subscriptionRepository } from '../repo';
-import { userService } from '@/modules/user/service';
-import { SUBSCRIPTION_NOTIFICATION_MESSAGES } from '../message';
-import { NotificationProducer } from '@/queues/notification/notification.producer';
 
 /* ***** Notification types from Google Play ***** */
 enum GoogleNotificationType {
@@ -81,27 +76,6 @@ export class GoogleWebhookService implements SubscriptionWebhook {
     switch (notificationType) {
       /* ***** Purchased successfully ***** */
       case GoogleNotificationType.SUBSCRIPTION_PURCHASED: {
-        const notificationSettings =
-          await userService.getNotificationSettingsByOriginalTransactionId(latestData.orderId);
-
-        if (notificationSettings?.isSubscriptionNotificationEnabled) {
-          await NotificationProducer.produce({
-            recipientId: notificationSettings.userId,
-            type: NotificationType.SUBSCRIPTION_STARTED,
-            channel: 'list',
-            data: {
-              title: MessageUtil.getLocalizedMessage(
-                SUBSCRIPTION_NOTIFICATION_MESSAGES.SUBSCRIPTION_STARTED.TITLE,
-                notificationSettings.preferredLang,
-              ),
-              body: MessageUtil.getLocalizedMessage(
-                SUBSCRIPTION_NOTIFICATION_MESSAGES.SUBSCRIPTION_STARTED.BODY,
-                notificationSettings.preferredLang,
-              ),
-            },
-          });
-        }
-
         subscription.status = SubscriptionStatus.ACTIVE;
         subscription.autoRenewStatus = true;
         subscription.cancelledAt = null;
@@ -114,27 +88,6 @@ export class GoogleWebhookService implements SubscriptionWebhook {
       case GoogleNotificationType.SUBSCRIPTION_RENEWED:
       case GoogleNotificationType.SUBSCRIPTION_RECOVERED:
       case GoogleNotificationType.SUBSCRIPTION_RESTARTED: {
-        const notificationSettings =
-          await userService.getNotificationSettingsByOriginalTransactionId(latestData.orderId);
-
-        if (notificationSettings?.isSubscriptionNotificationEnabled) {
-          await NotificationProducer.produce({
-            recipientId: notificationSettings.userId,
-            type: NotificationType.SUBSCRIPTION_RENEWED,
-            channel: 'list',
-            data: {
-              title: MessageUtil.getLocalizedMessage(
-                SUBSCRIPTION_NOTIFICATION_MESSAGES.SUBSCRIPTION_RENEWED.TITLE,
-                notificationSettings.preferredLang,
-              ),
-              body: MessageUtil.getLocalizedMessage(
-                SUBSCRIPTION_NOTIFICATION_MESSAGES.SUBSCRIPTION_RENEWED.BODY,
-                notificationSettings.preferredLang,
-              ),
-            },
-          });
-        }
-
         subscription.status = SubscriptionStatus.ACTIVE;
         subscription.autoRenewStatus = true;
         subscription.cancelledAt = null;

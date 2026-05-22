@@ -1,51 +1,61 @@
-import axios from 'axios';
+import path from 'path';
+import { readFileSync } from 'fs';
 import { ENV } from '@/config/env.config';
 import { InAppPurchase, VerifySubscription } from '.';
+import { SignedDataVerifier, Environment } from '@apple/app-store-server-library';
 
-const APPLE_PRODUCTION_URL = 'https://buy.itunes.apple.com/verifyReceipt';
-const APPLE_SANDBOX_URL = 'https://sandbox.itunes.apple.com/verifyReceipt';
+let verifierInstance: SignedDataVerifier | null = null;
+
+export function getAppleVerifier(): SignedDataVerifier {
+  if (verifierInstance) return verifierInstance;
+
+  const appleRootCAs: Buffer[] = [
+    readFileSync(path.join(process.cwd(), 'certs/AppleRootCA-G3.cer')),
+    readFileSync(path.join(process.cwd(), 'certs/AppleRootCA-G2.cer')),
+  ];
+
+  const environment =
+    process.env.NODE_ENV === 'production' ? Environment.PRODUCTION : Environment.SANDBOX;
+
+  verifierInstance = new SignedDataVerifier(
+    appleRootCAs,
+    true /* ***** enableOnlineChecks, verifies certs aren't revoked ***** */,
+    Environment.SANDBOX,
+    ENV.OAUTH.APPLE.CLIENT_ID /* ***** your bundle ID ***** */,
+    Number(ENV.OAUTH.APPLE.APP_ID) /* ***** your appAppleId from App Store Connect ***** */,
+  );
+
+  return verifierInstance;
+}
 
 export class AppleInAppPurchase implements InAppPurchase {
   async verifySubscription({ receipt }: { receipt?: string }): Promise<VerifySubscription> {
-    if (!receipt) throw new Error('receipt is required for iOS');
+    if (!receipt) throw new Error('JWS token is required for iOS');
 
-    const body = { 'receipt-data': receipt, password: ENV.OAUTH.APPLE.SHARED_SECRET };
+    const verifier = getAppleVerifier();
 
-    let res = await axios.post(this.url, body, { timeout: 10_000 });
+    try {
+      // Verify and decode the JWS transaction
+      const transaction = await verifier.verifyAndDecodeTransaction(receipt);
 
-    /* **** 21007 means a sandbox receipt was sent to production, retry on sandbox ***** */
-    if (res.data.status === 21007) {
-      res = await axios.post(APPLE_SANDBOX_URL, body, { timeout: 10_000 });
+      return {
+        originalTransactionId: transaction.originalTransactionId!,
+        billingCycleStart: new Date(transaction.purchaseDate!),
+        billingCycleEnd: new Date(transaction.expiresDate!),
+        isTrial: transaction.offerType === 1, // Introductory offer
+        isTrialTaken: transaction.offerType === 1,
+        trialEnd: new Date(transaction.expiresDate!),
+        environment: transaction.environment === 'Sandbox' ? 'sandbox' : 'production',
+        rawResponse: transaction,
+      };
+    } catch (error: any) {
+      throw new Error(`JWS verification failed: ${error.message}`);
     }
-
-    if (res.data.status !== 0) {
-      throw new Error(`Apple receipt validation failed. Status: ${res.data.status}`);
-    }
-
-    const info: any[] = res.data.latest_receipt_info;
-    if (!info?.length) throw new Error('No purchase info found in Apple receipt');
-
-    const latest = info.sort((a, b) => Number(b.expires_date_ms) - Number(a.expires_date_ms))[0];
-
-    return {
-      originalTransactionId: latest.original_transaction_id,
-      billingCycleStart: new Date(Number(latest.purchase_date_ms)),
-      billingCycleEnd: new Date(Number(latest.expires_date_ms)),
-      isTrial: latest.is_trial_period === 'true',
-      isTrialTaken: latest.is_trial_period === 'true',
-      trialEnd: new Date(Number(latest.expires_date_ms)),
-      environment: res.data.environment === 'Sandbox' ? 'sandbox' : 'production',
-      rawResponse: res.data,
-    };
   }
 
   async cancel(): Promise<void> {
     throw new Error(
       'Apple subscriptions cannot be cancelled programmatically. User must cancel from iPhone Settings.',
     );
-  }
-
-  private get url(): string {
-    return process.env.NODE_ENV === 'production' ? APPLE_PRODUCTION_URL : APPLE_SANDBOX_URL;
   }
 }

@@ -1,245 +1,140 @@
-import { MessageUtil } from '@/utils';
 import { SubscriptionWebhook } from '.';
 import { SubscriptionStatus } from '../enums';
-import { NotificationType } from '@/constants';
 import { subscriptionRepository } from '../repo';
-import { userService } from '@/modules/user/service';
-import { SUBSCRIPTION_NOTIFICATION_MESSAGES } from '../message';
-import { NotificationProducer } from '@/queues/notification/notification.producer';
-
-/* ***** Notification types from App Store Server Notifications V2 ***** */
-enum AppleNotificationType {
-  /* ***** New subscription purchased ***** */
-  SUBSCRIBED = 'SUBSCRIBED',
-  /* ***** Subscription renewed successfully ***** */
-  DID_RENEW = 'DID_RENEW',
-  /* ***** Billing failed, subscription expired ***** */
-  DID_FAIL_TO_RENEW = 'DID_FAIL_TO_RENEW',
-  /* ***** Subscription recovered from billing retry ***** */
-  DID_CHANGE_RENEWAL_STATUS = 'DID_CHANGE_RENEWAL_STATUS',
-  /* ***** Subscription expired (after cancellation or billing failure) ***** */
-  EXPIRED = 'EXPIRED',
-  /* ***** Refund issued ***** */
-  REFUND = 'REFUND',
-  /* ***** Grace period started ***** */
-  GRACE_PERIOD_EXPIRED = 'GRACE_PERIOD_EXPIRED',
-  /* ***** Subscription offer redeemed ***** */
-  OFFER_REDEEMED = 'OFFER_REDEEMED',
-  /* ***** Price increase consent ***** */
-  PRICE_INCREASE = 'PRICE_INCREASE',
-  /* ***** Renewal info updated ***** */
-  RENEWAL_EXTENDED = 'RENEWAL_EXTENDED',
-  /* ***** One-time consumable refunded ***** */
-  CONSUMPTION_REQUEST = 'CONSUMPTION_REQUEST',
-  /* ***** Revoked (e.g. family sharing) ***** */
-  REVOKE = 'REVOKE',
-  /* ***** Test notification ***** */
-  TEST = 'TEST',
-}
-
-/* ***** Subtypes that refine the notification type ***** */
-enum AppleSubtype {
-  /* ***** DID_CHANGE_RENEWAL_STATUS: user turned off auto-renew ***** */
-  AUTO_RENEW_DISABLED = 'AUTO_RENEW_DISABLED',
-  /* ***** DID_CHANGE_RENEWAL_STATUS: user turned on auto-renew ***** */
-  AUTO_RENEW_ENABLED = 'AUTO_RENEW_ENABLED',
-  /* ***** SUBSCRIBED / DID_RENEW: from billing retry ***** */
-  BILLING_RECOVERY = 'BILLING_RECOVERY',
-  /* ***** DID_FAIL_TO_RENEW: currently in billing retry ***** */
-  BILLING_RETRY = 'BILLING_RETRY',
-  /* ***** EXPIRED: failed to renew after grace period ***** */
-  BILLING_PERIOD = 'BILLING_PERIOD',
-  /* ***** SUBSCRIBED: first-time subscription (vs. re-subscribe) ***** */
-  INITIAL_BUY = 'INITIAL_BUY',
-  /* ***** EXPIRED: user downgraded ***** */
-  DOWNGRADE = 'DOWNGRADE',
-  /* ***** SUBSCRIBED: re-subscribed ***** */
-  RESUBSCRIBE = 'RESUBSCRIBE',
-  /* ***** EXPIRED: user voluntarily cancelled ***** */
-  VOLUNTARY = 'VOLUNTARY',
-  /* ***** PRICE_INCREASE: user accepted ***** */
-  ACCEPTED = 'ACCEPTED',
-  /* ***** PRICE_INCREASE: user hasn't responded ***** */
-  PENDING = 'PENDING',
-  /* ***** DID_FAIL_TO_RENEW: in grace period ***** */
-  GRACE_PERIOD = 'GRACE_PERIOD',
-}
-
-/* ***** Decoded JWT payload from Apple ***** */
-interface AppleTransactionInfo {
-  originalTransactionId: string;
-  transactionId: string;
-  productId: string;
-  purchaseDate: number; // milliseconds
-  expiresDate: number; // milliseconds
-  isInBillingRetryPeriod?: boolean;
-  isUpgraded?: boolean;
-  revocationDate?: number;
-  revocationReason?: number;
-}
-
-interface AppleRenewalInfo {
-  originalTransactionId: string;
-  autoRenewStatus: number; // 1 = on, 0 = off
-  autoRenewProductId: string;
-  isInBillingRetryPeriod?: boolean;
-  gracePeriodExpiresDate?: number;
-  expirationIntent?: number;
-}
-
-interface AppleSignedPayload {
-  notificationType: AppleNotificationType;
-  subtype?: AppleSubtype;
-  data: {
-    signedTransactionInfo: string; // JWT
-    signedRenewalInfo: string; // JWT
-    environment: 'Sandbox' | 'Production';
-    appAppleId: number;
-    bundleId: string;
-  };
-  version: string;
-  signedDate: number;
-  notificationUUID: string;
-}
-
-/* ***** Decode JWT payload without verifying signature (payload is public) ***** */
-function decodeJwtPayload<T>(token: string): T {
-  const parts = token.split('.');
-  if (parts.length !== 3) {
-    throw new Error('Invalid JWT format');
-  }
-  const payload = parts[1];
-  // Base64url → base64
-  const base64 = payload.replace(/-/g, '+').replace(/_/g, '/');
-  const json = Buffer.from(base64, 'base64').toString('utf8');
-  return JSON.parse(json) as T;
-}
+import { getAppleVerifier } from '../in-app-purchase/apple-in-app-purchase';
+import {
+  NotificationTypeV2,
+  Subtype,
+  ResponseBodyV2DecodedPayload,
+  JWSTransactionDecodedPayload,
+  JWSRenewalInfoDecodedPayload,
+} from '@apple/app-store-server-library';
 
 export class AppleWebhookService implements SubscriptionWebhook {
   async handle(body: any): Promise<void> {
-    /* ***** Apple sends a signedPayload JWT at the top level ***** */
+    /* ***** Step 1: Validate envelope ***** */
     if (!body?.signedPayload) {
       console.warn('[Apple Webhook] No signedPayload in request body');
       return;
     }
 
-    /* ***** Decode the outer signed notification envelope ***** */
-    let notification: AppleSignedPayload;
+    /* ***** Step 2: Verify + decode the outer notification ***** */
+    const verifier = getAppleVerifier();
+
+    let notification: ResponseBodyV2DecodedPayload;
     try {
-      notification = decodeJwtPayload<AppleSignedPayload>(body.signedPayload);
+      notification = await verifier.verifyAndDecodeNotification(body.signedPayload);
     } catch (err) {
-      console.error('[Apple Webhook] Failed to decode signedPayload', err);
-      return;
+      /* ***** Signature failure, this is a security event ***** */
+      console.error('[Apple Webhook] Signature verification FAILED:', err);
+      throw new Error('Invalid notification signature');
     }
+
+    const { notificationUUID } = notification;
+
+    const notificationType = notification.notificationType as NotificationTypeV2 | undefined;
+    const subtype = notification.subtype as Subtype | undefined;
 
     console.log(
       '[Apple Webhook]',
       JSON.stringify({
-        type: notification.notificationType,
-        subtype: notification.subtype,
-        uuid: notification.notificationUUID,
+        type: notificationType,
+        subtype,
+        uuid: notificationUUID,
       }),
     );
 
-    /* ***** Skip test notifications ***** */
-    if (notification.notificationType === AppleNotificationType.TEST) {
-      console.log('[Apple Webhook] Test notification received, skipping');
+    /* ***** Step 3: Skip Apple's test notifications ***** */
+    if (notificationType === NotificationTypeV2.TEST) {
+      console.log('[Apple Webhook] Test notification received');
       return;
     }
 
-    /* ***** Decode inner transaction and renewal JWTs ***** */
-    let transactionInfo: AppleTransactionInfo;
-    let renewalInfo: AppleRenewalInfo;
+    /* ***** Step 4: Guard against missing notificationType ***** */
+    if (!notificationType) {
+      console.warn('[Apple Webhook] Missing notificationType, skipping');
+      return;
+    }
+
+    /* ***** Step 5: Verify + decode inner transaction & renewal info ***** */
+    let transactionInfo: JWSTransactionDecodedPayload;
+    let renewalInfo: JWSRenewalInfoDecodedPayload;
 
     try {
-      transactionInfo = decodeJwtPayload<AppleTransactionInfo>(
-        notification.data.signedTransactionInfo,
+      transactionInfo = await verifier.verifyAndDecodeTransaction(
+        notification.data!.signedTransactionInfo!,
       );
-      renewalInfo = decodeJwtPayload<AppleRenewalInfo>(notification.data.signedRenewalInfo);
+      renewalInfo = await verifier.verifyAndDecodeRenewalInfo(
+        notification.data!.signedRenewalInfo!,
+      );
     } catch (err) {
-      console.error('[Apple Webhook] Failed to decode transaction/renewal info', err);
-      return;
+      console.error('[Apple Webhook] Failed to verify transaction/renewal info:', err);
+      throw new Error('Invalid transaction/renewal signature');
     }
 
-    const { originalTransactionId } = transactionInfo;
+    const originalTransactionId = transactionInfo.originalTransactionId!;
 
+    /* ***** Step 6: Wrap business logic in try/catch, survive transient errors ***** */
+    try {
+      await this.processNotification(
+        notificationType,
+        subtype,
+        originalTransactionId,
+        transactionInfo,
+        renewalInfo,
+      );
+
+      console.log(`[Apple Webhook] Processed ${notificationUUID} (${notificationType})`);
+    } catch (err) {
+      /* ***** Re-throw so Apple retries, only on processing errors, NOT signature errors ***** */
+      console.error('[Apple Webhook] Processing failed:', err);
+      throw err;
+    }
+  }
+
+  private async processNotification(
+    notificationType: NotificationTypeV2,
+    subtype: Subtype | undefined,
+    originalTransactionId: string,
+    transactionInfo: JWSTransactionDecodedPayload,
+    renewalInfo: JWSRenewalInfoDecodedPayload,
+  ): Promise<void> {
     /* ***** Look up subscription by Apple's originalTransactionId ***** */
     const subscription =
       await subscriptionRepository.findByOriginalTransactionId(originalTransactionId);
 
     if (!subscription) {
       console.warn(`[Apple Webhook] Subscription not found: ${originalTransactionId}`);
+      /* ***** Don't throw, race condition with /purchase-subscription endpoint ***** */
       return;
     }
 
-    const { notificationType, subtype } = notification;
-
     switch (notificationType) {
       /* ***** New purchase or re-subscribe ***** */
-      case AppleNotificationType.SUBSCRIBED: {
-        const notificationSettings =
-          await userService.getNotificationSettingsByOriginalTransactionId(originalTransactionId);
-
-        if (notificationSettings?.isSubscriptionNotificationEnabled) {
-          await NotificationProducer.produce({
-            recipientId: notificationSettings.userId,
-            type: NotificationType.SUBSCRIPTION_STARTED,
-            channel: 'list',
-            data: {
-              title: MessageUtil.getLocalizedMessage(
-                SUBSCRIPTION_NOTIFICATION_MESSAGES.SUBSCRIPTION_STARTED.TITLE,
-                notificationSettings.preferredLang,
-              ),
-              body: MessageUtil.getLocalizedMessage(
-                SUBSCRIPTION_NOTIFICATION_MESSAGES.SUBSCRIPTION_STARTED.BODY,
-                notificationSettings.preferredLang,
-              ),
-            },
-          });
-        }
-
+      case NotificationTypeV2.SUBSCRIBED: {
         subscription.status = SubscriptionStatus.ACTIVE;
         subscription.autoRenewStatus = renewalInfo.autoRenewStatus === 1;
         subscription.cancelledAt = null;
-        subscription.billingCycleStart = new Date(transactionInfo.purchaseDate);
-        subscription.billingCycleEnd = new Date(transactionInfo.expiresDate);
+        subscription.billingCycleStart = new Date(transactionInfo.purchaseDate!);
+        subscription.billingCycleEnd = new Date(transactionInfo.expiresDate!);
+
         break;
       }
 
       /* ***** Successfully renewed (including recovery from billing retry) ***** */
-      case AppleNotificationType.DID_RENEW: {
-        const notificationSettings =
-          await userService.getNotificationSettingsByOriginalTransactionId(originalTransactionId);
-
-        if (notificationSettings?.isSubscriptionNotificationEnabled) {
-          await NotificationProducer.produce({
-            recipientId: notificationSettings.userId,
-            type: NotificationType.SUBSCRIPTION_STARTED,
-            channel: 'list',
-            data: {
-              title: MessageUtil.getLocalizedMessage(
-                SUBSCRIPTION_NOTIFICATION_MESSAGES.SUBSCRIPTION_RENEWED.TITLE,
-                notificationSettings.preferredLang,
-              ),
-              body: MessageUtil.getLocalizedMessage(
-                SUBSCRIPTION_NOTIFICATION_MESSAGES.SUBSCRIPTION_RENEWED.BODY,
-                notificationSettings.preferredLang,
-              ),
-            },
-          });
-        }
-
+      case NotificationTypeV2.DID_RENEW: {
         subscription.status = SubscriptionStatus.ACTIVE;
         subscription.autoRenewStatus = true;
         subscription.cancelledAt = null;
-        subscription.billingCycleStart = new Date(transactionInfo.purchaseDate);
-        subscription.billingCycleEnd = new Date(transactionInfo.expiresDate);
+        subscription.billingCycleStart = new Date(transactionInfo.purchaseDate!);
+        subscription.billingCycleEnd = new Date(transactionInfo.expiresDate!);
+
         break;
       }
 
-      /* ***** Renewal failed — either in grace period or billing retry ***** */
-      case AppleNotificationType.DID_FAIL_TO_RENEW: {
-        if (subtype === AppleSubtype.GRACE_PERIOD) {
+      /* ***** Renewal failed, either in grace period or billing retry ***** */
+      case NotificationTypeV2.DID_FAIL_TO_RENEW: {
+        if (subtype === Subtype.GRACE_PERIOD) {
           /* ***** Still has access during grace period ***** */
           subscription.status = SubscriptionStatus.ACTIVE;
           if (renewalInfo.gracePeriodExpiresDate) {
@@ -247,23 +142,23 @@ export class AppleWebhookService implements SubscriptionWebhook {
           }
           console.warn(`[Apple Webhook] Subscription ${subscription.id} in grace period`);
         } else {
-          /* ***** Billing retry — no access ***** */
+          /* ***** Billing retry, no access ***** */
           subscription.status = SubscriptionStatus.EXPIRED;
           subscription.autoRenewStatus = false;
-          subscription.billingCycleEnd = new Date(transactionInfo.expiresDate);
+          subscription.billingCycleEnd = new Date(transactionInfo.expiresDate!);
         }
         break;
       }
 
       /* ***** Auto-renew toggled by user ***** */
-      case AppleNotificationType.DID_CHANGE_RENEWAL_STATUS: {
-        if (subtype === AppleSubtype.AUTO_RENEW_DISABLED) {
-          /* ***** User cancelled — still active until billingCycleEnd ***** */
+      case NotificationTypeV2.DID_CHANGE_RENEWAL_STATUS: {
+        if (subtype === Subtype.AUTO_RENEW_DISABLED) {
+          /* ***** User cancelled, still active until billingCycleEnd ***** */
           subscription.status = SubscriptionStatus.CANCELLED;
           subscription.autoRenewStatus = false;
           subscription.cancelledAt = new Date();
-          /* ***** billingCycleEnd stays untouched — access continues until then ***** */
-        } else if (subtype === AppleSubtype.AUTO_RENEW_ENABLED) {
+          /* ***** billingCycleEnd untouched, access continues until then ***** */
+        } else if (subtype === Subtype.AUTO_RENEW_ENABLED) {
           /* ***** User re-enabled auto-renew ***** */
           subscription.status = SubscriptionStatus.ACTIVE;
           subscription.autoRenewStatus = true;
@@ -273,27 +168,29 @@ export class AppleWebhookService implements SubscriptionWebhook {
       }
 
       /* ***** Subscription fully expired ***** */
-      case AppleNotificationType.EXPIRED: {
+      case NotificationTypeV2.EXPIRED: {
         subscription.status = SubscriptionStatus.EXPIRED;
         subscription.autoRenewStatus = false;
-        subscription.billingCycleEnd = new Date(transactionInfo.expiresDate);
+        subscription.billingCycleEnd = new Date(transactionInfo.expiresDate!);
 
-        if (subtype === AppleSubtype.VOLUNTARY) {
+        if (subtype === Subtype.VOLUNTARY) {
           subscription.cancelledAt = new Date();
         }
         break;
       }
 
       /* ***** Grace period expired without payment ***** */
-      case AppleNotificationType.GRACE_PERIOD_EXPIRED: {
+      case NotificationTypeV2.GRACE_PERIOD_EXPIRED: {
         subscription.status = SubscriptionStatus.EXPIRED;
         subscription.autoRenewStatus = false;
-        subscription.billingCycleEnd = new Date();
+        subscription.billingCycleEnd = renewalInfo.gracePeriodExpiresDate
+          ? new Date(renewalInfo.gracePeriodExpiresDate)
+          : new Date();
         break;
       }
 
       /* ***** Refund issued by Apple ***** */
-      case AppleNotificationType.REFUND: {
+      case NotificationTypeV2.REFUND: {
         subscription.status = SubscriptionStatus.EXPIRED;
         subscription.autoRenewStatus = false;
         subscription.billingCycleEnd = new Date();
@@ -302,7 +199,7 @@ export class AppleWebhookService implements SubscriptionWebhook {
       }
 
       /* ***** Revoked (e.g. family sharing member removed) ***** */
-      case AppleNotificationType.REVOKE: {
+      case NotificationTypeV2.REVOKE: {
         subscription.status = SubscriptionStatus.EXPIRED;
         subscription.autoRenewStatus = false;
         subscription.billingCycleEnd = new Date();

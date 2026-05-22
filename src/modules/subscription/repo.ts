@@ -30,6 +30,7 @@ class SubscriptionRepository {
       where: {
         originalTransactionId: ILike(`${baseId}%`),
       },
+      relations: ['user'],
     });
   }
 

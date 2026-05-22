@@ -267,6 +267,7 @@ class UserRepository {
         u.is_match_notification_enabled AS "isMatchNotificationEnabled",
         u.is_message_notification_enabled AS "isMessageNotificationEnabled",
         u.is_subscription_notification_enabled AS "isSubscriptionNotificationEnabled",
+        u.apple_refresh_token AS "appleRefreshToken",
 
         /* ---------- PROFILE ---------- */
         up.bio AS "bio",
@@ -444,65 +445,159 @@ class UserRepository {
 
   async findByAppleSub(appleSub: string): Promise<any> {
     const query = `
-    SELECT
-      u.id AS "userId",
-      u.full_name AS "fullName",
-      u.email AS "email",
-      u.password_hash AS "passwordHash",
-      u.country AS "country",
-      u.state AS "state",
-      u.city AS "city",
-      u.auth_type AS "authType",
-      u.apple_sub AS "appleSub",
-      u.is_verified AS "isVerified",
-      u.is_onboarded AS "isOnboarded",
-      u.is_suspended AS "isSuspended",
-      u.is_profile_view_notification_enabled AS "isProfileViewNotificationEnabled",
-      u.is_like_notification_enabled AS "isLikeNotificationEnabled",
-      u.is_match_notification_enabled AS "isMatchNotificationEnabled",
-      u.is_message_notification_enabled AS "isMessageNotificationEnabled",
-      u.is_subscription_notification_enabled AS "isSubscriptionNotificationEnabled",
- 
-      up.bio AS "bio",
-      up.height AS "height",
-      up.unit AS "unit",
-      up.date_of_birth AS "dateOfBirth",
-      up.occupation AS "occupation",
-      up.gender AS "gender",
-      up.body_type AS "bodyType",
-      up.relationship_status AS "relationshipStatus",
-      up.children_preference AS "childrenPreference",
- 
-      COALESCE(
-        json_agg(
-          DISTINCT jsonb_build_object('id', i.id, 'name', i.name)
-        ) FILTER (WHERE i.id IS NOT NULL),
-        '[]'
-      ) AS "interests",
- 
-      COALESCE(
-        json_agg(
-          DISTINCT jsonb_build_object(
-            'id', uph.id,
-            'image', $2 || '/' || uph.s3_key,
-            'isPrimary', uph.is_primary
-          )
-        ) FILTER (WHERE uph.id IS NOT NULL),
-        '[]'
-      ) AS "photos"
- 
-    FROM users u
-    INNER JOIN roles r ON r.id = u.role_id
-    LEFT JOIN user_profiles up ON up.user_id = u.id
-    LEFT JOIN user_interests ui ON ui.user_id = u.id
-    LEFT JOIN interests i ON i.id = ui.interest_id
-    LEFT JOIN user_photos uph ON uph.user_id = u.id
-      AND (uph.is_verified = false OR uph.is_verified IS NULL)
- 
-    WHERE u.apple_sub = $1
- 
-    GROUP BY u.id, r.id, up.id
-    LIMIT 1
+        SELECT
+          /* ---------- USER ---------- */
+          u.id AS "userId",
+          u.full_name AS "fullName",
+          u.email AS "email",
+          u.password_hash AS "passwordHash",
+          u.country AS "country",
+          u.state AS "state",
+          u.city AS "city",
+          u.auth_type AS "authType",
+          u.apple_sub AS "appleSub",
+          u.is_verified AS "isVerified",
+          u.is_onboarded AS "isOnboarded",
+          u.is_suspended AS "isSuspended",
+          u.is_profile_view_notification_enabled AS "isProfileViewNotificationEnabled",
+          u.is_like_notification_enabled AS "isLikeNotificationEnabled",
+          u.is_match_notification_enabled AS "isMatchNotificationEnabled",
+          u.is_message_notification_enabled AS "isMessageNotificationEnabled",
+          u.is_subscription_notification_enabled AS "isSubscriptionNotificationEnabled",
+
+          /* ---------- PROFILE ---------- */
+          up.bio AS "bio",
+          up.height AS "height",
+          up.unit AS "unit",
+          up.date_of_birth AS "dateOfBirth",
+          up.occupation AS "occupation",
+          up.gender AS "gender",
+          up.body_type AS "bodyType",
+          up.relationship_status AS "relationshipStatus",
+          up.children_preference AS "childrenPreference",
+
+          /* ---------- INTERESTS ---------- */
+          COALESCE(
+            json_agg(
+              DISTINCT jsonb_build_object('id', i.id, 'name', i.name)
+            ) FILTER (WHERE i.id IS NOT NULL),
+            '[]'
+          ) AS "interests",
+
+          /* ---------- LIFESTYLE ---------- */
+          lp.smoking AS "smoking",
+          lp.political_views AS "politicalViews",
+          lp.diet AS "diet",
+          lp.workout_routine AS "workoutRoutine",
+
+          /* ---------- DATING ---------- */
+          dp.min_age AS "minAge",
+          dp.max_age AS "maxAge",
+          dp.interested_in AS "interestedIn",
+          dp.looking_for AS "lookingFor",
+
+          /* ---------- PROMPTS ---------- */
+          COALESCE(
+            json_agg(
+              DISTINCT jsonb_build_object(
+                'id', p.id,
+                'question', p.question_en,
+                'answer', upm.answer
+              )
+            ) FILTER (WHERE p.id IS NOT NULL),
+            '[]'
+          ) AS "prompts",
+
+          /* ---------- PHOTOS ---------- */
+          COALESCE(
+            json_agg(
+              DISTINCT jsonb_build_object(
+                'id', uph.id,
+                'image', $2 || '/' || uph.s3_key,
+                'isPrimary', uph.is_primary
+              )
+            ) FILTER (WHERE uph.id IS NOT NULL),
+            '[]'
+          ) AS "photos",
+
+          /* ---------- TOTAL UNREAD MESSAGES ---------- */
+          (
+            SELECT COUNT(*)
+            FROM messages
+            WHERE receiver_id = u.id
+            AND status != 'seen'
+          ) AS "totalUnreadMessages",
+
+          EXISTS (
+            SELECT 1
+            FROM notifications
+            WHERE recipient_id = u.id
+            AND is_read = false
+          ) AS "hasUnreadNotifications",
+
+          EXISTS (
+            SELECT 1
+            FROM subscriptions s
+            WHERE s.user_id = u.id
+              AND s.is_trial_taken = true
+          ) AS "isFreeTrialTaken",
+
+          EXISTS (
+            SELECT 1
+            FROM subscriptions s
+            WHERE s.user_id = u.id
+            AND s.is_trial_modal_shown = true
+          ) AS "isFreeTrialModalShown",
+
+          EXISTS (
+            SELECT 1
+            FROM subscriptions s
+            WHERE s.user_id = u.id
+              AND s.is_trial = true
+          ) AS "hasFreeTrial",
+
+          EXISTS (
+            SELECT 1
+            FROM subscriptions s
+            WHERE s.user_id = u.id
+              AND s.status IN ('active', 'cancelled')
+              AND s.current_period_end > NOW()
+          ) AS "hasSubscription",
+
+          (
+            SELECT s.status
+            FROM subscriptions s
+            WHERE s.user_id = u.id
+            ORDER BY s.current_period_end DESC
+            LIMIT 1
+          ) AS "subscriptionStatus",
+
+          (
+            SELECT s.current_period_end
+            FROM subscriptions s
+            WHERE s.user_id = u.id
+              AND s.status IN ('active', 'cancelled')
+              AND s.current_period_end > NOW()
+            ORDER BY s.current_period_end DESC
+            LIMIT 1
+          ) AS "billingCycleEnd"
+
+        FROM users u
+        INNER JOIN roles r ON r.id = u.role_id
+        LEFT JOIN user_profiles up ON up.user_id = u.id
+        LEFT JOIN user_interests ui ON ui.user_id = u.id
+        LEFT JOIN interests i ON i.id = ui.interest_id
+        LEFT JOIN lifestyle_preferences lp ON lp.user_id = u.id
+        LEFT JOIN dating_preferences dp ON dp.user_id = u.id
+        LEFT JOIN user_prompts upm ON upm.user_id = u.id
+        LEFT JOIN prompts p ON p.id = upm.prompt_id
+        LEFT JOIN user_photos uph ON uph.user_id = u.id
+          AND (uph.is_verified = false OR uph.is_verified IS NULL)
+
+        WHERE u.apple_sub = $1
+
+        GROUP BY u.id, r.id, up.id, lp.id, dp.id
+        LIMIT 1
   `;
 
     const result = await AppDataSource.query(query, [appleSub, ENV.AWS.CLOUDFRONT.URL]);
@@ -746,7 +841,25 @@ class UserRepository {
         SELECT 
           u.id,
           u.email,
-          p.s3_key AS "profilePicture"
+          u.auth_type AS "authType",
+          u.apple_refresh_token AS "appleRefreshToken",
+          p.s3_key AS "profilePicture",
+
+          EXISTS (
+            SELECT 1
+            FROM subscriptions s
+            WHERE s.user_id = u.id
+              AND s.is_trial = true
+          ) AS "hasFreeTrial",
+
+          EXISTS (
+            SELECT 1
+            FROM subscriptions s
+            WHERE s.user_id = u.id
+              AND s.status IN ('active', 'cancelled')
+              AND s.current_period_end > NOW()
+          ) AS "hasSubscription"
+           
         FROM users u
         LEFT JOIN user_photos p 
           ON p.user_id = u.id 
@@ -1234,7 +1347,7 @@ class UserRepository {
     return this.repository.update({ id: userId }, settings);
   }
 
-  async findUsersWithTokens(batchSize: number, offset: number) {
+  async findUsersWithTokens() {
     return AppDataSource.query(
       `
     SELECT 
@@ -1245,9 +1358,7 @@ class UserRepository {
     WHERE u.role_id = 2
       AND u.is_suspended = false
     GROUP BY u.id
-    LIMIT $1 OFFSET $2
     `,
-      [batchSize, offset],
     );
   }
 

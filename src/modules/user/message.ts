@@ -164,6 +164,12 @@ export const USER_ERROR_MESSAGES = {
     es: 'El correo electrónico ya está en uso',
     ar: 'البريد الإلكتروني مستخدم بالفعل',
   },
+  CANNOT_DELETE_ACTIVE_SUBSCRIPTION: {
+    en: 'You cannot delete your account while an active subscription exists.',
+    fr: "Vous ne pouvez pas supprimer votre compte tant qu'un abonnement actif existe.",
+    es: 'No puedes eliminar tu cuenta mientras exista una suscripción activa.',
+    ar: 'لا يمكنك حذف حسابك طالما يوجد اشتراك نشط.',
+  },
 };
 
 export const USER_NOTIFICATIONS = {

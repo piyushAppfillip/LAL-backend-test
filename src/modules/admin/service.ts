@@ -84,12 +84,19 @@ class AdminService {
       scheduledTime: new Date(data.scheduledTime),
     });
 
-    await announcementQueue.add('announcement', {
-      announcementId,
-      title: data.title,
-      body: data.description,
-      scheduledTime: data.scheduledTime,
-    });
+    await announcementQueue.add(
+      'announcement',
+      {
+        announcementId,
+        title: data.title,
+        body: data.description,
+      },
+      {
+        delay: data.scheduledTime
+          ? Math.max(0, new Date(data.scheduledTime).getTime() - Date.now())
+          : 0,
+      },
+    );
 
     return announcement;
   }

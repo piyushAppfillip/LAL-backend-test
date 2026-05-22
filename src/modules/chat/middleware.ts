@@ -1,23 +1,55 @@
 import jwt from 'jsonwebtoken';
+import { MessageUtil } from '@/utils';
 import { ENV } from '@/config/env.config';
 import { AuthenticatedSocket } from './types';
+import { userService } from '@/modules/user/service';
 import { ExtendedError } from 'socket.io/dist/namespace';
+import { AUTH_MIDDLEWARE_ERROR_MESSAGES } from '@/middlewares/auth.middleware';
 
-export const socketAuthMiddleware = (
+export const socketAuthMiddleware = async (
   socket: AuthenticatedSocket,
   next: (err?: ExtendedError) => void,
 ) => {
   try {
-    /* ***** Get token from handshake auth or query ***** */
-    const token =
-      socket.handshake.auth.token || socket.handshake.headers.authorization?.split(' ')[1];
+    const languageCode = (socket.handshake.headers['accept-language'] as string) || 'en';
 
-    if (!token) {
-      return next(new Error('Authentication error: No token provided'));
+    /* ***** Get token from handshake auth or query ***** */
+    const authHeader =
+      (socket.handshake.auth?.token as string) ||
+      (socket.handshake.headers.authorization as string);
+
+    if (!authHeader) {
+      return next(
+        new Error(
+          MessageUtil.getLocalizedMessage(
+            AUTH_MIDDLEWARE_ERROR_MESSAGES.TOKEN_MISSING,
+            languageCode,
+          ),
+        ),
+      );
     }
+
+    const token = authHeader.startsWith('Bearer ') ? authHeader.split(' ')[1] : authHeader;
 
     /* ***** Verify token ***** */
     const decoded = jwt.verify(token, ENV.JWT.SECRET) as any;
+
+    const { isSuspended, hasSubscription } = await userService.getUserAuthStatus(
+      decoded.userId,
+      languageCode,
+    );
+
+    /* ***** Block suspended users entirely ***** */
+    if (isSuspended) {
+      return next(
+        new Error(
+          MessageUtil.getLocalizedMessage(
+            AUTH_MIDDLEWARE_ERROR_MESSAGES.ACCOUNT_SUSPENDED,
+            languageCode,
+          ),
+        ),
+      );
+    }
 
     /* ***** Attach user info to socket ***** */
     socket.userId = decoded.userId || decoded.id;

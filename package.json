@@ -27,6 +27,7 @@
     "@": "build"
   },
   "dependencies": {
+    "@apple/app-store-server-library": "^3.1.0",
     "@aws-sdk/client-rekognition": "^3.975.0",
     "@aws-sdk/client-s3": "^3.971.0",
     "@aws-sdk/client-translate": "^3.972.0",

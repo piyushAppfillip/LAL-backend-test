@@ -44,6 +44,7 @@ const REQUIRED_ENVS = [
   'APPLE_CLIENT_ID',
   'APPLE_KEY_ID',
   'APPLE_SHARED_SECRET',
+  'APP_APPLE_ID',
 
   // Encryption
   'ENCRYPTION_KEY',
@@ -143,7 +144,7 @@ export const ENV = Object.freeze({
   SMTP: {
     USER: process.env.SMTP_EMAIL_USER!,
     PASSWORD: process.env.SMTP_EMAIL_PASSWORD!,
-    SUPPORT_EMAIL: process.env.SMTP_EMAIL_USER!,
+    SUPPORT_EMAIL: process.env.SMTP_CUSTOMER_SUPPORT!,
   },
 
   /* -------------------------------- OTP ---------------------------------- */
@@ -166,6 +167,7 @@ export const ENV = Object.freeze({
       CLIENT_ID: process.env.APPLE_CLIENT_ID!,
       KEY_ID: process.env.APPLE_KEY_ID!,
       SHARED_SECRET: process.env.APPLE_SHARED_SECRET!,
+      APP_ID: process.env.APP_APPLE_ID!,
     },
   },
 
