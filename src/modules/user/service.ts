@@ -312,6 +312,7 @@ class UserService {
     const isEmailChanged = email !== userDetails.email;
 
     if (isEmailChanged) {
+      await this.validateEmailNotTaken(email, user.userId, languageCode);
       await OtpUtil.send(email, OtpAction.EditEmail);
     }
 
@@ -336,6 +337,8 @@ class UserService {
       otp,
       languageCode,
     });
+
+    await this.validateEmailNotTaken(email, userId, languageCode);
 
     return userRepository.updateEmailById(userId, email);
   }
@@ -653,15 +656,28 @@ class UserService {
 
   private async validateUserAvailability(user: any, languageCode: string) {
     const existingUser = await userRepository.findById(user.userId);
-    const isEmailTakenByAnotherUser = existingUser && existingUser.id !== user.userId;
 
-    if (isEmailTakenByAnotherUser) {
+    if (!existingUser) {
       throw new BadRequestException(
-        MessageUtil.getLocalizedMessage(USER_ERROR_MESSAGES.EMAIL_ALREADY_TAKEN, languageCode),
+        MessageUtil.getLocalizedMessage(USER_ERROR_MESSAGES.USER_NOT_FOUND, languageCode),
       );
     }
 
     return existingUser;
+  }
+
+  private async validateEmailNotTaken(
+    email: string,
+    currentUserId: string,
+    languageCode: string,
+  ): Promise<void> {
+    const existingUser = await userRepository.findByEmail(email);
+
+    if (existingUser && existingUser.id !== currentUserId) {
+      throw new BadRequestException(
+        MessageUtil.getLocalizedMessage(USER_ERROR_MESSAGES.EMAIL_ALREADY_TAKEN, languageCode),
+      );
+    }
   }
 
   /*   --------------------------------------------------------------------------
