@@ -292,7 +292,7 @@ class UserService {
       throw error;
     }
 
-    return { similarity: response.FaceMatches[0].Similarity };
+    return { similarity: response.FaceMatches[0].Similarity, isWaitListed: true };
   }
 
   /*   --------------------------------------------------------------------------

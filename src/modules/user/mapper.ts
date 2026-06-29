@@ -13,6 +13,7 @@ export const transformUserResponse = (result: any, includePasswordHash: boolean 
     authType: result.authType,
     isVerified: result.isVerified,
     isOnboarded: result.isOnboarded,
+    isWaitListed: result.isOnboarded ? true : false,
     isSuspended: result.isSuspended,
     isProfileViewNotificationEnabled: result.isProfileViewNotificationEnabled,
     isLikeNotificationEnabled: result.isLikeNotificationEnabled,
