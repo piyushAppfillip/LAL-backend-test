@@ -9,7 +9,7 @@ import app from '@/app';
 import '@/config/sentry.config';
 import { ENV } from '@/config/env.config';
 import { MessageConsumer } from '@/queues/message';
-import { transporter } from './config/email.config';
+import { EMAIL_DRY_RUN, transporter } from './config/email.config';
 import { AppDataSource } from '@/config/data-source';
 import { connectRedis } from '@/config/redis.config';
 import { initializeSocket } from './modules/chat/socket';
@@ -35,8 +35,12 @@ const startServer = async () => {
   console.log('🚀 Socket Initialized');
 
   /* ─────────────────────────────── Nodemailer ─────────────────────────────── */
-  await transporter.verify();
-  console.log('🚀 Nodemailer is ready');
+  if (EMAIL_DRY_RUN) {
+    console.log('✉️  EMAIL_DRY_RUN is on: emails are logged, not sent');
+  } else {
+    await transporter.verify();
+    console.log('🚀 Nodemailer is ready');
+  }
 
   /* ─────────────────────────────── Consumers ─────────────────────────────── */
   await MessageConsumer.consume();
