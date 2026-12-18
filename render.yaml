@@ -1,0 +1,67 @@
+# Free test server on Render: the API, a Postgres database and a Redis.
+# Render > New > Blueprint > pick this repo and branch. Free Postgres is deleted after 30 days.
+services:
+  - type: web
+    name: lal-backend-test
+    runtime: node
+    plan: free
+    region: singapore
+    branch: fix/backend-bugs
+    buildCommand: bash scripts/render-build.sh
+    startCommand: node build/scripts/seed.js && npm start
+    healthCheckPath: /health
+    envVars:
+      - { key: NODE_VERSION, value: "22" }
+      - { key: NODE_ENV, value: production }
+      - { key: DB_HOST, fromDatabase: { name: lal-test-db, property: host } }
+      - { key: DB_PORT, fromDatabase: { name: lal-test-db, property: port } }
+      - { key: DB_USERNAME, fromDatabase: { name: lal-test-db, property: user } }
+      - { key: DB_PASSWORD, fromDatabase: { name: lal-test-db, property: password } }
+      - { key: DB_DATABASE, fromDatabase: { name: lal-test-db, property: database } }
+      - { key: REDIS_HOST, fromService: { type: keyvalue, name: lal-test-redis, property: host } }
+      - { key: REDIS_PORT, fromService: { type: keyvalue, name: lal-test-redis, property: port } }
+      - { key: REDIS_URL, fromService: { type: keyvalue, name: lal-test-redis, property: connectionString } }
+      - { key: REDIS_PASSWORD, value: "" }
+      # Real sign-up emails, and a face collection only for testers.
+      - { key: EMAIL_DRY_RUN, value: "false" }
+      - { key: AWS_REKOGNITION_COLLECTION_ID, value: users-collection-test }
+      # Everything else is copied from .env in the Render dashboard (Environment > Add from .env).
+      - { key: JWT_SECRET, generateValue: true }
+      - { key: JWT_EXPIRES_IN, sync: false }
+      - { key: OTP_SECRET, generateValue: true }
+      - { key: ENCRYPTION_KEY, sync: false }
+      - { key: SMTP_EMAIL_USER, sync: false }
+      - { key: SMTP_EMAIL_PASSWORD, sync: false }
+      - { key: SMTP_CUSTOMER_SUPPORT, sync: false }
+      - { key: AWS_ACCESS_KEY_ID, sync: false }
+      - { key: AWS_SECRET_ACCESS_KEY, sync: false }
+      - { key: AWS_S3_BUCKET_REGION, sync: false }
+      - { key: AWS_S3_BUCKET_NAME, sync: false }
+      - { key: AWS_REKOGNITION_REGION, sync: false }
+      - { key: AWS_CLOUDFRONT_URL, sync: false }
+      - { key: GOOGLE_OAUTH_API_URL, sync: false }
+      - { key: GOOGLE_PACKAGE_NAME, sync: false }
+      - { key: TRANSLATION_API_KEY, sync: false }
+      - { key: SIGNUP_OTP_EXPIRY_SECONDS, sync: false }
+      - { key: FORGOT_PASSWORD_OTP_EXPIRY_SECONDS, sync: false }
+      - { key: EDIT_EMAIL_OTP_EXPIRY_SECONDS, sync: false }
+      - { key: DELETE_PROFILE_OTP_EXPIRY_SECONDS, sync: false }
+      - { key: SENTRY_DSN, sync: false }
+      - { key: APPLE_PRIVATE_KEY, sync: false }
+      - { key: APPLE_TEAM_ID, sync: false }
+      - { key: APPLE_CLIENT_ID, sync: false }
+      - { key: APPLE_KEY_ID, sync: false }
+      - { key: APPLE_SHARED_SECRET, sync: false }
+      - { key: APP_APPLE_ID, sync: false }
+
+  - type: keyvalue
+    name: lal-test-redis
+    plan: free
+    region: singapore
+    maxmemoryPolicy: noeviction
+    ipAllowList: []
+
+databases:
+  - name: lal-test-db
+    plan: free
+    region: singapore
