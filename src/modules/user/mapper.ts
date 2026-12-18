@@ -21,8 +21,9 @@ export const transformUserResponse = (result: any, includePasswordHash: boolean 
     isMessageNotificationEnabled: result.isMessageNotificationEnabled,
     isSubscriptionNotificationEnabled: result.isSubscriptionNotificationEnabled,
 
+    /* ***** Bio is optional now; date of birth is always set when a profile exists. ***** */
     profile:
-      result.bio === null
+      result.dateOfBirth == null
         ? null
         : {
             bio: result.bio,

@@ -21,35 +21,50 @@ import {
   IsBoolean,
 } from 'class-validator';
 
+/* ***** Blank text counts as not given, so optional fields can be sent empty. ***** */
+const trimOrUndefined = ({ value }: { value: any }) =>
+  typeof value === 'string' ? value.trim() || undefined : value;
+
+/* ***** Location is optional: the new app design does not ask for a country. ***** */
 class LocationDTO {
-  @Transform(({ value }) => value?.trim())
+  @Transform(trimOrUndefined)
+  @IsOptional()
   @IsString({ message: 'Country must be a string' })
-  @IsNotEmpty({ message: 'Country is required' })
-  country!: string;
+  @MaxLength(32, { message: 'Country must be at most 32 characters' })
+  country?: string;
 
-  @Transform(({ value }) => value?.trim())
-  city!: string;
+  @Transform(trimOrUndefined)
+  @IsOptional()
+  @IsString({ message: 'City must be a string' })
+  @MaxLength(32, { message: 'City must be at most 32 characters' })
+  city?: string;
 
-  @Transform(({ value }) => value?.trim())
-  state!: string;
+  @Transform(trimOrUndefined)
+  @IsOptional()
+  @IsString({ message: 'State must be a string' })
+  @MaxLength(32, { message: 'State must be at most 32 characters' })
+  state?: string;
 }
 
 class ProfileDTO {
-  @Transform(({ value }) => value?.trim())
+  /* ***** Optional (the new design does not ask for it), but checked when given. ***** */
+  @Transform(trimOrUndefined)
+  @IsOptional()
   @IsString({ message: 'Bio must be a string' })
-  @IsNotEmpty({ message: 'Bio is required' })
   @MinLength(20, { message: 'Bio must be atleast 20 characters' })
   @MaxLength(500, { message: 'Bio must be at most 500 characters' })
-  bio!: string;
+  bio?: string;
 
   @IsDateString({}, { message: 'Date of Birth must be a valid date string' })
   @IsNotEmpty({ message: 'Date of Birth is required' })
   dateOfBirth!: Date;
 
-  @Transform(({ value }) => value?.trim())
+  /* ***** Optional (the new design does not ask for it). ***** */
+  @Transform(trimOrUndefined)
+  @IsOptional()
   @IsString({ message: 'Occupation must be a string' })
-  @IsNotEmpty({ message: 'Occupation is required' })
-  occupation!: string;
+  @MaxLength(32, { message: 'Occupation must be at most 32 characters' })
+  occupation?: string;
 
   @IsEnum(GenderEnum, { message: `Gender must be one of: ${Object.values(GenderEnum).join(', ')}` })
   @IsNotEmpty({ message: 'Gender is required' })
@@ -57,10 +72,10 @@ class ProfileDTO {
 }
 
 export class OnboardingDTO {
-  @IsDefined({ message: 'Location is required' })
+  @IsOptional()
   @ValidateNested()
   @Type(() => LocationDTO)
-  location!: LocationDTO;
+  location?: LocationDTO;
 
   @IsDefined({ message: 'Profile is required' })
   @ValidateNested()

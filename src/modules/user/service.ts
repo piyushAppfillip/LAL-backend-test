@@ -228,7 +228,8 @@ class UserService {
     return this.executeTransaction(async (manager) => {
       const { location, profile, interests } = data;
 
-      const updatedUser = await this.updateUserLocation(userId, location, manager);
+      /* ***** Location is optional: with none, the user is saved unchanged (preload skips undefined). ***** */
+      const updatedUser = await this.updateUserLocation(userId, location ?? {}, manager);
 
       const savedProfile: any = await userProfileService.saveUserProfile(
         { userId, ...profile },
@@ -255,7 +256,7 @@ class UserService {
 
     await this.validateProfilePictureHasFace(profilePicture![0].key, languageCode);
 
-    const photos = this.preparePhotoData(userId, profilePicture!, images!);
+    const photos = this.preparePhotoData(userId, profilePicture!, images ?? []);
 
     return userPhotoService.savePhotos(photos);
   }
@@ -554,7 +555,7 @@ class UserService {
       );
     }
 
-    const { profilePicture, images } = files;
+    const { profilePicture } = files;
 
     if (!profilePicture || profilePicture.length === 0) {
       throw new BadRequestException(
@@ -562,14 +563,7 @@ class UserService {
       );
     }
 
-    if (!images || images.length === 0) {
-      throw new BadRequestException(
-        MessageUtil.getLocalizedMessage(
-          USER_ERROR_MESSAGES.AT_LEAST_ONE_IMAGE_REQUIRED,
-          languageCode,
-        ),
-      );
-    }
+    /* ***** Extra images are optional: the new design starts with one photo. ***** */
   }
 
   private validateVerificationFile(

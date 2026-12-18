@@ -13,8 +13,8 @@ export class UserProfile {
   @JoinColumn({ name: 'user_id', referencedColumnName: 'id' })
   user!: User;
 
-  @Column({ name: 'bio', type: 'text' })
-  bio!: string;
+  @Column({ name: 'bio', type: 'text', nullable: true })
+  bio!: string | null;
 
   @Column({ name: 'height', nullable: true })
   height!: number;
@@ -25,8 +25,8 @@ export class UserProfile {
   @Column({ name: 'date_of_birth', type: 'date' })
   dateOfBirth!: Date;
 
-  @Column({ name: 'occupation', type: 'varchar', length: 32 })
-  occupation!: string;
+  @Column({ name: 'occupation', type: 'varchar', length: 32, nullable: true })
+  occupation!: string | null;
 
   @Column({ name: 'gender', type: 'enum', enum: GenderEnum })
   gender!: GenderEnum;

@@ -10,20 +10,21 @@ class UserProfileService {
   async saveUserProfile(
     data: {
       userId: string;
-      bio: string;
+      bio?: string;
       dateOfBirth: Date;
-      occupation: string;
+      occupation?: string;
       gender: GenderEnum;
     },
     manager: EntityManager,
   ): Promise<UserProfile> {
+    /* ***** Bio and occupation are optional: leave them out when not given, so a saved one is kept. ***** */
     return userProfileRepository.save(
       {
         user: { id: data.userId } as DeepPartial<any>,
-        bio: data.bio,
         dateOfBirth: data.dateOfBirth,
-        occupation: data.occupation,
         gender: data.gender,
+        ...(data.bio !== undefined && { bio: data.bio }),
+        ...(data.occupation !== undefined && { occupation: data.occupation }),
       },
       manager,
     );
