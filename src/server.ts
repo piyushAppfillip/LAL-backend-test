@@ -9,7 +9,7 @@ import app from '@/app';
 import '@/config/sentry.config';
 import { ENV } from '@/config/env.config';
 import { MessageConsumer } from '@/queues/message';
-import { EMAIL_DRY_RUN, transporter } from './config/email.config';
+import { EMAIL_DRY_RUN, TEST_OTP, transporter } from './config/email.config';
 import { AppDataSource } from '@/config/data-source';
 import { connectRedis } from '@/config/redis.config';
 import { initializeSocket } from './modules/chat/socket';
@@ -35,7 +35,9 @@ const startServer = async () => {
   console.log('🚀 Socket Initialized');
 
   /* ─────────────────────────────── Nodemailer ─────────────────────────────── */
-  if (EMAIL_DRY_RUN) {
+  if (TEST_OTP) {
+    console.warn(`⚠️  TEST_OTP is on: every code is ${TEST_OTP} and no email is sent. Test servers only.`);
+  } else if (EMAIL_DRY_RUN) {
     console.log('✉️  EMAIL_DRY_RUN is on: emails are logged, not sent');
   } else {
     await transporter.verify();

@@ -3,6 +3,7 @@ import { MessageUtil } from './message.util';
 import { BadRequestException } from '@/exceptions';
 import { EmailUtil } from './email.util';
 import { OtpAction } from '@/constants';
+import { TEST_OTP } from '@/config/email.config';
 
 export const OTP_ERROR_MESSAGES = {
   EXPIRED_OR_NOT_EXIST: {
@@ -21,6 +22,7 @@ export const OTP_ERROR_MESSAGES = {
 
 export class OtpUtil {
   static generate(): string {
+    if (TEST_OTP) return TEST_OTP;
     return Math.floor(100000 + Math.random() * 900000).toString();
   }
 
