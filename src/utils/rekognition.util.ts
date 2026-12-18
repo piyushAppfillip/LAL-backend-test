@@ -179,7 +179,9 @@ export class RekognitionUtil {
           Bytes: imageBuffer,
         },
         MaxFaces: maxFaces,
-        FaceMatchThreshold: 0 /* ***** Minimum similarity threshold (0-100) ***** */,
+        /* ***** 0 on purpose: this result is cached and shared by every minimum level. The user's
+         * minimum match (minScore) is applied in userService.getUsersWithSimilarFaces. ***** */
+        FaceMatchThreshold: 0,
       });
 
       const response = await rekognitionClient.send(command);

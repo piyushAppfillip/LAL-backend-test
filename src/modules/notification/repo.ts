@@ -17,7 +17,11 @@ class NotificationRepository {
     return this.repository.save(notification);
   }
 
-  async findNotificationsByUserId(userId: string, languageCode: string, filters: { page: number }) {
+  async findNotificationsByUserId(
+    userId: string,
+    languageCode: string,
+    filters: { page: number; markRead?: boolean },
+  ) {
     const limit = 10;
     const page = filters.page || 1;
     const offset = (page - 1) * limit;
@@ -66,9 +70,11 @@ class NotificationRepository {
     /* ***** Check if there are any unread notifications ***** */
     const hasUnread = notifications.some((n: any) => !n.isRead);
 
-    /* ***** If there are unread notifications, mark all as read asynchronously ***** */
-    if (hasUnread) {
-      this.markAllAsRead(userId);
+    /* ***** If there are unread notifications, mark all as read asynchronously.
+     * Kept as the default for the current app; send markRead=false and call
+     * POST /notification/read instead to control it. ***** */
+    if (hasUnread && filters.markRead !== false) {
+      this.markAllAsRead(userId).catch((err) => console.error('markAllAsRead failed:', err));
     }
 
     const total = notifications.length ? Number(notifications[0].totalCount) : 0;
@@ -85,6 +91,20 @@ class NotificationRepository {
         readAt: () => 'CURRENT_TIMESTAMP',
       })
       .where('recipient_id = :userId', { userId })
+      .andWhere('isRead = :isRead', { isRead: false })
+      .execute();
+  }
+
+  async markAsReadByIds(userId: string, ids: string[]) {
+    return this.repository
+      .createQueryBuilder()
+      .update(Notification)
+      .set({
+        isRead: true,
+        readAt: () => 'CURRENT_TIMESTAMP',
+      })
+      .where('recipient_id = :userId', { userId })
+      .andWhere('id IN (:...ids)', { ids })
       .andWhere('isRead = :isRead', { isRead: false })
       .execute();
   }

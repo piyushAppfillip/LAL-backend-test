@@ -25,7 +25,12 @@ class MessageController {
   async deleteById(req: Request, res: Response): Promise<void> {
     try {
       const languageCode = HeaderUtil.getLanguageCode(req);
-      const result = await messageService.deleteById(req.params.messageId as string);
+      const userId = (req as any).user?.userId;
+      const result = await messageService.deleteOwnMessage(
+        req.params.messageId as string,
+        userId,
+        languageCode,
+      );
 
       res.status(200).json({
         message: MessageUtil.getLocalizedMessage(MESSAGE_SUCCESS_MESSAGES.DELETED, languageCode),

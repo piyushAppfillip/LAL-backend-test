@@ -50,8 +50,10 @@ const startServer = async () => {
 
   /* ─────────────────────────────── Schedulers ─────────────────────────────── */
 
-  // await SubscriptionScheduler.start();
-  // console.log('🚀 Subscription Scheduler Started');
+  /* ***** Marks ended trials and subscriptions as expired, daily at 00:00 UTC. Access itself
+   * already stops at current_period_end; this keeps the stored status (shown in the app and admin) right. ***** */
+  SubscriptionScheduler.start();
+  console.log('🚀 Subscription Scheduler Started');
 
   /* ─────────────────────────────── Server ─────────────────────────────── */
   server.listen(PORT, () => console.log(`🚀 Server running on port ${PORT}`));

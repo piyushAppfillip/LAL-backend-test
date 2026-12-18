@@ -4,14 +4,13 @@ import {
   PrimaryGeneratedColumn,
   ManyToOne,
   JoinColumn,
-  Check,
   CreateDateColumn,
   Unique,
 } from 'typeorm';
 
+/* ***** remover -> removed is directional, so the two ids can be in any order (no CHECK on order). ***** */
 @Entity('removed_users')
 @Unique(['removerId', 'removedId'])
-@Check(`"remover_id" < "removed_id"`)
 export class RemovedUser {
   @PrimaryGeneratedColumn('uuid')
   id: string;

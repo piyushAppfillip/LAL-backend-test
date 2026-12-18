@@ -189,9 +189,12 @@ export class SocketEventHandler {
 
     socket.on('delete-message', async (payload: MessageDeletePayload) => {
       try {
-        const { messageId } = await this.messageEvent.deleteMessage(payload);
+        const { messageId, conversationId } = await this.messageEvent.deleteMessage(
+          socket.userId,
+          payload,
+        );
 
-        socket.to(payload.conversationId).emit('message-deleted', { messageId });
+        socket.to(conversationId).emit('message-deleted', { messageId });
       } catch (error: any) {
         console.error('Error deleting message:', error);
         socket.emit('error-message', { message: error.message });

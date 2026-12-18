@@ -31,6 +31,7 @@ interface UserHistoryFilters {
 
 interface UserFilters {
   page?: number;
+  minScore?: number;
   interestedIn?: string;
   minAge?: number;
   maxAge?: number;
@@ -119,7 +120,11 @@ class UserService {
       });
     }
 
-    return UserMapper.transformUserResponse(result);
+    /* ***** Viewing someone else: leave out their private fields (email, settings, subscription). ***** */
+    const isOwnProfile = !currentUser || currentUser.id === userId;
+    return isOwnProfile
+      ? UserMapper.transformUserResponse(result)
+      : UserMapper.transformPublicUserResponse(result);
   }
 
   async getUserByAppleSub(appleSub: string): Promise<any> {
@@ -171,10 +176,17 @@ class UserService {
 
     this.validateUserHasVerifiedPicture(user, languageCode);
 
-    const similarUserIds = await RekognitionUtil.searchUsersWithSimilarFaces(
+    const allMatches = await RekognitionUtil.searchUsersWithSimilarFaces(
       userId,
       user!.verifiedPicture!.s3Key,
     );
+
+    /* ***** Apply the minimum match here, on the cached search, before paging: one AWS search
+     * serves every level, and total / page counts only include faces at or above it. ***** */
+    const minScore = filters.minScore ?? 0;
+    const similarUserIds = minScore
+      ? allMatches.filter((u: any) => (u.similarity ?? 0) >= minScore)
+      : allMatches;
 
     const similarUsers = await userRepository.findActiveUsersById(
       userId,
@@ -730,7 +742,7 @@ class UserService {
 
       return {
         matchScore: similarUser?.similarity || 0,
-        ...UserMapper.transformUserResponse(user),
+        ...UserMapper.transformPublicUserResponse(user),
         languages: user.languages?.length ? user.languages : null,
       };
     });

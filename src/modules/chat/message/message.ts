@@ -1,3 +1,12 @@
+export const MESSAGE_ERROR_MESSAGES = {
+  NOT_FOUND: {
+    en: 'Message not found.',
+    fr: 'Message introuvable.',
+    es: 'Mensaje no encontrado.',
+    ar: 'الرسالة غير موجودة.',
+  },
+};
+
 export const MESSAGE_SUCCESS_MESSAGES = {
   SENT: {
     en: 'Message sent successfully.',

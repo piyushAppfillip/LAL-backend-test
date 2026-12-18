@@ -5,4 +5,10 @@ export const NOTIFICATION_SUCCESS_MESSAGES = {
     es: 'Notificaciones obtenidas con éxito.',
     ar: 'تم جلب الإشعارات بنجاح.',
   },
+  MARKED_READ: {
+    en: 'Notifications marked as read.',
+    fr: 'Notifications marquées comme lues.',
+    es: 'Notificaciones marcadas como leídas.',
+    ar: 'تم تعليم الإشعارات كمقروءة.',
+  },
 };

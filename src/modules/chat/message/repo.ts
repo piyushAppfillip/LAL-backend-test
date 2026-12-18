@@ -154,8 +154,19 @@ class MessageRepository {
     return messages;
   }
 
-  async deleteById(messageId: string): Promise<void> {
-    await this.repository.delete({ id: messageId });
+  /* ***** Deletes a message only if this user sent it. Returns its conversation id, or null when
+   * there is no such message from this user (wrong id, someone else's message, or not saved yet). ***** */
+  async deleteOwnMessage(messageId: string, senderId: string): Promise<string | null> {
+    const result = await this.repository
+      .createQueryBuilder()
+      .delete()
+      .from(Message)
+      .where('id = :messageId', { messageId })
+      .andWhere('sender_id = :senderId', { senderId })
+      .returning('conversation_id')
+      .execute();
+
+    return result.raw?.[0]?.conversation_id ?? null;
   }
 }
 

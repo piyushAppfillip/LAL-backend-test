@@ -82,3 +82,31 @@ export const transformUserResponse = (result: any, includePasswordHash: boolean 
     subscriptionValidUntil: result.billingCycleEnd,
   };
 };
+
+/* ***** Fields only the account owner may see. Never send them about another user. ***** */
+const PRIVATE_FIELDS = [
+  'email',
+  'authType',
+  'isSuspended',
+  'isWaitListed',
+  'isProfileViewNotificationEnabled',
+  'isLikeNotificationEnabled',
+  'isMatchNotificationEnabled',
+  'isMessageNotificationEnabled',
+  'isSubscriptionNotificationEnabled',
+  'totalUnreadMessages',
+  'hasUnreadNotifications',
+  'hasFreeTrial',
+  'isFreeTrialTaken',
+  'isFreeTrialModalShown',
+  'hasSubscription',
+  'subscriptionStatus',
+  'subscriptionValidUntil',
+] as const;
+
+/* ***** Another user's profile, as seen by someone else (feed, profile page). ***** */
+export const transformPublicUserResponse = (result: any) => {
+  const user: Record<string, unknown> = transformUserResponse(result);
+  for (const field of PRIVATE_FIELDS) delete user[field];
+  return user;
+};

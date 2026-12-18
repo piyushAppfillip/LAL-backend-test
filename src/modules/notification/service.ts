@@ -2,10 +2,9 @@ import { userService } from '../user/service';
 import { NotificationType } from '@/constants';
 import { notificationRepository } from './repo';
 import { DeepPartial, MoreThan } from 'typeorm';
-import { BadRequestException } from '@/exceptions';
 import { MessageUtil, RekognitionUtil } from '@/utils';
 import { REACTION_NOTIFICATION_MESSAGES } from '../reaction/message';
-import { USER_ERROR_MESSAGES, USER_NOTIFICATIONS } from '../user/message';
+import { USER_NOTIFICATIONS } from '../user/message';
 import { SUBSCRIPTION_NOTIFICATION_MESSAGES } from '../subscription/message';
 
 interface NotificationData {
@@ -18,25 +17,23 @@ interface NotificationData {
 }
 
 class NotificationService {
-  async getNotifications(userId: string, languageCode: string, filters: { page: number }) {
-    /* ***** GET SIMILARITY SCORE / MATCH SCORE FOR NOTIFICATIONS ***** */
-    const user = await userService.getUserAndVerifiedPictureById(userId);
-
-    this.validateUserHasVerifiedPicture(user, languageCode);
-
-    const similarUserIds = await RekognitionUtil.searchUsersWithSimilarFaces(
-      userId,
-      user!.verifiedPicture!.s3Key,
-    );
-
-    const similarityMap = new Map(similarUserIds.map((u: any) => [u.userId, u.similarity]));
-
+  async getNotifications(
+    userId: string,
+    languageCode: string,
+    filters: { page: number; markRead?: boolean },
+  ) {
     /* ***** GET NOTIFICATIONS ***** */
     const { notifications, total } = await notificationRepository.findNotificationsByUserId(
       userId,
       languageCode,
       filters,
     );
+
+    /* ***** GET SIMILARITY SCORE / MATCH SCORE FOR NOTIFICATIONS *****
+     * Most rows already carry a score from the saved reaction. Only search faces when one is
+     * missing, and only if the user has a verified photo: without one, the list still loads,
+     * just without those scores (it used to fail for every unverified user). */
+    const similarityMap = await this.getMissingScores(userId, notifications);
 
     const page = filters.page || 1;
     const PAGE_SIZE = 10;
@@ -131,12 +128,26 @@ class NotificationService {
    *  --------------------------------------------------------------------------
    */
 
-  private validateUserHasVerifiedPicture(user: any, languageCode: string): void {
-    if (!user || !user.hasVerifiedPicture) {
-      throw new BadRequestException(
-        MessageUtil.getLocalizedMessage(USER_ERROR_MESSAGES.USER_NOT_FOUND, languageCode),
-      );
-    }
+  /* ***** Face-search scores for senders whose notification has no saved reaction score. ***** */
+  private async getMissingScores(userId: string, notifications: any[]): Promise<Map<string, number>> {
+    const needsSearch = notifications.some((n: any) => n.senderId && !n.matchScore);
+    if (!needsSearch) return new Map();
+
+    const user = await userService.getUserAndVerifiedPictureById(userId);
+    if (!user?.hasVerifiedPicture || !user.verifiedPicture?.s3Key) return new Map();
+
+    const similarUserIds = await RekognitionUtil.searchUsersWithSimilarFaces(
+      userId,
+      user.verifiedPicture.s3Key,
+    );
+    return new Map(similarUserIds.map((u: any) => [u.userId, u.similarity]));
+  }
+
+  /* ***** Mark some (ids) or all of a user's notifications as read. ***** */
+  async markAsRead(userId: string, ids?: string[]) {
+    return ids?.length
+      ? notificationRepository.markAsReadByIds(userId, ids)
+      : notificationRepository.markAllAsRead(userId);
   }
 
   private async shouldSkipProfileViewNotification(data: NotificationData): Promise<boolean> {

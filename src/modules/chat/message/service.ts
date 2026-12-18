@@ -4,6 +4,12 @@ import { MessageStatus, MessageType } from './enums';
 import { EncryptionUtil } from '@/utils/encryption.util';
 import { conversationService } from '../conversation/service';
 import { UserActivityStatusCache } from '@/cache/user-activity-status.cache';
+import { NotFoundException } from '@/exceptions';
+import { MessageUtil } from '@/utils';
+import { MESSAGE_ERROR_MESSAGES } from './message';
+
+/* ***** Postgres rejects a malformed uuid with a 500, so check the shape first. ***** */
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 interface CreateMessageData {
   conversationId: string;
@@ -143,8 +149,20 @@ class MessageService {
     );
   }
 
-  async deleteById(messageId: string) {
-    return messageRepository.deleteById(messageId);
+  /* ***** Only the sender can delete a message. Someone else's message looks the same as a
+   * missing one (404), so nobody can probe which message ids exist. ***** */
+  async deleteOwnMessage(messageId: string, userId: string, languageCode = 'en') {
+    const conversationId = UUID.test(messageId ?? '')
+      ? await messageRepository.deleteOwnMessage(messageId, userId)
+      : null;
+
+    if (!conversationId) {
+      throw new NotFoundException(
+        MessageUtil.getLocalizedMessage(MESSAGE_ERROR_MESSAGES.NOT_FOUND, languageCode),
+      );
+    }
+
+    return { messageId, conversationId };
   }
 }
 

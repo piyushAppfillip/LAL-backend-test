@@ -54,10 +54,16 @@ class UserController {
       const userId = (req as any).user?.userId as string;
       const languageCode = HeaderUtil.getLanguageCode(req);
 
-      const { page = '1', interestedIn, minAge, maxAge, minHeight, maxHeight } = req.query;
+      const { page = '1', interestedIn, minAge, maxAge, minHeight, maxHeight, minScore } =
+        req.query;
+
+      /* ***** Minimum match %, 0-100 (the new design sends 30, 50 or 70). Missing or invalid = 0. ***** */
+      const score = Number(minScore);
+      const minScoreValue = Number.isFinite(score) ? Math.min(100, Math.max(0, score)) : 0;
 
       const filters = {
         page: Number(page),
+        minScore: minScoreValue,
         interestedIn: interestedIn as string | undefined,
         minAge: minAge ? Number(minAge) : undefined,
         maxAge: maxAge ? Number(maxAge) : undefined,

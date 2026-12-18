@@ -167,13 +167,12 @@ export class MessageEvent {
   }
 
   /* ***** Message Deleted ***** */
-  async deleteMessage(payload: MessageDeletePayload) {
-    const { messageId } = payload;
+  async deleteMessage(userId: string | undefined, payload: MessageDeletePayload) {
+    if (!userId) throw new Error('User not authenticated');
 
-    /* ***** Delete message from database ***** */
-    messageService.deleteById(messageId);
-
-    return { messageId };
+    /* ***** Delete from the database, only if this user sent it. The conversation id comes from
+     * the stored message, never from the payload, so the event can't be sent to another chat. ***** */
+    return messageService.deleteOwnMessage(payload?.messageId, userId);
   }
 
   buildMediaUrls(media?: string): string[] {
