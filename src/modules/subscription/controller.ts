@@ -23,6 +23,22 @@ class SubscriptionController {
     }
   }
 
+  /* ***** Test servers only: start or end a free test subscription ***** */
+  async testPurchase(req: Request, res: Response) {
+    if (process.env.TEST_PURCHASES !== 'true') return res.status(404).json({ success: false, status: 404, error: 'Not found' });
+    const userId = (req as any).user?.userId;
+    const plan = req.body?.plan === 'yearly' ? 'yearly' : 'monthly';
+    const subscription = await subscriptionService.testPurchase(userId, plan);
+    res.status(200).json({ message: 'Test subscription started (no payment)', subscription });
+  }
+
+  async testCancel(req: Request, res: Response) {
+    if (process.env.TEST_PURCHASES !== 'true') return res.status(404).json({ success: false, status: 404, error: 'Not found' });
+    const userId = (req as any).user?.userId;
+    await subscriptionService.testCancel(userId);
+    res.status(200).json({ message: 'Test subscription ended' });
+  }
+
   async cancel(req: Request, res: Response) {
     const userId = (req as any).user?.userId;
 

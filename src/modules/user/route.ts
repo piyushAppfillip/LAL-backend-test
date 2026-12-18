@@ -7,6 +7,7 @@ import {
   EditUserDetailsDto,
   NotificationSettingsDto,
   OnboardingDTO,
+  UpdateLocationDto,
 } from './dto';
 import { userController } from './controller';
 import { deleteOldFilesFromS3 } from './middleware';
@@ -67,5 +68,8 @@ router.delete('/v2/profile', userController.deleteAccount);
 
 /* ***** PREFERRED LANGUAGE ***** */
 router.patch('/preferred-language', userController.updatePreferredLanguage);
+
+/* ***** LOCATION ***** */
+router.patch('/location', validateDTO(UpdateLocationDto), userController.updateLocation);
 
 export default router;

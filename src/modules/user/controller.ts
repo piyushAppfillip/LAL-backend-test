@@ -1,7 +1,7 @@
 import { Category } from './enums';
 import { userService } from './service';
-import { feetInToCm } from '@/constants';
 import { Request, Response } from 'express';
+import { parseSimilarFacesFilters } from './dto';
 import { HeaderUtil, MessageUtil, S3Util } from '@/utils';
 import { BadRequestException } from '@/exceptions';
 import { USER_ERROR_MESSAGES, USER_SUCCESS_MESSAGES } from './message';
@@ -54,24 +54,9 @@ class UserController {
       const userId = (req as any).user?.userId as string;
       const languageCode = HeaderUtil.getLanguageCode(req);
 
-      const { page = '1', interestedIn, minAge, maxAge, minHeight, maxHeight, minScore } =
-        req.query;
-
-      /* ***** Minimum match %, 0-100 (the new design sends 30, 50 or 70). Missing or invalid = 0. ***** */
-      const score = Number(minScore);
-      const minScoreValue = Number.isFinite(score) ? Math.min(100, Math.max(0, score)) : 0;
-
-      const filters = {
-        page: Number(page),
-        minScore: minScoreValue,
-        interestedIn: interestedIn as string | undefined,
-        minAge: minAge ? Number(minAge) : undefined,
-        maxAge: maxAge ? Number(maxAge) : undefined,
-        minHeightCm: minHeight ? feetInToCm(Number(minHeight)) : undefined,
-        maxHeightCm: maxHeight ? feetInToCm(Number(maxHeight)) : undefined,
-        minHeightFt: minHeight ? Number(minHeight) : undefined,
-        maxHeightFt: maxHeight ? Number(maxHeight) : undefined,
-      };
+      /* ***** page, interestedIn, minAge, maxAge, minHeight, maxHeight, minScore (0-100) and the
+       * optional where / km / verifiedOnly / interests / languages filters. ***** */
+      const filters = parseSimilarFacesFilters(req.query as Record<string, any>);
 
       const result = await userService.getUsersWithSimilarFaces(userId, languageCode, filters);
 
@@ -370,6 +355,25 @@ class UserController {
       });
     } catch (err: any) {
       console.error('Error in deleting account:', err);
+      throw err;
+    }
+  }
+
+  async updateLocation(req: Request, res: Response) {
+    try {
+      const userId = (req as any).user?.userId;
+      const languageCode = HeaderUtil.getLanguageCode(req);
+
+      const result = await userService.updateLocation(userId, req.body);
+
+      res.status(200).json({
+        message: MessageUtil.getLocalizedMessage(
+          USER_SUCCESS_MESSAGES.LOCATION_UPDATED,
+          languageCode,
+        ),
+        result,
+      });
+    } catch (err: any) {
       throw err;
     }
   }

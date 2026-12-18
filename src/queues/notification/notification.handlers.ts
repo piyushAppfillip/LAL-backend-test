@@ -26,7 +26,9 @@ export class PushNotificationHandler implements INotificationHandler {
         body: data.body,
       },
       data: {
+        type: String(payload.type),
         ...(data.conversationId && { conversationId: data.conversationId }),
+        ...(data.planId && { planId: String(data.planId) }),
       },
     });
 

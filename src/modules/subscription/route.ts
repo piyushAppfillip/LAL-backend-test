@@ -13,6 +13,10 @@ router.patch(
   subscriptionController.updateIsFreeTrialModalShown,
 );
 
+/* ***** Test servers only (TEST_PURCHASES=true): Premium without a store purchase ***** */
+router.post('/test-purchase', subscriptionController.testPurchase);
+router.post('/test-cancel', subscriptionController.testCancel);
+
 router.post('/webhooks/google', subscriptionController.listenGoogleWebhookEvents);
 router.post('/webhooks/apple', subscriptionController.listenAppleWebhookEvents);
 

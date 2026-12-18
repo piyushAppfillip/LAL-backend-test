@@ -174,6 +174,46 @@ class SubscriptionService {
     await handler.handle(data);
   }
 
+  /* ***** Test servers only (TEST_PURCHASES=true): an active subscription with no store behind it.
+   * Ends any earlier test subscription first, so there is one at a time. ***** */
+  async testPurchase(userId: string, plan: 'monthly' | 'yearly'): Promise<Subscription> {
+    return this.executeTransaction(async (manager: EntityManager) => {
+      await this.endTestSubscriptions(userId, manager);
+      const start = new Date();
+      const end = new Date(start);
+      if (plan === 'yearly') end.setFullYear(end.getFullYear() + 1);
+      else end.setMonth(end.getMonth() + 1);
+
+      await userRepository.updateIsOnboardedById(userId, manager);
+
+      return manager.getRepository(Subscription).save({
+        user: { id: userId } as DeepPartial<any>,
+        productId: `test.premium.${plan}`,
+        platform: Platform.ANDROID,
+        status: SubscriptionStatus.ACTIVE,
+        originalTransactionId: `test-${userId}-${start.getTime()}`,
+        billingCycleStart: start,
+        billingCycleEnd: end,
+        environment: 'sandbox',
+        metadata: { test: true },
+      });
+    });
+  }
+
+  async testCancel(userId: string) {
+    return this.executeTransaction((manager: EntityManager) => this.endTestSubscriptions(userId, manager));
+  }
+
+  private async endTestSubscriptions(userId: string, manager: EntityManager) {
+    await manager
+      .createQueryBuilder()
+      .update(Subscription)
+      .set({ status: SubscriptionStatus.EXPIRED, billingCycleEnd: () => 'NOW()', cancelledAt: () => 'NOW()' })
+      .where('user_id = :userId AND product_id LIKE :test', { userId, test: 'test.premium.%' })
+      .andWhere('status IN (:...live)', { live: [SubscriptionStatus.ACTIVE, SubscriptionStatus.CANCELLED] })
+      .execute();
+  }
+
   async hasActiveSubscription(userId: string) {
     return subscriptionRepository.hasActiveSubscription(userId);
   }

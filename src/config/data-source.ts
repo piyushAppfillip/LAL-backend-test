@@ -25,6 +25,10 @@ import { Conversation } from '@/modules/chat/conversation/model';
 import { DatingPreference } from '@/modules/dating-preference/model';
 import { LifestylePreference } from '@/modules/lifestyle-preference/model';
 import { NotificationToken } from '@/modules/user/notification-tokens/model';
+import { FriendProfile, FriendRequest } from '@/modules/friends/model';
+import { Plan, PlanMember, PlanHidden, PlanMessage } from '@/modules/plans/model';
+import { FamilyMember, FamilyPair } from '@/modules/family/model';
+import { FaceScan } from '@/modules/lookalike/model';
 
 const isProd = ENV.APP.ENVIRONMENT === 'production';
 
@@ -57,6 +61,15 @@ export const AppDataSource = new DataSource({
     Announcement,
     Report,
     Subscription,
+    FriendProfile,
+    FriendRequest,
+    Plan,
+    PlanMember,
+    PlanHidden,
+    PlanMessage,
+    FamilyMember,
+    FamilyPair,
+    FaceScan,
   ],
   poolSize: 20,
   synchronize: true,

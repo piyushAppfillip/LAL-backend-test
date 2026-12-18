@@ -7,6 +7,16 @@ import { PreferredLanguage } from '@/constants';
 import { BadRequestException } from '@/exceptions';
 import { MessageUtil } from '@/utils';
 import { USER_ERROR_MESSAGES } from './message';
+import { SimilarFacesFilters } from './dto';
+
+/* ***** Great-circle distance in km between `me` and `u` (haversine), for SQL with both aliases. ***** */
+const HAVERSINE_KM_SQL = `
+  6371 * 2 * ASIN(LEAST(1, SQRT(
+    POWER(SIN(RADIANS(u.latitude - me.latitude) / 2), 2)
+    + COS(RADIANS(me.latitude)) * COS(RADIANS(u.latitude))
+    * POWER(SIN(RADIANS(u.longitude - me.longitude) / 2), 2)
+  )))
+`;
 
 class UserRepository {
   private repository: Repository<User>;
@@ -623,23 +633,15 @@ class UserRepository {
   async findActiveUsersById(
     userId: string,
     userIds: string[],
-    filters: {
-      page?: number;
-      interestedIn?: string;
-      minAge?: number;
-      maxAge?: number;
-      minHeightCm?: number;
-      maxHeightCm?: number;
-      minHeightFt?: number;
-      maxHeightFt?: number;
-    },
+    filters: SimilarFacesFilters,
     languageCode: string,
   ): Promise<any[]> {
     if (!userIds || userIds.length === 0) {
       return [];
     }
 
-    const limit = 10;
+    /* ***** 10 per page; lookalike scans read up to 50 at once to store their results. ***** */
+    const limit = filters.pageSize || 10;
     const page = filters.page || 1;
     const offset = (page - 1) * limit;
 
@@ -719,10 +721,18 @@ class UserRepository {
             ) AS photos_subquery
           ),
           '[]'::json
-        ) AS "photos"
+        ) AS "photos",
+
+      -- Distance in km (rounded), only when both users have coordinates
+      CASE
+        WHEN me.latitude IS NULL OR me.longitude IS NULL
+          OR u.latitude IS NULL OR u.longitude IS NULL THEN NULL
+        ELSE ROUND((${HAVERSINE_KM_SQL})::numeric)
+      END AS "distanceKm"
 
     FROM users u
     INNER JOIN roles r ON r.id = u.role_id
+    LEFT JOIN users me ON me.id = $2
     LEFT JOIN user_profiles up ON up.user_id = u.id
     LEFT JOIN user_interests ui ON ui.user_id = u.id
     LEFT JOIN interests i ON i.id = ui.interest_id
@@ -777,7 +787,50 @@ class UserRepository {
         )
       )
 
-    GROUP BY u.id, r.id, up.id, lp.id
+      -- Location filter (where): near = within km of me (skipped if I have no coordinates,
+      -- users without coordinates are left out), country = my country (skipped if I have none)
+      AND (
+        $14::text IS NULL
+        OR $14::text = 'world'
+        OR (
+          $14::text = 'near'
+          AND (
+            me.latitude IS NULL OR me.longitude IS NULL
+            OR (
+              u.latitude IS NOT NULL AND u.longitude IS NOT NULL
+              AND (${HAVERSINE_KM_SQL}) <= $15::double precision
+            )
+          )
+        )
+        OR (
+          $14::text = 'country'
+          AND (me.country IS NULL OR UPPER(u.country) = UPPER(me.country))
+        )
+      )
+
+      -- Interests filter: at least one of the given names
+      AND (
+        $16::text[] IS NULL
+        OR EXISTS (
+          SELECT 1
+          FROM user_interests ui_f
+          INNER JOIN interests i_f ON i_f.id = ui_f.interest_id
+          WHERE ui_f.user_id = u.id AND LOWER(i_f.name) = ANY($16::text[])
+        )
+      )
+
+      -- Languages filter: at least one of the given names
+      AND (
+        $17::text[] IS NULL
+        OR EXISTS (
+          SELECT 1
+          FROM user_languages ul_f
+          INNER JOIN languages l_f ON l_f.id = ul_f.language_id
+          WHERE ul_f.user_id = u.id AND LOWER(l_f.name) = ANY($17::text[])
+        )
+      )
+
+    GROUP BY u.id, r.id, up.id, lp.id, me.id
     ORDER BY array_position($3, u.id)
     LIMIT $12
     OFFSET $13
@@ -797,7 +850,31 @@ class UserRepository {
       filters.maxHeightFt ?? null,
       limit,
       offset,
+      filters.where ?? null,
+      filters.km ?? null,
+      filters.interests?.length ? filters.interests : null,
+      filters.languages?.length ? filters.languages : null,
     ]);
+  }
+
+  async updateLocationAndCoordinatesById(
+    userId: string,
+    data: {
+      latitude?: number | null;
+      longitude?: number | null;
+      country?: string;
+      city?: string;
+      state?: string;
+    },
+  ): Promise<void> {
+    /* ***** Only the fields that were sent are changed. ***** */
+    const changes = Object.fromEntries(
+      Object.entries(data).filter(([, value]) => value !== undefined),
+    ) as Partial<User>;
+
+    if (Object.keys(changes).length === 0) return;
+
+    await this.repository.update({ id: userId }, changes);
   }
 
   async findUserAndProfilePictureById(userId: string): Promise<any> {

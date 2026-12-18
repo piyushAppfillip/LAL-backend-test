@@ -3,6 +3,7 @@ import { AuthenticatedSocket } from './types';
 import { Server, ServerOptions } from 'socket.io';
 import { payloadSizeMiddleware, socketAuthMiddleware } from './middleware';
 import { SocketEventHandler, UserActivityStatusEvent } from './events/index';
+import { registerPlanSocketHandlers } from '@/modules/plans/socket';
 
 /* ============================================================================
  * SOCKET CONFIGURATION
@@ -78,6 +79,7 @@ class SocketManager {
 
     await this.userActivityStatusEvent!.markUserOnline(socket);
     this.eventHandler!.registerHandlers(socket);
+    registerPlanSocketHandlers(socket);
     this.setupDisconnectHandler(socket);
     this.setupErrorHandler(socket);
   }

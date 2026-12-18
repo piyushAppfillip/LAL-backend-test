@@ -83,6 +83,12 @@ export const USER_SUCCESS_MESSAGES = {
     es: 'El idioma preferido se actualizó con éxito.',
     ar: 'تم تحديث اللغة المفضلة بنجاح.',
   },
+  LOCATION_UPDATED: {
+    en: 'Location updated successfully.',
+    fr: 'Position mise à jour avec succès.',
+    es: 'Ubicación actualizada con éxito.',
+    ar: 'تم تحديث الموقع بنجاح.',
+  },
 };
 
 export const USER_ERROR_MESSAGES = {

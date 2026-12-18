@@ -101,6 +101,50 @@ export class RekognitionUtil {
     return response;
   }
 
+  /* ***** Search the collection with an uploaded photo (lookalike "photo" scan). Read only:
+   * the photo is NOT indexed and NOT stored. Results are not cached (each photo is different).
+   * Faces of `excludeUserId` are left out, one entry per user (best similarity), sorted desc. ***** */
+  static async searchFacesByImageBuffer(imageBuffer: Buffer, excludeUserId?: string) {
+    const command = new SearchFacesByImageCommand({
+      CollectionId: ENV.AWS.REKOGNITION.COLLECTION_ID!,
+      Image: { Bytes: imageBuffer },
+      MaxFaces: 4096,
+      /* ***** 0 on purpose: the minimum match (minScore) is applied by the caller. ***** */
+      FaceMatchThreshold: 0,
+    });
+
+    const response = await rekognitionClient.send(command);
+
+    const bestByUser = new Map<
+      string,
+      { userId: string; faceId?: string; similarity: number; confidence?: number }
+    >();
+
+    for (const match of response.FaceMatches ?? []) {
+      const matchUserId = match.Face?.ExternalImageId;
+      if (!matchUserId || matchUserId === excludeUserId) continue;
+
+      const similarity = match.Similarity ?? 0;
+      const existing = bestByUser.get(matchUserId);
+
+      if (!existing || existing.similarity < similarity) {
+        bestByUser.set(matchUserId, {
+          userId: matchUserId,
+          faceId: match.Face?.FaceId,
+          similarity,
+          confidence: match.Face?.Confidence,
+        });
+      }
+    }
+
+    return [...bestByUser.values()].sort((a, b) => b.similarity - a.similarity);
+  }
+
+  /* ***** Download an S3 object as bytes (e.g. to send to Rekognition). ***** */
+  static async getS3ObjectBuffer(key: string): Promise<Buffer> {
+    return this.s3ObjectToBuffer(key);
+  }
+
   // --------------------------------------------------------------------------
   // PRIVATE METHODS
   // --------------------------------------------------------------------------

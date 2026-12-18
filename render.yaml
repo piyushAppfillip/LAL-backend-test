@@ -24,6 +24,8 @@ services:
       - { key: REDIS_PASSWORD, value: "" }
       # Every sign-up/reset code is 123456 and no email is sent (the Gmail password in .env is rejected).
       - { key: TEST_OTP, value: "123456" }
+      # Buying Premium in the app makes a free test subscription (no store).
+      - { key: TEST_PURCHASES, value: "true" }
       # A face collection only for testers.
       - { key: AWS_REKOGNITION_COLLECTION_ID, value: users-collection-test }
       # Everything else is copied from .env in the Render dashboard (Environment > Add from .env).

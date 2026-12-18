@@ -48,6 +48,13 @@ export class User {
   @Column({ name: 'state', nullable: true, type: 'varchar', length: 32 })
   state!: string;
 
+  /* ***** Last known position (PATCH /user/location), used for distance filters. ***** */
+  @Column({ name: 'latitude', type: 'double precision', nullable: true })
+  latitude!: number | null;
+
+  @Column({ name: 'longitude', type: 'double precision', nullable: true })
+  longitude!: number | null;
+
   @Column({ default: false, name: 'is_onboarded' })
   isOnboarded!: boolean;
 

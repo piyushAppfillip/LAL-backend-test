@@ -20,6 +20,8 @@ import {
   EditUserDetailsDto,
   NotificationSettingsDto,
   OnboardingDTO,
+  SimilarFacesFilters,
+  UpdateLocationDto,
 } from './dto';
 import { AuthType } from '../auth/enums';
 
@@ -29,17 +31,7 @@ interface UserHistoryFilters {
   category?: Category;
 }
 
-interface UserFilters {
-  page?: number;
-  minScore?: number;
-  interestedIn?: string;
-  minAge?: number;
-  maxAge?: number;
-  minHeightCm?: number;
-  maxHeightCm?: number;
-  minHeightFt?: number;
-  maxHeightFt?: number;
-}
+type UserFilters = SimilarFacesFilters;
 
 interface UploadedFiles {
   profilePicture?: Express.MulterS3.File[];
@@ -196,6 +188,52 @@ class UserService {
     );
 
     return this.formatSimilarUsersResponse(similarUsers, similarUserIds, filters);
+  }
+
+  /* ***** Feed filtering (blocked / removed / suspended / reacted + filters) of a list of face
+   * matches, kept in match order. Raw rows: format each with formatSimilarUser. ***** */
+  async findSimilarUsersFromMatches(
+    userId: string,
+    matches: { userId: string; similarity?: number }[],
+    filters: UserFilters,
+    languageCode: string,
+  ): Promise<any[]> {
+    return userRepository.findActiveUsersById(
+      userId,
+      matches.map((m) => m.userId),
+      filters,
+      languageCode,
+    );
+  }
+
+  /* ***** One person in the similar-faces public shape (+ matchScore, + distanceKm when known). ***** */
+  formatSimilarUser(user: any, matches: { userId: string; similarity?: number }[]) {
+    const similarUser = matches.find((u: any) => u.userId === user.userId);
+
+    return {
+      matchScore: similarUser?.similarity || 0,
+      ...UserMapper.transformPublicUserResponse(user),
+      languages: user.languages?.length ? user.languages : null,
+      ...(user.distanceKm != null && { distanceKm: Number(user.distanceKm) }),
+    };
+  }
+
+  /*   --------------------------------------------------------------------------
+   *  PUBLIC METHODS - Location
+   *  --------------------------------------------------------------------------
+   */
+  async updateLocation(userId: string, data: UpdateLocationDto) {
+    const { latitude, longitude, country, city, state } = data;
+
+    await userRepository.updateLocationAndCoordinatesById(userId, {
+      latitude,
+      longitude,
+      country,
+      city,
+      state,
+    });
+
+    return { ok: true };
   }
 
   /*   --------------------------------------------------------------------------
@@ -731,15 +769,7 @@ class UserService {
     similarUserIds: any[],
     filters: UserFilters,
   ) {
-    const data = similarUsers.map((user: any) => {
-      const similarUser = similarUserIds.find((u: any) => u.userId === user.userId);
-
-      return {
-        matchScore: similarUser?.similarity || 0,
-        ...UserMapper.transformPublicUserResponse(user),
-        languages: user.languages?.length ? user.languages : null,
-      };
-    });
+    const data = similarUsers.map((user: any) => this.formatSimilarUser(user, similarUserIds));
 
     const total = similarUsers.length ? Number(similarUsers[0].totalCount) : 0;
     const page = filters.page || 1;

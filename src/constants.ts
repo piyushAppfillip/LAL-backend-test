@@ -22,6 +22,10 @@ export enum NotificationType {
   MESSAGE = 'message',
   SUBSCRIPTION_STARTED = 'subscription_started',
   SUBSCRIPTION_RENEWED = 'subscription_renewed',
+  FRIEND_REQUEST = 'friend_request',
+  FRIEND_ACCEPTED = 'friend_accepted',
+  PLAN_JOINED = 'plan_joined',
+  PLAN_CANCELLED = 'plan_cancelled',
 }
 
 export enum PreferredLanguage {

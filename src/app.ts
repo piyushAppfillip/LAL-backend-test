@@ -25,6 +25,10 @@ import datingPreferenceRoutes from '@/modules/dating-preference/route';
 import { authenticate, authorize } from '@/middlewares/auth.middleware';
 import lifestylePreferenceRoutes from '@/modules/lifestyle-preference/route';
 import notificationTokenRoutes from '@/modules/user/notification-tokens/route';
+import friendsRoutes from '@/modules/friends/route';
+import plansRoutes from '@/modules/plans/route';
+import familyRoutes from '@/modules/family/route';
+import lookalikeRoutes from '@/modules/lookalike/route';
 
 const app = express();
 
@@ -70,6 +74,10 @@ app.use('/customer-support', customerSupportRoutes);
 app.use('/dating-preference', datingPreferenceRoutes);
 app.use('/lifestyle-preference', lifestylePreferenceRoutes);
 app.use('/notification-token', notificationTokenRoutes);
+app.use('/friends', friendsRoutes);
+app.use('/plans', plansRoutes);
+app.use('/family', familyRoutes);
+app.use('/lookalike', lookalikeRoutes);
 
 /* *****   Global Error   ***** */
 app.use(globalErrorHandler);

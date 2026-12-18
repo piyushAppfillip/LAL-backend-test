@@ -6,6 +6,8 @@ import { MessageUtil, RekognitionUtil } from '@/utils';
 import { REACTION_NOTIFICATION_MESSAGES } from '../reaction/message';
 import { USER_NOTIFICATIONS } from '../user/message';
 import { SUBSCRIPTION_NOTIFICATION_MESSAGES } from '../subscription/message';
+import { FRIENDS_NOTIFICATION_MESSAGES } from '../friends/message';
+import { PLANS_NOTIFICATION_MESSAGES } from '../plans/message';
 
 interface NotificationData {
   senderId?: string;
@@ -189,6 +191,29 @@ class NotificationService {
       case NotificationType.PROFILE_VIEW:
         return this.buildProfileViewContent(data);
 
+      case NotificationType.FRIEND_REQUEST:
+        return this.buildSenderActionContent(data, FRIENDS_NOTIFICATION_MESSAGES.FRIEND_REQUEST.BODY);
+
+      case NotificationType.FRIEND_ACCEPTED:
+        return this.buildSenderActionContent(
+          data,
+          FRIENDS_NOTIFICATION_MESSAGES.FRIEND_ACCEPTED.BODY,
+        );
+
+      case NotificationType.PLAN_JOINED:
+        return this.buildSenderActionContent(data, PLANS_NOTIFICATION_MESSAGES.PLAN_JOINED.BODY);
+
+      case NotificationType.PLAN_CANCELLED:
+        return this.buildMultilingualContent({
+          titleBuilder: (lang) =>
+            MessageUtil.getLocalizedMessage(PLANS_NOTIFICATION_MESSAGES.PLAN_CANCELLED.TITLE, lang),
+          descriptionBuilder: (lang) =>
+            `${data.senderName || ''} ${MessageUtil.getLocalizedMessage(
+              PLANS_NOTIFICATION_MESSAGES.PLAN_CANCELLED.BODY,
+              lang,
+            )}`.trim(),
+        });
+
       default:
         throw new Error(`Unsupported notification type: ${data.type}`);
     }
@@ -240,6 +265,16 @@ class NotificationService {
           USER_NOTIFICATIONS.PROFILE_VIEWED_NOTIFICATION.BODY,
           lang,
         )}`,
+    });
+  }
+
+  /* ***** "<sender name> <localized action>", titled with the sender's name (titles are varchar(32)). ***** */
+  private buildSenderActionContent(data: NotificationData, body: Record<string, string>) {
+    const senderName = data.senderName || 'Someone';
+
+    return this.buildMultilingualContent({
+      title: senderName.slice(0, 32),
+      descriptionBuilder: (lang) => `${senderName} ${MessageUtil.getLocalizedMessage(body, lang)}`,
     });
   }
 
