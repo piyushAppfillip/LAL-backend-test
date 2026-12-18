@@ -1,0 +1,18 @@
+# Render test server only (the live server uses Dockerfile + compose.prod.yml).
+# No .env in the image: Render passes the settings as environment variables.
+FROM node:22-alpine
+WORKDIR /app
+
+COPY package*.json ./
+RUN CI=true npm ci --include=dev
+
+COPY . .
+# The Google key files are not in git. Placeholders let it compile;
+# scripts/render-start.sh puts the real ones (Render secret files) in place before starting.
+RUN mkdir -p src/private-keys/firebase src/private-keys/in-app-purchase \
+ && [ -f src/private-keys/firebase/lookalikematch-firebase-adminsdk-fbsvc-0517da363c.json ] || echo '{}' > src/private-keys/firebase/lookalikematch-firebase-adminsdk-fbsvc-0517da363c.json \
+ && [ -f src/private-keys/in-app-purchase/lookalikematch-5f22e16df54d.json ] || echo '{}' > src/private-keys/in-app-purchase/lookalikematch-5f22e16df54d.json
+RUN npm run build && npm prune --omit=dev
+
+ENV NODE_ENV=production
+CMD ["sh", "scripts/render-start.sh"]
