@@ -33,24 +33,30 @@ export class SocketEventHandler {
   }
 
   private registerConversationHandlers(socket: AuthenticatedSocket): void {
-    socket.on('join-conversation', async (payload: JoinConversationPayload) => {
-      try {
-        const { conversationId } = await this.conversationEvent.joinConversation(
-          socket.userId,
-          payload,
-        );
+    /* ***** The optional ack tells the client it is in the room, so it can send right after. ***** */
+    socket.on(
+      'join-conversation',
+      async (payload: JoinConversationPayload, ack?: (res: { success: boolean }) => void) => {
+        try {
+          const { conversationId } = await this.conversationEvent.joinConversation(
+            socket.userId,
+            payload,
+          );
 
-        socket.join(conversationId);
-        socket
-          .to(payload.conversationId)
-          .emit('conversation-seen', { success: true, conversationId });
+          socket.join(conversationId);
+          socket
+            .to(payload.conversationId)
+            .emit('conversation-seen', { success: true, conversationId });
 
-        console.log(`User ${socket.userId} joined conversation ${conversationId}`);
-      } catch (error) {
-        console.error('Error joining conversation:', error);
-        socket.emit('error-message', { message: 'Failed to join conversation' });
-      }
-    });
+          console.log(`User ${socket.userId} joined conversation ${conversationId}`);
+          if (typeof ack === 'function') ack({ success: true });
+        } catch (error) {
+          console.error('Error joining conversation:', error);
+          socket.emit('error-message', { message: 'Failed to join conversation' });
+          if (typeof ack === 'function') ack({ success: false });
+        }
+      },
+    );
 
     socket.on('leave-conversation', async (payload: { conversationId: string }) => {
       try {
