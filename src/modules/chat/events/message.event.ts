@@ -32,7 +32,7 @@ export class MessageEvent {
   handleStartTyping(payload: MessageTypingPayload) {
     return {
       event: 'typing',
-      data: { message: `${payload.senderName} is typing`, status: 'start' },
+      data: { message: `${payload.senderName} is typing`, status: 'start', conversationId: payload.conversationId },
     };
   }
 
@@ -40,7 +40,7 @@ export class MessageEvent {
   handleStopTyping(payload: MessageTypingPayload) {
     return {
       event: 'typing',
-      data: { message: `${payload.senderName} stopped typing`, status: 'stop' },
+      data: { message: `${payload.senderName} stopped typing`, status: 'stop', conversationId: payload.conversationId },
     };
   }
 

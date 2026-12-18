@@ -18,14 +18,7 @@ class ReportsService {
   ) {
     const { reporterId, reportedId, reason, description, media } = data;
 
-    if (!media || media.length === 0)
-      throw new BadRequestException(
-        MessageUtil.getLocalizedMessage(
-          REPORT_USER_ERROR_MESSAGES.NO_IMAGES_UPLOADED,
-          languageCode,
-        ),
-      );
-
+    // Screenshots are optional: the new app's report sheet only asks for a reason and details.
     if (reporterId === reportedId) {
       throw new BadRequestException(
         MessageUtil.getLocalizedMessage(
