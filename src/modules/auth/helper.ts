@@ -14,6 +14,8 @@ import {
   LoginDto,
   CompleteSignupDto,
   LogoutDto,
+  LoginCodeDto,
+  VerifyLoginCodeDto,
 } from './dto';
 import {
   FORGOT_PASSWORD_ERROR_MESSAGES,
@@ -47,7 +49,7 @@ export class SignupService {
 
     await this.validateEmailNotRegistered(email, languageCode);
 
-    await OtpUtil.send(email, OtpAction.Signup);
+    await OtpUtil.send(email, OtpAction.Signup, languageCode);
 
     return { email };
   }
@@ -497,6 +499,74 @@ export class LoginService {
 
 /*
  * ============================================================================
+ * LOGIN WITH AN EMAILED CODE (no password)
+ * ============================================================================
+ */
+
+export class CodeLoginService {
+  /* ***** Same answer for known and new emails, so it doesn't reveal who has an account ***** */
+  async sendCode({ email }: LoginCodeDto, languageCode: string): Promise<EmailResponse> {
+    await OtpUtil.send(email, OtpAction.Login, languageCode);
+    return { email };
+  }
+
+  /* ***** The code proves the email is theirs: log in, or create the account ***** */
+  async login(data: VerifyLoginCodeDto, languageCode: string): Promise<AuthResponse> {
+    const { email, otp, fcmToken } = data;
+
+    await OtpUtil.verify({ email, action: OtpAction.Login, otp, languageCode });
+
+    const user = await this.getOrCreateUser(email, languageCode);
+
+    if (user.isSuspended) {
+      throw new BadRequestException(
+        MessageUtil.getLocalizedMessage(LOGIN_ERROR_MESSAGES.ACCOUNT_SUSPENDED, languageCode),
+      );
+    }
+
+    if (fcmToken) await notificationTokenService.updateToken(user.id, fcmToken);
+    await userService.updatePreferredLangById(user.id, languageCode);
+
+    const token = JwtUtil.generateToken(
+      {
+        id: user.id,
+        name: user.fullName,
+        email: user.email,
+        isMatchNotificationEnabled: user.isMatchNotificationEnabled,
+        isProfileViewNotificationEnabled: user.isProfileViewNotificationEnabled,
+      },
+      Role.User,
+    );
+
+    return { user: sanitizeUser(user), token };
+  }
+
+  private async getOrCreateUser(email: string, languageCode: string): Promise<any> {
+    const existingUser = await userService.getActiveUserByEmailAndRole(email, Role.User);
+    if (existingUser) return existingUser;
+
+    /* ***** The email belongs to an admin: they log in with their password ***** */
+    if (await userService.getUserByEmail(email)) {
+      throw new BadRequestException(
+        MessageUtil.getLocalizedMessage(LOGIN_ERROR_MESSAGES.INVALID_CREDENTIALS, languageCode),
+      );
+    }
+
+    /* ***** The name is asked for in the app's setup, right after this ***** */
+    await userService.saveUser({
+      email,
+      fullName: '',
+      role: { id: 2 } as DeepPartial<any>,
+      authType: AuthType.Email,
+      preferredLang: languageCode as PreferredLanguage,
+    });
+
+    return userService.getActiveUserByEmailAndRole(email, Role.User);
+  }
+}
+
+/*
+ * ============================================================================
  * PASSWORD RESET SERVICE
  * ============================================================================
  */
@@ -514,7 +584,7 @@ export class PasswordResetService {
 
     await this.validateUserExists(email, languageCode);
 
-    await OtpUtil.send(email, OtpAction.ForgotPassword);
+    await OtpUtil.send(email, OtpAction.ForgotPassword, languageCode);
 
     return { email };
   }

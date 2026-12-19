@@ -156,6 +156,18 @@ export class CacheUtil {
   }
 
   /**
+   * Add 1 to a counter. The TTL starts at the first count, so the counter resets by itself.
+   * @param key - Cache key
+   * @param ttl - Time to live in seconds
+   * @returns The new count
+   */
+  static async increment(key: string, ttl: number): Promise<number> {
+    const count = await this.redis.incr(key);
+    if (count === 1) await this.redis.expire(key, ttl);
+    return count;
+  }
+
+  /**
    * Delete a single cache key
    * @param key - Cache key to delete
    */

@@ -2,6 +2,7 @@ import { MessageType } from './modules/chat/message/enums';
 
 export enum OtpAction {
   Signup = 'signup',
+  Login = 'login',
   ForgotPassword = 'forgot-password',
   EditEmail = 'edit-email',
   DeleteProfile = 'delete-profile',

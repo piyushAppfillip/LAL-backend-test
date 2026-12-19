@@ -75,6 +75,7 @@ const PUBLIC_ROUTES = [
   /(?:\/api)?\/otp\/test-push/,
   /(?:\/api)?\/debug-sentry/,
   /(?:\/api)?\/auth\/login/,
+  /(?:\/api)?\/auth\/code/,
   /(?:\/api)?\/auth\/signup/,
   /(?:\/api)?\/auth\/complete-signup/,
   /(?:\/api)?\/auth\/forgot-password/,

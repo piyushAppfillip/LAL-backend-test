@@ -52,6 +52,26 @@ class AuthController {
     }
   }
 
+  async sendLoginCode(req: Request, res: Response): Promise<void> {
+    const languageCode = HeaderUtil.getLanguageCode(req);
+    const result = await authService.sendLoginCode(req.body, languageCode);
+
+    res.status(200).json({
+      message: MessageUtil.getLocalizedMessage(AUTH_SUCCESS_MESSAGES.OTP_SENT, languageCode),
+      ...result,
+    });
+  }
+
+  async loginWithCode(req: Request, res: Response): Promise<void> {
+    const languageCode = HeaderUtil.getLanguageCode(req);
+    const result = await authService.loginWithCode(req.body, languageCode);
+
+    res.status(200).json({
+      message: MessageUtil.getLocalizedMessage(AUTH_SUCCESS_MESSAGES.LOGIN_SUCCESSFUL, languageCode),
+      ...result,
+    });
+  }
+
   async forgotPassword(req: Request, res: Response): Promise<void> {
     try {
       const languageCode = HeaderUtil.getLanguageCode(req);

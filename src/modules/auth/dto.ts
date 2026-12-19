@@ -117,6 +117,25 @@ export class LoginDto {
   socialToken!: string;
 }
 
+export class LoginCodeDto {
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim().toLowerCase() : value))
+  @IsEmail({}, { message: 'Please provide a valid email address' })
+  @IsNotEmpty({ message: 'Email is required' })
+  email!: string;
+}
+
+export class VerifyLoginCodeDto extends LoginCodeDto {
+  @IsNumber({}, { message: 'OTP must be a number' })
+  @IsNotEmpty({ message: 'OTP is required' })
+  @Min(100000, { message: 'OTP must be a 6-digit number' })
+  @Max(999999, { message: 'OTP must be a 6-digit number' })
+  otp!: number;
+
+  @IsOptional()
+  @IsString({ message: 'FCM token must be a string' })
+  fcmToken?: string;
+}
+
 export class ForgotPasswordDto {
   @Transform(({ value }) => value?.trim().toLowerCase())
   @IsEmail()

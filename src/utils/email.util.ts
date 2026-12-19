@@ -14,6 +14,7 @@ export class EmailUtil {
 
     const expiryMap: Record<OtpAction, number> = {
       [OtpAction.Signup]: ENV.OTP.SIGNUP_EXPIRY_SECONDS,
+      [OtpAction.Login]: ENV.OTP.SIGNUP_EXPIRY_SECONDS,
       [OtpAction.ForgotPassword]: ENV.OTP.FORGOT_PASSWORD_EXPIRY_SECONDS,
       [OtpAction.EditEmail]: ENV.OTP.EDIT_EMAIL_EXPIRY_SECONDS,
       [OtpAction.DeleteProfile]: ENV.OTP.DELETE_PROFILE_EXPIRY_SECONDS,
@@ -21,6 +22,7 @@ export class EmailUtil {
 
     const subjectMap: Record<OtpAction, string> = {
       [OtpAction.Signup]: `${this.APP_NAME} – Verify Your Email`,
+      [OtpAction.Login]: `${this.APP_NAME} – Your Login Code`,
       [OtpAction.ForgotPassword]: `${this.APP_NAME} – Password Reset OTP`,
       [OtpAction.EditEmail]: `${this.APP_NAME} – Verify Your New Email`,
       [OtpAction.DeleteProfile]: `${this.APP_NAME} – Account Deletion Confirmation`,
@@ -28,6 +30,7 @@ export class EmailUtil {
 
     const descriptionMap: Record<OtpAction, string> = {
       [OtpAction.Signup]: 'Use the OTP below to complete your signup.',
+      [OtpAction.Login]: 'Use the code below to log in. Do not share it with anyone.',
       [OtpAction.ForgotPassword]: 'Use the OTP below to reset your password.',
       [OtpAction.EditEmail]: 'Use the OTP below to verify your new email address.',
       [OtpAction.DeleteProfile]: 'Use the OTP below to confirm your account deletion.',

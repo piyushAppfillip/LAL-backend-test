@@ -10,7 +10,7 @@ export class OtpCache {
   }
 
   private static getExpiry(action: string): number {
-    return action === OtpAction.Signup
+    return action === OtpAction.Signup || action === OtpAction.Login
       ? ENV.OTP.SIGNUP_EXPIRY_SECONDS
       : ENV.OTP.FORGOT_PASSWORD_EXPIRY_SECONDS;
   }
@@ -25,7 +25,24 @@ export class OtpCache {
     const key = this.getKey(email, action);
     const expiry = this.getExpiry(action);
     await CacheUtil.set(key, otp, expiry);
+    await CacheUtil.delete(`${key}:tries`);
     console.log(`✓ Stored OTP for ${email} (action: ${action})`);
+  }
+
+  /**
+   * Count a try at the current code. Counted before comparing, so parallel guesses can't slip through.
+   * @returns How many tries this code has had, this one included
+   */
+  static async countTry(email: string, action: string): Promise<number> {
+    return CacheUtil.increment(`${this.getKey(email, action)}:tries`, this.getExpiry(action));
+  }
+
+  /**
+   * Count a code sent to this email in the last hour.
+   * @returns How many were asked for, this one included
+   */
+  static async countSend(email: string, action: string): Promise<number> {
+    return CacheUtil.increment(`${this.getKey(email, action)}:sends`, 60 * 60);
   }
 
   /**

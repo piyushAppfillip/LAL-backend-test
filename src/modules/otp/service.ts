@@ -1,5 +1,4 @@
-import { OtpUtil, EmailUtil } from '@/utils';
-import { OtpCache } from '@/cache/otp.cache';
+import { OtpUtil } from '@/utils';
 import { ResendOtpDto, VerifyOtpDto } from './dto';
 
 class OtpService {
@@ -10,10 +9,7 @@ class OtpService {
   async resendOtp(data: ResendOtpDto) {
     const { email, action } = data;
 
-    const otp = OtpUtil.generate();
-    await OtpCache.setOtp(email, action, otp);
-
-    void EmailUtil.sendOtpEmail(email, action, otp);
+    await OtpUtil.send(email, action);
 
     return { email };
   }
