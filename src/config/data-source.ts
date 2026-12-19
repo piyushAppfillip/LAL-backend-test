@@ -78,6 +78,9 @@ export const AppDataSource = new DataSource({
   },
   extra: {
     ssl: false,
+    /* ***** The big user queries look very expensive to Postgres, so it compiled each one (JIT):
+     * about 15 seconds on a small server for a query that takes 1 ms. ***** */
+    options: '-c jit=off',
   },
 
   migrations: [path.join(__dirname, isProd ? '../migrations/*.js' : '../../migrations/*.ts')],
