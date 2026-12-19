@@ -28,6 +28,20 @@ class LookalikeController {
     }
   }
 
+  async facePoints(req: Request, res: Response): Promise<void> {
+    const userId = (req as any).user?.userId;
+    const languageCode = HeaderUtil.getLanguageCode(req);
+
+    const result = await lookalikeService.facePoints(
+      userId,
+      req.file as Express.Multer.File | undefined,
+      req.query.memberId as string | undefined,
+      languageCode,
+    );
+
+    res.status(200).json({ result });
+  }
+
   async listScans(req: Request, res: Response): Promise<void> {
     try {
       const userId = (req as any).user?.userId;

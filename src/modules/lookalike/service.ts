@@ -1,9 +1,12 @@
 import { isUUID } from 'class-validator';
-import { MessageUtil, RekognitionUtil } from '@/utils';
+import { DetectFacesCommandOutput } from '@aws-sdk/client-rekognition';
+import { CacheUtil, MessageUtil, RekognitionUtil } from '@/utils';
 import { lookalikeRepository } from './repo';
 import { FaceScan, FaceScanKind, FaceScanResult } from './model';
 import { LOOKALIKE_ERROR_MESSAGES } from './message';
 import { userService } from '@/modules/user/service';
+import { familyRepository } from '@/modules/family/repo';
+import { userPhotoService } from '@/modules/user-photo/service';
 import { SimilarFacesFilters } from '@/modules/user/dto';
 import { BadRequestException, NotFoundException } from '@/exceptions';
 
@@ -68,6 +71,48 @@ class LookalikeService {
       data,
       pagination: this.buildPagination(1, results.length),
     };
+  }
+
+  /* ***** Face box and landmarks (all 0 to 1 of the upright picture), or null without a face. ***** */
+  async facePoints(
+    userId: string,
+    file: Express.Multer.File | undefined,
+    memberId: string | undefined,
+    languageCode: string,
+  ) {
+    if (file) {
+      try {
+        return this.toFacePoints(await RekognitionUtil.detectFace(file.buffer));
+      } catch (error: any) {
+        if (['InvalidImageFormatException', 'ImageTooLargeException'].includes(error?.name)) {
+          throw new BadRequestException(
+            MessageUtil.getLocalizedMessage(
+              LOOKALIKE_ERROR_MESSAGES.IMAGE_PROCESSING_FAILED,
+              languageCode,
+            ),
+          );
+        }
+        throw error;
+      }
+    }
+
+    let s3Key: string | undefined;
+    if (memberId) {
+      s3Key = isUUID(memberId)
+        ? (await familyRepository.findMemberById(userId, memberId))?.s3Key
+        : undefined;
+    } else {
+      s3Key = (await userPhotoService.getProfilePictureByUserId(userId))?.s3Key;
+    }
+
+    if (!s3Key) return null;
+
+    /* ***** A photo never changes under its key, so one detection is enough ***** */
+    return CacheUtil.getOrFetch(
+      `face-points:${s3Key}`,
+      async () => this.toFacePoints(await RekognitionUtil.detectFace(s3Key!)),
+      7 * 24 * 3600,
+    );
   }
 
   /* ***** Another page of a saved scan, re-filtered (blocks, removals, suspensions, reactions and
@@ -140,6 +185,19 @@ class LookalikeService {
   // --------------------------------------------------------------------------
   // PRIVATE METHODS
   // --------------------------------------------------------------------------
+
+  private toFacePoints(response: DetectFacesCommandOutput) {
+    /* ***** Faces come largest first ***** */
+    const face = response.FaceDetails?.[0];
+    if (!face?.BoundingBox || !face.Landmarks) return null;
+
+    const { Left = 0, Top = 0, Width = 0, Height = 0 } = face.BoundingBox;
+
+    return {
+      box: { x: Left, y: Top, w: Width, h: Height },
+      points: Object.fromEntries(face.Landmarks.map((l) => [l.Type, [l.X ?? 0, l.Y ?? 0]])),
+    };
+  }
 
   private async searchWithSelfie(userId: string, languageCode: string): Promise<Match[]> {
     const user = await userService.getUserAndVerifiedPictureById(userId);
