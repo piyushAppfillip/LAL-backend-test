@@ -245,6 +245,22 @@ class UserController {
     }
   }
 
+  async replaceMainPicture(req: Request, res: Response) {
+    const userId = (req as any).user?.userId;
+    const languageCode = HeaderUtil.getLanguageCode(req);
+
+    const result = await userService.replaceMainPicture(
+      userId as string,
+      req.file as Express.MulterS3.File | undefined,
+      languageCode,
+    );
+
+    res.status(200).json({
+      message: MessageUtil.getLocalizedMessage(USER_SUCCESS_MESSAGES.IMAGES_UPLOADED, languageCode),
+      result,
+    });
+  }
+
   async changePassword(req: Request, res: Response) {
     try {
       const userId = (req as any).user?.userId;

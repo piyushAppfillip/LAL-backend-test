@@ -77,6 +77,23 @@ class UserPhotoRepository {
       .update({ user: { id: userId }, isPrimary: true }, { s3Key });
   }
 
+  /* ***** Swaps the main photo and drops the verified selfie. Returns the s3 keys no longer used. ***** */
+  async replaceMainPhoto(userId: string, s3Key: string, manager: EntityManager): Promise<string[]> {
+    const repo = manager.getRepository(UserPhoto);
+
+    const old = await repo.find({
+      where: [
+        { user: { id: userId }, isPrimary: true },
+        { user: { id: userId }, isVerified: true },
+      ],
+    });
+
+    if (old.length) await repo.delete(old.map((photo) => photo.id));
+    await repo.save(repo.create({ user: { id: userId }, s3Key, isPrimary: true }));
+
+    return old.map((photo) => photo.s3Key);
+  }
+
   async delete(userId: string, s3Key: string): Promise<void> {
     await this.repository.delete({
       user: { id: userId },

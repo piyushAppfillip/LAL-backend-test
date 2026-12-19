@@ -33,6 +33,10 @@ class UserPhotoService {
     return userPhotoRepository.updateProfilePictureS3Key(userId, s3key, manager);
   }
 
+  async replaceMainPhoto(userId: string, s3Key: string, manager: EntityManager): Promise<string[]> {
+    return userPhotoRepository.replaceMainPhoto(userId, s3Key, manager);
+  }
+
   async deletePicture(userId: string, s3Key: string) {
     return userPhotoRepository.delete(userId, s3Key);
   }

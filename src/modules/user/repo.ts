@@ -1372,9 +1372,13 @@ class UserRepository {
     return this.repository.update({ id: userId }, { email });
   }
 
-  async updateIsVerifiedById(userId: string, manager: EntityManager): Promise<UpdateResult> {
+  async updateIsVerifiedById(
+    userId: string,
+    manager: EntityManager,
+    isVerified = true,
+  ): Promise<UpdateResult> {
     const repo = manager.getRepository(User);
-    return repo.update({ id: userId }, { isVerified: true });
+    return repo.update({ id: userId }, { isVerified });
   }
 
   async updateIsOnboardedById(userId: string, manager: EntityManager): Promise<UpdateResult> {

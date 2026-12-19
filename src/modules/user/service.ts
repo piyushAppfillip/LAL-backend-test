@@ -414,6 +414,43 @@ class UserService {
     }));
   }
 
+  /* ***** A new main photo. The other photos stay. The old selfie was checked against the old
+   * photo, so it goes too and the user has to take a new one. ***** */
+  async replaceMainPicture(
+    userId: string,
+    picture: Express.MulterS3.File | undefined,
+    languageCode: string,
+  ) {
+    if (!picture) {
+      throw new BadRequestException(
+        MessageUtil.getLocalizedMessage(USER_ERROR_MESSAGES.NO_FILES_UPLOADED, languageCode),
+      );
+    }
+
+    let oldKeys: string[];
+
+    try {
+      await this.validateProfilePictureHasFace(picture.key, languageCode);
+
+      oldKeys = await this.executeTransaction(async (manager) => {
+        const replaced = await userPhotoService.replaceMainPhoto(userId, picture.key, manager);
+        await userRepository.updateIsVerifiedById(userId, manager, false);
+        return replaced;
+      });
+    } catch (error) {
+      /* ***** Nothing was replaced: only the new file has to go ***** */
+      await S3Util.deleteFile(picture.key).catch(() => {});
+      throw error;
+    }
+
+    await CacheUtil.invalidateAll();
+    await S3Util.deleteMultipleFiles(oldKeys).catch((error) =>
+      console.error('Old photos could not be deleted:', error),
+    );
+
+    return { image: `${ENV.AWS.CLOUDFRONT.URL}/${picture.key}` };
+  }
+
   async changePassword(userId: string, data: ChangePasswordDto, languageCode: string) {
     const passwordHash = await userRepository.findPasswordById(userId);
 

@@ -49,6 +49,8 @@ router.put(
 );
 router.put('/email', validateDTO(EditEmailDto), userController.updateEmail);
 router.put('/picture', upload.array('images'), userController.editPicture);
+/* Replace only the main photo: the other photos stay, the selfie check starts again */
+router.put('/picture/main', upload.single('profilePicture'), userController.replaceMainPicture);
 router.put('/password', validateDTO(ChangePasswordDto), userController.changePassword);
 router.put(
   '/notification-settings',
