@@ -1,5 +1,6 @@
 import { HeaderUtil } from '@/utils';
 import { adminService } from './service';
+import { MEMBERSHIP_STATUSES, MembershipStatus } from '@/modules/user/enums';
 import { Request, Response } from 'express';
 
 class AdminController {
@@ -20,13 +21,27 @@ class AdminController {
 
   async getUsers(req: Request, res: Response) {
     try {
-      const { page = '1', isVerified, isSuspended, search } = req.query;
+      const q = req.query as Record<string, string | undefined>;
+      /* ***** A filter that is not sent means "any": a missing isVerified used to become false,
+       * so the list only showed unverified users. ***** */
+      const bool = (v?: string) => (v === 'true' ? true : v === 'false' ? false : undefined);
+      const num = (v?: string) => (v != null && v !== '' && Number.isFinite(Number(v)) ? Number(v) : undefined);
+      const day = (v?: string) => (v && !Number.isNaN(Date.parse(v)) ? v : undefined);
+      const GENDERS: Record<string, 'male' | 'female'> = { men: 'male', male: 'male', women: 'female', female: 'female' };
 
       const filters = {
-        page: Number(page),
-        isVerified: isVerified === 'true',
-        isSuspended: isSuspended === 'true',
-        search: search ? String(search) : undefined,
+        page: Math.max(1, num(q.page) ?? 1),
+        isVerified: bool(q.isVerified),
+        isSuspended: bool(q.isSuspended),
+        search: q.search ? String(q.search) : undefined,
+        membershipStatus: MEMBERSHIP_STATUSES.includes(q.membershipStatus as MembershipStatus)
+          ? (q.membershipStatus as MembershipStatus)
+          : undefined,
+        minAge: num(q.minAge),
+        maxAge: num(q.maxAge),
+        gender: GENDERS[String(q.gender ?? '').toLowerCase()],
+        startDate: day(q.startDate),
+        endDate: day(q.endDate),
       };
 
       const result = await adminService.getUsers(filters);

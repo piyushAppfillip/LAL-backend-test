@@ -1,5 +1,5 @@
 import { User } from './model';
-import { Category } from './enums';
+import { Category, MembershipStatus } from './enums';
 import * as UserMapper from './mapper';
 import { userRepository } from './repo';
 import { ENV } from '@/config/env.config';
@@ -49,11 +49,16 @@ class UserService {
    *  --------------------------------------------------------------------------
    */
   async getUsers(filters: {
-    page?: number;
+    page: number;
     search?: string;
     isVerified?: boolean;
     isSuspended?: boolean;
-    name?: string;
+    membershipStatus?: MembershipStatus;
+    minAge?: number;
+    maxAge?: number;
+    gender?: 'male' | 'female';
+    startDate?: string;
+    endDate?: string;
   }) {
     const result = await userRepository.findUsers(filters);
     const total = result.total ?? 0;
@@ -66,8 +71,12 @@ class UserService {
       email: r.email,
       gender: r.gender === GenderEnum.PREFER_NOT_TO_SAY ? 'Prefer not to say' : r.gender,
       occupation: r.occupation,
-      age: Number(r.age),
+      age: r.age == null ? null : Number(r.age),
       profilePicture: r.profilePicture,
+      createdAt: r.createdAt,
+      isVerified: r.isVerified,
+      isSuspended: r.isSuspended,
+      membershipStatus: r.membershipStatus,
       report: r.report,
     }));
 

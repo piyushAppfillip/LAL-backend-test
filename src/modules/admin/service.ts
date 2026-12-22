@@ -1,4 +1,5 @@
 import { randomUUID } from 'crypto';
+import { MembershipStatus } from '@/modules/user/enums';
 import { EntityManager } from 'typeorm';
 import { GoogleTranslateUtil } from '@/utils';
 import { ReportsFilters } from '../reports/types';
@@ -22,6 +23,12 @@ class AdminService {
     search?: string;
     isVerified?: boolean;
     isSuspended?: boolean;
+    membershipStatus?: MembershipStatus;
+    minAge?: number;
+    maxAge?: number;
+    gender?: 'male' | 'female';
+    startDate?: string;
+    endDate?: string;
   }) {
     return userService.getUsers(filters);
   }

@@ -1,5 +1,5 @@
 import { User } from './model';
-import { Category } from './enums';
+import { Category, MembershipStatus } from './enums';
 import { ENV } from '@/config/env.config';
 import { AppDataSource } from '@/config/data-source';
 import { Repository, EntityManager, UpdateResult } from 'typeorm';
@@ -30,6 +30,12 @@ class UserRepository {
     isVerified?: boolean;
     isSuspended?: boolean;
     search?: string;
+    membershipStatus?: MembershipStatus;
+    minAge?: number;
+    maxAge?: number;
+    gender?: 'male' | 'female';
+    startDate?: string;
+    endDate?: string;
   }): Promise<any> {
     const { page, isVerified, isSuspended, search } = filters;
 
@@ -43,6 +49,12 @@ class UserRepository {
       search ?? null, // $4
       limit, // $5
       offset, // $6
+      filters.membershipStatus ?? null, // $7
+      filters.minAge ?? null, // $8
+      filters.maxAge ?? null, // $9
+      filters.gender ?? null, // $10
+      filters.startDate ?? null, // $11
+      filters.endDate ?? null, // $12
     ];
 
     const query = `
@@ -56,6 +68,10 @@ class UserRepository {
       up.occupation    AS "occupation",
       DATE_PART('year', AGE(up.date_of_birth)) AS "age",
       $1 || '/' || dp.s3_key AS "profilePicture",
+      u.created_at     AS "createdAt",
+      u.is_verified    AS "isVerified",
+      u.is_suspended   AS "isSuspended",
+      ms.status        AS "membershipStatus",
 
       jsonb_build_object(
         'id',           r.id,
@@ -76,16 +92,45 @@ class UserRepository {
 
     FROM users u
     LEFT JOIN user_profiles up ON up.user_id = u.id
-    LEFT JOIN reports r ON r.reported_id = u.id
+    -- latest report only, and one main photo each, so a user is never listed twice
+    LEFT JOIN LATERAL (
+      SELECT * FROM reports r1 WHERE r1.reported_id = u.id ORDER BY r1.reported_at DESC NULLS LAST LIMIT 1
+    ) r ON true
     LEFT JOIN users reporter ON reporter.id = r.reporter_id
-    LEFT JOIN user_photos rp ON rp.user_id = reporter.id AND rp.is_primary = true
-    LEFT JOIN user_photos dp ON dp.user_id = u.id AND dp.is_primary = true
+    LEFT JOIN LATERAL (
+      SELECT p.s3_key FROM user_photos p WHERE p.user_id = reporter.id AND p.is_primary = true LIMIT 1
+    ) rp ON true
+    LEFT JOIN LATERAL (
+      SELECT p.s3_key FROM user_photos p WHERE p.user_id = u.id AND p.is_primary = true LIMIT 1
+    ) dp ON true
+    -- membership from the latest subscription (the names the admin panel's filter uses)
+    LEFT JOIN LATERAL (
+      SELECT CASE
+        WHEN s.id IS NULL OR s.status = 'pending' THEN 'never_subscribed'
+        WHEN s.is_trial AND s.status = 'active' AND COALESCE(s.trial_ends_at, s.current_period_end, NOW()) > NOW() THEN 'free_trial'
+        WHEN s.is_trial THEN 'trial_expired'
+        WHEN s.status IN ('active', 'cancelled') AND s.current_period_end > NOW() THEN 'subscribed'
+        ELSE 'subscription_expired'
+      END AS status
+      FROM (SELECT 1) one
+      LEFT JOIN LATERAL (
+        SELECT * FROM subscriptions s1 WHERE s1.user_id = u.id
+        ORDER BY s1.current_period_end DESC NULLS LAST, s1.current_period_start DESC NULLS LAST LIMIT 1
+      ) s ON true
+    ) ms ON true
 
     WHERE u.role_id = 2
       AND ($2::boolean IS NULL OR u.is_verified = $2)
       AND ($3::boolean IS NULL OR u.is_suspended = $3)
       AND ($4::text IS NULL OR u.full_name ILIKE '%' || $4 || '%' OR u.email ILIKE '%' || $4 || '%' OR r.reason ILIKE '%' || $4 || '%')
+      AND ($7::text IS NULL OR ms.status = $7::text)
+      AND ($8::int IS NULL OR DATE_PART('year', AGE(up.date_of_birth)) >= $8::int)
+      AND ($9::int IS NULL OR DATE_PART('year', AGE(up.date_of_birth)) <= $9::int)
+      AND ($10::text IS NULL OR up.gender::text = $10::text)
+      AND ($11::date IS NULL OR u.created_at >= $11::date)
+      AND ($12::date IS NULL OR u.created_at < $12::date + 1)
 
+    ORDER BY u.created_at DESC, u.id
     LIMIT $5
     OFFSET $6
   `;
