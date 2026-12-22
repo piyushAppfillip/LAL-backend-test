@@ -6,7 +6,8 @@ class NotificationTokenController {
     const userId = (req as any).user?.userId;
 
     try {
-      await notificationTokenService.updateToken(userId, req.body);
+      /* ***** The token itself, not the whole body (that saved '{"fcmToken":"…"}', which Firebase rejects). ***** */
+      await notificationTokenService.updateToken(userId, req.body.fcmToken);
 
       res.status(200).json({
         message: 'Notification token updated',
