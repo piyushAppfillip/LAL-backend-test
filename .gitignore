@@ -11,3 +11,5 @@ coverage
 private-keys
 certs
 lookalike-977e4-firebase-adminsdk-fbsvc-82fff7f1f5.json
+.env.*
+!.env.example
