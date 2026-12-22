@@ -203,6 +203,27 @@ class PlansService {
     return { ok: true };
   }
 
+  /* ***** Admin removes a plan: cancelled as if by its host, and members are told the same way. ***** */
+  async adminCancelPlan(planId: string, languageCode: string) {
+    this.validatePlanId(planId, languageCode);
+
+    const plan = await plansRepository.findPlanById(planId);
+    if (!plan) throw this.notFound(languageCode);
+
+    const cancelled = await plansRepository.cancelPlan(planId, plan.hostId);
+    if (cancelled) {
+      const memberIds = await plansRepository.findMemberIds(planId);
+      const name = (await plansRepository.findSmallUser(plan.hostId))?.fullName || '';
+      await Promise.all(
+        memberIds
+          .filter((id) => id !== plan.hostId)
+          .map((memberId) => this.notifyMemberCancelled(plan.hostId, name, memberId, planId)),
+      );
+    }
+
+    return { ok: true, alreadyCancelled: !cancelled };
+  }
+
   async hidePlan(userId: string, planId: string, languageCode: string) {
     this.validatePlanId(planId, languageCode);
 

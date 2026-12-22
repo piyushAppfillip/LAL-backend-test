@@ -1,5 +1,6 @@
 import { User } from './model';
 import { Category, MembershipStatus } from './enums';
+import { AdminMode } from '@/modules/admin/insights';
 import * as UserMapper from './mapper';
 import { userRepository } from './repo';
 import { ENV } from '@/config/env.config';
@@ -59,6 +60,7 @@ class UserService {
     gender?: 'male' | 'female';
     startDate?: string;
     endDate?: string;
+    mode?: AdminMode;
   }) {
     const result = await userRepository.findUsers(filters);
     const total = result.total ?? 0;
@@ -77,6 +79,10 @@ class UserService {
       isVerified: r.isVerified,
       isSuspended: r.isSuspended,
       membershipStatus: r.membershipStatus,
+      city: r.city,
+      country: r.country,
+      signIn: r.signIn,
+      modes: r.modes ?? [],
       report: r.report,
     }));
 

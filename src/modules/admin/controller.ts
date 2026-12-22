@@ -1,6 +1,10 @@
 import { HeaderUtil } from '@/utils';
 import { adminService } from './service';
 import { MEMBERSHIP_STATUSES, MembershipStatus } from '@/modules/user/enums';
+import { ADMIN_MODES, AdminMode, AdminPlanStatus, PLAN_STATUSES } from './insights';
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const badId = (res: Response) => res.status(400).json({ message: 'Invalid id' });
 import { Request, Response } from 'express';
 
 class AdminController {
@@ -42,6 +46,7 @@ class AdminController {
         gender: GENDERS[String(q.gender ?? '').toLowerCase()],
         startDate: day(q.startDate),
         endDate: day(q.endDate),
+        mode: ADMIN_MODES.includes(q.mode as AdminMode) ? (q.mode as AdminMode) : undefined,
       };
 
       const result = await adminService.getUsers(filters);
@@ -53,6 +58,35 @@ class AdminController {
     } catch (err: any) {
       throw err;
     }
+  }
+
+  async getUserDetail(req: Request, res: Response) {
+    const userId = String(req.params.userId);
+    if (!UUID.test(userId)) return badId(res);
+    const result = await adminService.getUserDetail(userId);
+    res.status(200).json({ message: 'User retrieved successfully', result });
+  }
+
+  async unsuspendUserOnly(req: Request, res: Response) {
+    const userId = String(req.params.userId);
+    if (!UUID.test(userId)) return badId(res);
+    const result = await adminService.unsuspendUserOnly(userId);
+    res.status(200).json({ message: 'User unsuspended', result });
+  }
+
+  async getPlans(req: Request, res: Response) {
+    const q = req.query as Record<string, string | undefined>;
+    const page = Math.max(1, Number(q.page) || 1);
+    const status = PLAN_STATUSES.includes(q.status as AdminPlanStatus) ? (q.status as AdminPlanStatus) : undefined;
+    const result = await adminService.getPlans({ page, search: q.search ? String(q.search) : undefined, status });
+    res.status(200).json({ message: 'Plans retrieved successfully', result });
+  }
+
+  async cancelPlan(req: Request, res: Response) {
+    const planId = String(req.params.planId);
+    if (!UUID.test(planId)) return badId(res);
+    const result = await adminService.cancelPlan(planId);
+    res.status(200).json({ message: 'Plan cancelled', result });
   }
 
   async suspendUser(req: Request, res: Response) {

@@ -1,5 +1,6 @@
 import { User } from './model';
 import { Category, MembershipStatus } from './enums';
+import { AdminMode, MODES_SQL, SIGN_IN_SQL } from '@/modules/admin/insights';
 import { ENV } from '@/config/env.config';
 import { AppDataSource } from '@/config/data-source';
 import { Repository, EntityManager, UpdateResult } from 'typeorm';
@@ -36,6 +37,7 @@ class UserRepository {
     gender?: 'male' | 'female';
     startDate?: string;
     endDate?: string;
+    mode?: AdminMode;
   }): Promise<any> {
     const { page, isVerified, isSuspended, search } = filters;
 
@@ -55,6 +57,7 @@ class UserRepository {
       filters.gender ?? null, // $10
       filters.startDate ?? null, // $11
       filters.endDate ?? null, // $12
+      filters.mode ?? null, // $13
     ];
 
     const query = `
@@ -72,6 +75,10 @@ class UserRepository {
       u.is_verified    AS "isVerified",
       u.is_suspended   AS "isSuspended",
       ms.status        AS "membershipStatus",
+      u.city           AS "city",
+      u.country        AS "country",
+      ${SIGN_IN_SQL}  AS "signIn",
+      ${MODES_SQL}    AS "modes",
 
       jsonb_build_object(
         'id',           r.id,
@@ -129,6 +136,7 @@ class UserRepository {
       AND ($10::text IS NULL OR up.gender::text = $10::text)
       AND ($11::date IS NULL OR u.created_at >= $11::date)
       AND ($12::date IS NULL OR u.created_at < $12::date + 1)
+      AND ($13::text IS NULL OR $13::text = ANY(${MODES_SQL}))
 
     ORDER BY u.created_at DESC, u.id
     LIMIT $5

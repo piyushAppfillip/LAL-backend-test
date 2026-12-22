@@ -10,8 +10,14 @@ router.get('/dashboard/stats', adminController.getDashboardStats);
 
 /* *****  Users  ***** */
 router.get('/user/all', adminController.getUsers);
+router.get('/user/:userId', adminController.getUserDetail);
 router.patch('/user/:userId/suspend', adminController.suspendUser);
+router.patch('/user/:userId/unsuspend', adminController.unsuspendUserOnly);
 router.patch('/user/:userId/unsuspend/:reportId', adminController.unsuspendUser);
+
+/* *****  Plans  ***** */
+router.get('/plan/all', adminController.getPlans);
+router.patch('/plan/:planId/cancel', adminController.cancelPlan);
 
 /* *****  Announcements  ***** */
 router.post('/announcement', validateDTO(AnnouncementDto), adminController.addAnnouncement);

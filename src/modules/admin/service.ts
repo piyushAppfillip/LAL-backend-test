@@ -1,5 +1,7 @@
 import { randomUUID } from 'crypto';
 import { MembershipStatus } from '@/modules/user/enums';
+import { AdminMode, AdminPlanStatus, adminInsights } from './insights';
+import { plansService } from '@/modules/plans/service';
 import { EntityManager } from 'typeorm';
 import { GoogleTranslateUtil } from '@/utils';
 import { ReportsFilters } from '../reports/types';
@@ -15,7 +17,31 @@ import { announcementQueue } from '@/queues/announcement/announcement.queue';
 
 class AdminService {
   async getDashboardStats(filter: 'monthly' | 'annually') {
-    return userService.getDashboardStats(filter);
+    const [stats, features] = await Promise.all([
+      userService.getDashboardStats(filter),
+      adminInsights.findFeatureStats(),
+    ]);
+    return { ...(stats ?? {}), features };
+  }
+
+  async getUserDetail(userId: string) {
+    const user = await adminInsights.findUserDetail(userId);
+    if (!user) throw new BadRequestException('User not found');
+    return user;
+  }
+
+  /* ***** Unsuspend from the user page, where there may be no report to close. ***** */
+  async unsuspendUserOnly(userId: string) {
+    await userService.updateSuspendStatus(userId, false);
+    return { ok: true };
+  }
+
+  async getPlans(filters: { page: number; search?: string; status?: AdminPlanStatus }) {
+    return adminInsights.findPlans(filters);
+  }
+
+  async cancelPlan(planId: string) {
+    return plansService.adminCancelPlan(planId, 'en');
   }
 
   async getUsers(filters: {
@@ -29,6 +55,7 @@ class AdminService {
     gender?: 'male' | 'female';
     startDate?: string;
     endDate?: string;
+    mode?: AdminMode;
   }) {
     return userService.getUsers(filters);
   }
