@@ -1,6 +1,5 @@
-import { Request, Router } from 'express';
+import { Router } from 'express';
 import rateLimit from 'express-rate-limit';
-import admin from '@/config/firebase.config';
 import { otpController } from './controller';
 import { ResendOtpDto, VerifyOtpDto } from './dto';
 import { validateDTO } from '@/middlewares/global.middleware';
@@ -21,27 +20,5 @@ const router = Router();
 
 router.post('/verify', validateDTO(VerifyOtpDto), otpController.verifyOtp);
 router.post('/resend', resendOtpLimiter, validateDTO(ResendOtpDto), otpController.resendOtp);
-
-router.post('/test-push', async (req: Request, res) => {
-  try {
-    const { token } = req.body;
-
-    if (!token) {
-      return res.status(400).json({ message: 'FCM token is required' });
-    }
-
-    await admin.messaging().send({
-      token,
-      notification: {
-        title: 'Test Notification',
-        body: 'This is a test push notification',
-      },
-    });
-
-    return res.status(200).json({ success: true, message: 'Notification sent' });
-  } catch (error: any) {
-    return res.status(500).json({ success: false, error: error.message });
-  }
-});
 
 export default router;

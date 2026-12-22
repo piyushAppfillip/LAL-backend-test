@@ -72,7 +72,6 @@ const ADMIN_ROUTES = [/(?:\/api)?\/admin\/*/];
 const PUBLIC_ROUTES = [
   /(?:\/api)?\/subscription\/webhooks\/google/,
   /(?:\/api)?\/subscription\/webhooks\/apple/,
-  /(?:\/api)?\/otp\/test-push/,
   /(?:\/api)?\/debug-sentry/,
   /(?:\/api)?\/auth\/login/,
   /(?:\/api)?\/auth\/code/,
