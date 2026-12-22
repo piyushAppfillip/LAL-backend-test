@@ -77,6 +77,7 @@ class PlansService {
     }
 
     const location = await plansRepository.findHostLocation(host.id);
+    const pinned = data.lat != null && data.lng != null;
 
     const planId = await AppDataSource.transaction(async (manager) => {
       const id = await plansRepository.insertPlan(
@@ -89,8 +90,8 @@ class PlansService {
           spot: data.spot,
           city: location?.city ?? null,
           country: location?.country ?? null,
-          lat: location?.lat ?? null,
-          lng: location?.lng ?? null,
+          lat: pinned ? data.lat! : location?.lat ?? null,
+          lng: pinned ? data.lng! : location?.lng ?? null,
           size: data.size,
           text: data.text || null,
         },
@@ -390,6 +391,8 @@ class PlansService {
       joined,
       mine,
       spot: joined || mine ? row.spot : null,
+      lat: (joined || mine) && row.lat != null ? Number(row.lat) : null,
+      lng: (joined || mine) && row.lng != null ? Number(row.lng) : null,
       unread: Number(row.unread) || 0,
       createdAt: row.createdAt,
     };

@@ -10,6 +10,7 @@ import {
   Max,
   MaxLength,
   Min,
+  IsNumber,
 } from 'class-validator';
 import { PLAN_TODOS } from './types';
 
@@ -51,6 +52,19 @@ export class CreatePlanDto {
   @IsString({ message: 'text must be a string' })
   @MaxLength(140, { message: 'text must be at most 140 characters' })
   text?: string;
+
+  /* ***** Optional map pin for the meeting place. Without it, the host's own location is used. ***** */
+  @IsOptional()
+  @IsNumber({}, { message: 'lat must be a number' })
+  @Min(-90)
+  @Max(90)
+  lat?: number;
+
+  @IsOptional()
+  @IsNumber({}, { message: 'lng must be a number' })
+  @Min(-180)
+  @Max(180)
+  lng?: number;
 }
 
 export class SendPlanMessageDto {

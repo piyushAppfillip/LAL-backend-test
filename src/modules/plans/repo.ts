@@ -31,6 +31,8 @@ class PlansRepository {
         p.spot AS "spot",
         p.city AS "city",
         p.country AS "country",
+        p.lat AS "lat",
+        p.lng AS "lng",
         p.size AS "size",
         p.text AS "text",
         p.status AS "status",
