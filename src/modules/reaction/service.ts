@@ -54,7 +54,7 @@ class ReactionService {
           senderName: pair.giverName,
           recipientId: pair.receiverId,
           type: NotificationType.LIKE,
-          channel: 'list',
+          channel: 'both', // push and the in-app list
           data: {
             title: `${giver.name}`,
             body: `${giver.name} ${MessageUtil.getLocalizedMessage(REACTION_NOTIFICATION_MESSAGES.LIKED_PROFILE.BODY, languageCode)}`,
