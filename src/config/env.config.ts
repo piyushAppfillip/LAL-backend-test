@@ -158,7 +158,24 @@ export const ENV = Object.freeze({
   /* ------------------------------- OAUTH --------------------------------- */
   OAUTH: {
     // Google
-    GOOGLE: { API_URL: process.env.GOOGLE_OAUTH_API_URL! },
+    GOOGLE: {
+      API_URL: process.env.GOOGLE_OAUTH_API_URL!,
+      /* ***** Client IDs a Google sign-in token may be made for (comma separated). The apps ask
+       * for tokens for the web client ID; the iOS and Android ones are ours too. ***** */
+      CLIENT_IDS: (
+        process.env.GOOGLE_CLIENT_IDS ||
+        [
+          '61396294594-bbo3gcvorsq5bgi1341gnrpo49j2pqjt.apps.googleusercontent.com',
+          '61396294594-afso1svsbrlei7661ekfa0uftu19j3fc.apps.googleusercontent.com',
+          '61396294594-5dn7ebp2la9sqqb6toijj70qb8gn7dhl.apps.googleusercontent.com',
+          '61396294594-k3ce3v8jpv4evvr080obk7pitl0hd4bc.apps.googleusercontent.com',
+          '61396294594-ri4c4vdlv84r1e1vch0p1sojnnk5jkii.apps.googleusercontent.com',
+        ].join(',')
+      )
+        .split(',')
+        .map((id) => id.trim())
+        .filter(Boolean),
+    },
 
     // Apple
     APPLE: {

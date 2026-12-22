@@ -1,6 +1,6 @@
 import { DeepPartial, EntityManager } from 'typeorm';
 import { AppleAuthService } from '@/clients/apple';
-import { GoogleAuthService } from '@/clients/google';
+import { GoogleAuthService, isOurGoogleToken } from '@/clients/google';
 import { userService } from '@/modules/user/service';
 import { AuthType, Role, SocialProvider } from './enums';
 import { JwtUtil, OtpUtil, PasswordUtil, MessageUtil } from '@/utils';
@@ -270,7 +270,7 @@ class GoogleLoginStrategy implements ILoginStrategy {
   private async verifyGoogleToken(idToken: string, languageCode: string): Promise<any> {
     const response = await GoogleAuthService.verifyToken(idToken);
 
-    if (response.status === 400) {
+    if (response.status === 400 || !isOurGoogleToken(response.data)) {
       throw new BadRequestException(
         MessageUtil.getLocalizedMessage(LOGIN_ERROR_MESSAGES.INVALID_CREDENTIALS, languageCode),
       );
@@ -280,7 +280,7 @@ class GoogleLoginStrategy implements ILoginStrategy {
   }
 
   private async getOrCreateUser(googleUserData: any, languageCode: string): Promise<any> {
-    const { email, given_name, family_name } = googleUserData;
+    const { email, given_name, family_name, name } = googleUserData;
 
     const savedEmail = email?.toLowerCase();
 
@@ -294,7 +294,7 @@ class GoogleLoginStrategy implements ILoginStrategy {
 
     return userService.saveUser({
       email: savedEmail,
-      fullName: `${given_name} ${family_name}`,
+      fullName: [given_name, family_name].filter(Boolean).join(' ') || name || savedEmail.split('@')[0],
       authType: AuthType.Social,
       role: { id: 2 } as DeepPartial<any>,
     });
