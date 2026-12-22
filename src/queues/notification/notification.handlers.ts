@@ -19,7 +19,7 @@ export class PushNotificationHandler implements INotificationHandler {
       return;
     }
 
-    await admin.messaging().sendEachForMulticast({
+    const result = await admin.messaging().sendEachForMulticast({
       tokens,
       notification: {
         title: data.title,
@@ -32,7 +32,13 @@ export class PushNotificationHandler implements INotificationHandler {
       },
     });
 
-    console.log(`📲 Push sent to user ${recipientId}`);
+    /* ***** Firebase answers per device: log what it said, so a push that never arrives can be traced. ***** */
+    const errors = result.responses
+      .map((r, i) => (r.success ? null : `device ${i + 1}/${tokens.length} (…${String(tokens[i]).slice(-6)}): ${r.error?.code}`))
+      .filter(Boolean);
+    console.log(
+      `📲 Push to user ${recipientId}: ${result.successCount} delivered to Firebase, ${result.failureCount} failed${errors.length ? ' — ' + errors.join('; ') : ''}`,
+    );
   }
 }
 
