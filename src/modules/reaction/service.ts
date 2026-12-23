@@ -186,6 +186,7 @@ class ReactionService {
       const languageCode = notificationSettings?.preferredLang || 'en';
 
       NotificationProducer.produce({
+        senderId: pair.giverId,
         senderName: pair.giverName,
         recipientId: pair.receiverId,
         type: NotificationType.MATCH,

@@ -3,6 +3,8 @@ import { userService } from '@/modules/user/service';
 import { NotificationPayload } from './notification.producer';
 import { notificationService } from '@/modules/notification/service';
 import { notificationTokenService } from '@/modules/user/notification-tokens/service';
+import { AppDataSource } from '@/config/data-source';
+import { ENV } from '@/config/env.config';
 
 export interface INotificationHandler {
   handle(payload: NotificationPayload): Promise<void>;
@@ -20,16 +22,26 @@ export class PushNotificationHandler implements INotificationHandler {
       return;
     }
 
+    /* ***** Android gets a data-only push so the app draws it itself: the sender's photo, and messages from one chat
+     * stacked in one notification. iPhones still get a normal alert from Apple. Every value must be a string. ***** */
+    const senderImage = payload.senderId ? await PushNotificationHandler.photoOf(payload.senderId) : null;
+    const fields: Record<string, string> = {
+      type: String(payload.type),
+      title: String(data.title ?? ''),
+      body: String(data.body ?? ''),
+      ...(data.conversationId && { conversationId: String(data.conversationId) }),
+      ...(data.planId && { planId: String(data.planId) }),
+      ...(payload.senderId && { senderId: String(payload.senderId) }),
+      ...(payload.senderName && { senderName: String(payload.senderName) }),
+      ...(senderImage && { senderImage }),
+    };
+
     const result = await admin.messaging().sendEachForMulticast({
       tokens,
-      notification: {
-        title: data.title,
-        body: data.body,
-      },
-      data: {
-        type: String(payload.type),
-        ...(data.conversationId && { conversationId: data.conversationId }),
-        ...(data.planId && { planId: String(data.planId) }),
+      data: fields,
+      android: { priority: 'high' },
+      apns: {
+        payload: { aps: { alert: { title: fields.title, body: fields.body }, sound: 'default' } },
       },
     });
 
@@ -50,6 +62,19 @@ export class PushNotificationHandler implements INotificationHandler {
           : null,
       ),
     );
+  }
+
+  /* ***** The sender's main photo, as a full link, or null when they have none. ***** */
+  static async photoOf(userId: string): Promise<string | null> {
+    try {
+      const rows = await AppDataSource.query(
+        'SELECT s3_key FROM user_photos WHERE user_id = $1 AND is_primary = true LIMIT 1',
+        [userId],
+      );
+      return rows[0]?.s3_key ? `${ENV.AWS.CLOUDFRONT.URL}/${rows[0].s3_key}` : null;
+    } catch {
+      return null;
+    }
   }
 
   /* ***** Tokens saved before the fix look like '{"fcmToken":"…"}'. Save the real token instead and

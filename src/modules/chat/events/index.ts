@@ -150,6 +150,8 @@ export class SocketEventHandler {
 
             if (notificationSettings?.isMessageNotificationEnabled)
               await NotificationProducer.produce({
+                senderId: socket.userId,
+                senderName: socket.user.name,
                 recipientId: payload.receiverId,
                 type: NotificationType.MESSAGE,
                 channel: 'push',
