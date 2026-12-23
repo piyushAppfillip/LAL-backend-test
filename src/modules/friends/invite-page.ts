@@ -21,12 +21,13 @@ export async function invitePage(req: Request, res: Response): Promise<void> {
 <meta name="robots" content="noindex">
 <title>${who} invited you to LookAlike</title>
 <style>
+  *{box-sizing:border-box}
   body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:linear-gradient(160deg,#eef0ff,#f8f8fc);color:#1d1d2b;min-height:100vh;display:flex;align-items:center;justify-content:center}
   .card{background:#fff;border-radius:28px;box-shadow:0 10px 40px #5a5ace22;padding:32px 26px;max-width:360px;width:calc(100% - 40px);text-align:center}
   .logo{width:64px;height:64px;border-radius:20px;background:linear-gradient(135deg,#5A5ACE,#4a8fe6);display:flex;align-items:center;justify-content:center;margin:0 auto 18px;color:#fff;font-size:34px}
   h1{font-size:22px;margin:0 0 8px}
   p{color:#6b6b80;margin:0 0 22px;line-height:1.45}
-  .code{font-size:30px;letter-spacing:6px;font-weight:700;background:#f1f1f7;border-radius:16px;padding:14px 0;margin-bottom:22px;color:#4848b4}
+  .code{font-size:30px;letter-spacing:6px;font-weight:700;background:#f1f1f7;border-radius:16px;padding:14px 0 14px 6px;margin-bottom:22px;color:#4848b4}
   a.btn{display:block;text-decoration:none;border-radius:99px;padding:15px 0;font-weight:600;margin-top:10px}
   .main{background:linear-gradient(90deg,#5A5ACE,#4a8fe6);color:#fff}
   .alt{background:#f1f1f7;color:#4848b4}
