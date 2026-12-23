@@ -55,6 +55,57 @@ export const FRIENDS_SUCCESS_MESSAGES = {
   },
 };
 
+export const FRIENDS_INVITE_MESSAGES = {
+  INVITE_FETCHED: {
+    en: 'Invite fetched successfully.',
+    fr: 'Invitation récupérée avec succès.',
+    es: 'Invitación obtenida con éxito.',
+    ar: 'تم جلب الدعوة بنجاح.',
+  },
+  INVITE_USED: {
+    en: 'You are now friends.',
+    fr: 'Vous êtes maintenant amis.',
+    es: 'Ahora son amigos.',
+    ar: 'أنتما الآن صديقان.',
+  },
+  ALREADY_FRIENDS: {
+    en: 'You are already friends.',
+    fr: 'Vous êtes déjà amis.',
+    es: 'Ya son amigos.',
+    ar: 'أنتما صديقان بالفعل.',
+  },
+  NOT_FOUND: {
+    en: 'This invite code is not valid. Check it and try again.',
+    fr: "Ce code d'invitation n'est pas valide. Vérifiez-le et réessayez.",
+    es: 'Este código de invitación no es válido. Revísalo e inténtalo de nuevo.',
+    ar: 'رمز الدعوة هذا غير صالح. تحقق منه وحاول مرة أخرى.',
+  },
+  OWN_CODE: {
+    en: 'This is your own invite code. Share it with a friend.',
+    fr: "C'est votre propre code d'invitation. Partagez-le avec un ami.",
+    es: 'Este es tu propio código de invitación. Compártelo con un amigo.',
+    ar: 'هذا رمز الدعوة الخاص بك. شاركه مع صديق.',
+  },
+  LIMIT: {
+    en: 'You have used a lot of invite codes today. Try again tomorrow.',
+    fr: "Vous avez utilisé beaucoup de codes d'invitation aujourd'hui. Réessayez demain.",
+    es: 'Has usado muchos códigos de invitación hoy. Inténtalo mañana.',
+    ar: 'لقد استخدمت الكثير من رموز الدعوة اليوم. حاول مرة أخرى غدًا.',
+  },
+  HELLO: {
+    en: 'Hi! I joined with your invite 👋',
+    fr: "Salut ! Je me suis inscrit avec ton invitation 👋",
+    es: '¡Hola! Me uní con tu invitación 👋',
+    ar: 'مرحبًا! انضممت بدعوتك 👋',
+  },
+  JOINED_BODY: {
+    en: 'used your invite. You are now friends!',
+    fr: 'a utilisé votre invitation. Vous êtes maintenant amis !',
+    es: 'usó tu invitación. ¡Ahora son amigos!',
+    ar: 'استخدم دعوتك. أنتما الآن صديقان!',
+  },
+};
+
 export const FRIENDS_ERROR_MESSAGES = {
   CANNOT_HELLO_YOURSELF: {
     en: 'You cannot say hi to yourself.',

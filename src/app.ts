@@ -26,6 +26,7 @@ import { authenticate, authorize } from '@/middlewares/auth.middleware';
 import lifestylePreferenceRoutes from '@/modules/lifestyle-preference/route';
 import notificationTokenRoutes from '@/modules/user/notification-tokens/route';
 import friendsRoutes from '@/modules/friends/route';
+import { invitePage } from '@/modules/friends/invite-page';
 import plansRoutes from '@/modules/plans/route';
 import familyRoutes from '@/modules/family/route';
 import lookalikeRoutes from '@/modules/lookalike/route';
@@ -47,6 +48,9 @@ app.use(express.urlencoded({ extended: true }));
 app.get('/health', (_, res) => {
   res.status(200).json({ status: 'ok', environment: ENV.APP.ENVIRONMENT || 'development' });
 });
+
+/* *****   Invite links (public: opened in a browser by people without the app)   ***** */
+app.get('/i/:code', invitePage);
 
 /* *****   Authentication & Authorization   ***** */
 app.use(authenticate);

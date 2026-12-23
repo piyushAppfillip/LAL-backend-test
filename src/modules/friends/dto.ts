@@ -114,3 +114,9 @@ export class SayHelloDto {
   @Length(1, 200, { message: 'message must be 1 to 200 characters' })
   message!: string;
 }
+
+export class RedeemInviteDto {
+  @IsString({ message: 'code must be a string' })
+  @Length(4, 20, { message: 'code must be 4 to 20 characters' })
+  code!: string;
+}

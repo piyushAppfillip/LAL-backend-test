@@ -2,7 +2,13 @@ import { Request, Response } from 'express';
 import { toPage } from './sql';
 import { friendsService } from './service';
 import { HeaderUtil, MessageUtil } from '@/utils';
-import { FRIENDS_SUCCESS_MESSAGES } from './message';
+import { FRIENDS_INVITE_MESSAGES, FRIENDS_SUCCESS_MESSAGES } from './message';
+
+/* ***** The address people reach this server on, for invite links (Render sits behind a proxy). ***** */
+export const publicBaseUrl = (req: Request) => {
+  const proto = String(req.headers['x-forwarded-proto'] ?? req.protocol).split(',')[0].trim();
+  return `${proto}://${req.get('host')}`;
+};
 
 const currentUser = (req: Request) => {
   const user = (req as any).user;
@@ -159,6 +165,30 @@ class FriendsController {
     } catch (error) {
       throw error;
     }
+  }
+
+  async getInvite(req: Request, res: Response): Promise<void> {
+    const userId = (req as any).user?.userId;
+    const languageCode = HeaderUtil.getLanguageCode(req);
+    const result = await friendsService.getInvite(userId, languageCode, publicBaseUrl(req));
+
+    res.status(200).json({
+      message: MessageUtil.getLocalizedMessage(FRIENDS_INVITE_MESSAGES.INVITE_FETCHED, languageCode),
+      result,
+    });
+  }
+
+  async redeemInvite(req: Request, res: Response): Promise<void> {
+    const languageCode = HeaderUtil.getLanguageCode(req);
+    const result = await friendsService.redeemInvite(currentUser(req), req.body.code, languageCode);
+
+    res.status(200).json({
+      message: MessageUtil.getLocalizedMessage(
+        result.alreadyFriends ? FRIENDS_INVITE_MESSAGES.ALREADY_FRIENDS : FRIENDS_INVITE_MESSAGES.INVITE_USED,
+        languageCode,
+      ),
+      result,
+    });
   }
 
   async getHellosLeft(req: Request, res: Response): Promise<void> {

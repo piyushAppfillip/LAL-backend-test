@@ -1,4 +1,4 @@
-import { randomUUID } from 'crypto';
+import { randomInt, randomUUID } from 'crypto';
 import { friendsRepository } from './repo';
 import { NotificationType } from '@/constants';
 import * as UserMapper from '@/modules/user/mapper';
@@ -13,10 +13,17 @@ import { subscriptionService } from '@/modules/subscription/service';
 import { conversationService } from '@/modules/chat/conversation/service';
 import { buildPagination, UUID_REGEX } from './sql';
 import { NotificationProducer } from '@/queues/notification/notification.producer';
-import { FRIENDS_ERROR_MESSAGES, FRIENDS_NOTIFICATION_MESSAGES } from './message';
+import { FRIENDS_ERROR_MESSAGES, FRIENDS_INVITE_MESSAGES, FRIENDS_NOTIFICATION_MESSAGES } from './message';
 import { FriendFeedQuery, FriendPreferences, FriendPrompt, FriendRequestBox } from './types';
 
 const FREE_HELLOS_PER_DAY = 5;
+
+/* ***** Invite codes: 6 characters with no look-alike letters (no 0/O, 1/I/L). ***** */
+const INVITE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+const INVITE_LENGTH = 6;
+const INVITE_CODE_REGEX = /^[A-Z0-9]{4,12}$/;
+const INVITE_USES_PER_DAY = 20;
+export const normalizeInviteCode = (code: unknown) => String(code ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '');
 const HELLO_WINDOW_HOURS = 24;
 
 const PREFERENCE_KEYS: (keyof FriendPreferences)[] = [
@@ -218,6 +225,133 @@ class FriendsService {
     await this.notifyHello(sender, receiverId);
 
     return { request: this.buildRequestResponse(request) };
+  }
+
+  /* --------------------------------------------------------------------------
+   * PUBLIC METHODS - Invites
+   * -------------------------------------------------------------------------- */
+
+  /* ***** My code (made on first use), my link and who joined with it. ***** */
+  async getInvite(userId: string, languageCode: string, baseUrl: string) {
+    const invite = (await friendsRepository.findInviteByUserId(userId)) ?? (await this.createInvite(userId));
+    const uses = await friendsRepository.findInviteUses(userId);
+    const people = await this.findPublicUsersMap(uses.map((u) => u.inviteeId), languageCode);
+
+    return {
+      code: invite.code,
+      link: `${baseUrl}/i/${invite.code}`,
+      joined: uses
+        .map((u) => ({ user: people.get(u.inviteeId) ?? null, since: u.since }))
+        .filter((u) => u.user),
+    };
+  }
+
+  /* ***** Someone types (or opens a link with) a friend's code: they become friends straight away. ***** */
+  async redeemInvite(me: CurrentUser, rawCode: string, languageCode: string) {
+    const code = normalizeInviteCode(rawCode);
+    const notFound = () =>
+      new NotFoundException(MessageUtil.getLocalizedMessage(FRIENDS_INVITE_MESSAGES.NOT_FOUND, languageCode));
+
+    if (!INVITE_CODE_REGEX.test(code)) throw notFound();
+
+    /* ***** Stops anyone guessing codes ***** */
+    const usedToday = await friendsRepository.countInviteUsesSince(me.id, 24);
+    if (usedToday >= INVITE_USES_PER_DAY) {
+      throw new BadRequestException(MessageUtil.getLocalizedMessage(FRIENDS_INVITE_MESSAGES.LIMIT, languageCode));
+    }
+
+    const invite = await friendsRepository.findInviteByCode(code);
+    if (!invite) throw notFound();
+
+    const inviterId = invite.userId;
+    if (inviterId === me.id) {
+      throw new BadRequestException(MessageUtil.getLocalizedMessage(FRIENDS_INVITE_MESSAGES.OWN_CODE, languageCode));
+    }
+
+    /* ***** Blocked, removed or suspended: the code looks like a wrong one ***** */
+    const { exists, visible } = await friendsRepository.findUserVisibility(me.id, inviterId);
+    if (!exists || !visible) throw notFound();
+
+    const people = await this.findPublicUsersMap([inviterId], languageCode);
+    const friend = people.get(inviterId) ?? null;
+
+    const mine = await friendsRepository.findRequest(me.id, inviterId);
+    const theirs = await friendsRepository.findRequest(inviterId, me.id);
+    const done = [mine, theirs].find((r) => r?.status === 'accepted');
+
+    if (done) {
+      await friendsRepository.saveInviteUse(inviterId, me.id);
+      return { alreadyFriends: true, friend, conversationId: done.conversationId };
+    }
+
+    /* ***** Open (or reuse) the chat ***** */
+    const conversation = await conversationService.createConversation(me.id, { recipientId: inviterId });
+    const conversationId: string = conversation.conversationId;
+    const hello = MessageUtil.getLocalizedMessage(FRIENDS_INVITE_MESSAGES.HELLO, languageCode);
+
+    if (theirs?.status === 'pending') {
+      /* ***** They had already said hi to me: that hello starts the chat ***** */
+      await friendsRepository.markAcceptedByInvite(theirs.id);
+      await friendsRepository.updateConversationId(theirs.id, conversationId);
+      await this.saveChatMessage(conversationId, inviterId, me.id, theirs.message);
+    } else if (mine) {
+      /* ***** My earlier hello (waiting, or declined) becomes the friendship ***** */
+      await friendsRepository.markAcceptedByInvite(mine.id);
+      await friendsRepository.updateConversationId(mine.id, conversationId);
+      await this.saveChatMessage(conversationId, me.id, inviterId, mine.status === 'pending' ? mine.message : hello);
+    } else {
+      const request = await friendsRepository.createAcceptedInviteRequest(me.id, inviterId, hello);
+      await friendsRepository.updateConversationId(request.id, conversationId);
+      await this.saveChatMessage(conversationId, me.id, inviterId, hello);
+    }
+
+    await friendsRepository.saveInviteUse(inviterId, me.id);
+    await this.notifyInviteUsed(me, inviterId, conversationId);
+
+    return { alreadyFriends: false, friend, conversationId };
+  }
+
+  /* ***** For the public invite page. ***** */
+  async getInviterFirstName(rawCode: string): Promise<string | null> {
+    const code = normalizeInviteCode(rawCode);
+    if (!INVITE_CODE_REGEX.test(code)) return null;
+    return friendsRepository.findInviterFirstName(code);
+  }
+
+  private async createInvite(userId: string) {
+    for (let i = 0; i < 8; i++) {
+      const code = Array.from({ length: INVITE_LENGTH }, () => INVITE_ALPHABET[randomInt(INVITE_ALPHABET.length)]).join('');
+      const made = await friendsRepository.createInvite(userId, code);
+      if (made) return made;
+      /* ***** Another request made this user's code at the same moment ***** */
+      const existing = await friendsRepository.findInviteByUserId(userId);
+      if (existing) return existing;
+    }
+    throw new Error('Could not make an invite code');
+  }
+
+  private async notifyInviteUsed(invitee: CurrentUser, inviterId: string, conversationId: string) {
+    try {
+      const settings = await userService.getNotificationSettingsOfUser(inviterId);
+      if (settings && settings.isMatchNotificationEnabled === false) return;
+
+      const lang = settings?.preferredLang || 'en';
+
+      await NotificationProducer.produce({
+        senderId: invitee.id,
+        senderName: invitee.name,
+        recipientId: inviterId,
+        type: NotificationType.FRIEND_ACCEPTED,
+        channel: 'both',
+        data: {
+          conversationId,
+          title: `${invitee.name}`,
+          body: `${invitee.name} ${MessageUtil.getLocalizedMessage(FRIENDS_INVITE_MESSAGES.JOINED_BODY, lang)}`,
+        },
+      });
+    } catch (error) {
+      console.error('Failed to queue invite notification:', error);
+    }
   }
 
   async getHellosLeft(userId: string): Promise<{ left: number | null }> {

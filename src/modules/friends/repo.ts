@@ -1,17 +1,21 @@
 import { Repository } from 'typeorm';
 import { ENV } from '@/config/env.config';
 import { AppDataSource } from '@/config/data-source';
-import { FriendProfile, FriendRequest } from './model';
+import { FriendInvite, FriendInviteUse, FriendProfile, FriendRequest } from './model';
 import { haversineKmSql, PAGE_SIZE, visibleUserSql } from './sql';
 import { FriendFeedQuery, FriendPreferences, FriendPrompt, FriendRequestBox } from './types';
 
 class FriendsRepository {
   private profileRepository: Repository<FriendProfile>;
   private requestRepository: Repository<FriendRequest>;
+  private inviteRepository: Repository<FriendInvite>;
+  private inviteUseRepository: Repository<FriendInviteUse>;
 
   constructor() {
     this.profileRepository = AppDataSource.getRepository(FriendProfile);
     this.requestRepository = AppDataSource.getRepository(FriendRequest);
+    this.inviteRepository = AppDataSource.getRepository(FriendInvite);
+    this.inviteUseRepository = AppDataSource.getRepository(FriendInviteUse);
   }
 
   /* --------------------------------------------------------------------------
@@ -321,6 +325,7 @@ class FriendsRepository {
         SELECT COUNT(*)::int AS "count"
         FROM friend_requests
         WHERE sender_id = $1
+          AND via_invite = false
           AND created_at > NOW() - make_interval(hours => $2::int)
       `,
       [senderId, hours],
@@ -356,6 +361,110 @@ class FriendsRepository {
 
   async updateConversationId(id: string, conversationId: string): Promise<void> {
     await this.requestRepository.update({ id }, { conversationId });
+  }
+
+  /* ***** An invite turns an earlier hello (pending or declined) into a friendship. ***** */
+  async markAcceptedByInvite(id: string): Promise<void> {
+    await this.requestRepository
+      .createQueryBuilder()
+      .update(FriendRequest)
+      .set({ status: 'accepted', viaInvite: true, respondedAt: () => 'NOW()' })
+      .where('id = :id', { id })
+      .execute();
+  }
+
+  async createAcceptedInviteRequest(senderId: string, receiverId: string, message: string) {
+    const request = this.requestRepository.create({
+      senderId,
+      receiverId,
+      message,
+      status: 'accepted',
+      viaInvite: true,
+      respondedAt: new Date(),
+    });
+    return this.requestRepository.save(request);
+  }
+
+  /* --------------------------------------------------------------------------
+   * INVITES
+   * -------------------------------------------------------------------------- */
+
+  async findInviteByUserId(userId: string): Promise<FriendInvite | null> {
+    return this.inviteRepository.findOne({ where: { userId } });
+  }
+
+  async findInviteByCode(code: string): Promise<FriendInvite | null> {
+    return this.inviteRepository.findOne({ where: { code } });
+  }
+
+  /* ***** null when the code is taken (try another) or this user got one at the same moment. ***** */
+  async createInvite(userId: string, code: string): Promise<FriendInvite | null> {
+    const rows = await AppDataSource.query(
+      `
+        INSERT INTO friend_invites (user_id, code)
+        VALUES ($1, $2)
+        ON CONFLICT DO NOTHING
+        RETURNING user_id AS "userId", code
+      `,
+      [userId, code],
+    );
+    return rows[0] ?? null;
+  }
+
+  async saveInviteUse(inviterId: string, inviteeId: string): Promise<void> {
+    await AppDataSource.query(
+      `
+        INSERT INTO friend_invite_uses (inviter_id, invitee_id)
+        VALUES ($1, $2)
+        ON CONFLICT (inviter_id, invitee_id) DO NOTHING
+      `,
+      [inviterId, inviteeId],
+    );
+  }
+
+  async countInviteUsesSince(inviteeId: string, hours: number): Promise<number> {
+    const rows = await AppDataSource.query(
+      `
+        SELECT COUNT(*)::int AS "count"
+        FROM friend_invite_uses
+        WHERE invitee_id = $1
+          AND created_at > NOW() - make_interval(hours => $2::int)
+      `,
+      [inviteeId, hours],
+    );
+    return rows[0]?.count ?? 0;
+  }
+
+  /* ***** People who joined with my code and can still be seen (not blocked, removed or suspended). ***** */
+  async findInviteUses(inviterId: string): Promise<{ inviteeId: string; since: Date }[]> {
+    return AppDataSource.query(
+      `
+        SELECT fiu.invitee_id AS "inviteeId", fiu.created_at AS "since"
+        FROM friend_invite_uses fiu
+        JOIN users u ON u.id = fiu.invitee_id
+        WHERE fiu.inviter_id = $1
+          AND ${visibleUserSql('u', '$1')}
+        ORDER BY fiu.created_at DESC
+        LIMIT 100
+      `,
+      [inviterId],
+    );
+  }
+
+  /* ***** For the public invite page: the first name of the code's owner, or null. ***** */
+  async findInviterFirstName(code: string): Promise<string | null> {
+    const rows = await AppDataSource.query(
+      `
+        SELECT u.full_name AS "fullName"
+        FROM friend_invites fi
+        JOIN users u ON u.id = fi.user_id
+        WHERE fi.code = $1 AND u.role_id = 2 AND u.is_suspended = false
+        LIMIT 1
+      `,
+      [code],
+    );
+    const name = String(rows[0]?.fullName ?? '').trim();
+    return name ? name.split(/\s+/)[0] : null;
   }
 
   async findPendingRequestsPage(userId: string, box: FriendRequestBox, page: number) {

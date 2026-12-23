@@ -79,4 +79,52 @@ export class FriendRequest {
 
   @Column({ name: 'responded_at', type: 'timestamptz', nullable: true })
   respondedAt!: Date | null;
+
+  /* ***** Made by an invite code: friends straight away, and not counted as a daily hello. ***** */
+  @Column({ name: 'via_invite', type: 'boolean', default: false })
+  viaInvite!: boolean;
+}
+
+/* ***** Each user's own invite code, made the first time they open "Invite a friend". ***** */
+@Entity('friend_invites')
+export class FriendInvite {
+  @PrimaryColumn('uuid', { name: 'user_id' })
+  userId!: string;
+
+  @OneToOne(() => User, { onDelete: 'CASCADE', nullable: false })
+  @JoinColumn({ name: 'user_id' })
+  user!: User;
+
+  @Column({ name: 'code', type: 'varchar', length: 12, unique: true })
+  code!: string;
+
+  @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
+  createdAt!: Date;
+}
+
+/* ***** Who used whose code. One row per pair, so "Joined with your invite" lists each person once. ***** */
+@Entity('friend_invite_uses')
+@Unique(['inviterId', 'inviteeId'])
+@Index('idx_friend_invite_uses_inviter', ['inviterId', 'createdAt'])
+@Index('idx_friend_invite_uses_invitee', ['inviteeId', 'createdAt'])
+export class FriendInviteUse {
+  @PrimaryGeneratedColumn('uuid', { name: 'id' })
+  id!: string;
+
+  @Column('uuid', { name: 'inviter_id' })
+  inviterId!: string;
+
+  @ManyToOne(() => User, { onDelete: 'CASCADE', nullable: false })
+  @JoinColumn({ name: 'inviter_id' })
+  inviter!: User;
+
+  @Column('uuid', { name: 'invitee_id' })
+  inviteeId!: string;
+
+  @ManyToOne(() => User, { onDelete: 'CASCADE', nullable: false })
+  @JoinColumn({ name: 'invitee_id' })
+  invitee!: User;
+
+  @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
+  createdAt!: Date;
 }

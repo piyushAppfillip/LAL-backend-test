@@ -25,7 +25,7 @@ import { Conversation } from '@/modules/chat/conversation/model';
 import { DatingPreference } from '@/modules/dating-preference/model';
 import { LifestylePreference } from '@/modules/lifestyle-preference/model';
 import { NotificationToken } from '@/modules/user/notification-tokens/model';
-import { FriendProfile, FriendRequest } from '@/modules/friends/model';
+import { FriendProfile, FriendRequest, FriendInvite, FriendInviteUse } from '@/modules/friends/model';
 import { Plan, PlanMember, PlanHidden, PlanMessage } from '@/modules/plans/model';
 import { FamilyMember, FamilyPair } from '@/modules/family/model';
 import { FaceScan } from '@/modules/lookalike/model';
@@ -63,6 +63,8 @@ export const AppDataSource = new DataSource({
     Subscription,
     FriendProfile,
     FriendRequest,
+    FriendInvite,
+    FriendInviteUse,
     Plan,
     PlanMember,
     PlanHidden,
