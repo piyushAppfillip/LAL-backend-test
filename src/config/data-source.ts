@@ -22,6 +22,8 @@ import { RemovedUser } from '@/modules/removed-user/model';
 import { Notification } from '@/modules/notification/model';
 import { Subscription } from '@/modules/subscription/model';
 import { SubscriptionEvent } from '@/modules/subscription/event-model';
+import { SupportMessage } from '@/modules/customer-support/model';
+import { PushLog } from '@/queues/notification/push-log';
 import { Conversation } from '@/modules/chat/conversation/model';
 import { DatingPreference } from '@/modules/dating-preference/model';
 import { LifestylePreference } from '@/modules/lifestyle-preference/model';
@@ -63,6 +65,8 @@ export const AppDataSource = new DataSource({
     Report,
     Subscription,
     SubscriptionEvent,
+    SupportMessage,
+    PushLog,
     FriendProfile,
     FriendRequest,
     FriendInvite,

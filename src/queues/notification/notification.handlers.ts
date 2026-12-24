@@ -5,6 +5,7 @@ import { notificationService } from '@/modules/notification/service';
 import { notificationTokenService } from '@/modules/user/notification-tokens/service';
 import { AppDataSource } from '@/config/data-source';
 import { ENV } from '@/config/env.config';
+import { logPush } from './push-log';
 
 export interface INotificationHandler {
   handle(payload: NotificationPayload): Promise<void>;
@@ -19,6 +20,7 @@ export class PushNotificationHandler implements INotificationHandler {
 
     if (!tokens.length) {
       console.log(`⚠️ No FCM tokens for user ${recipientId}, skipping push`);
+      await logPush({ userId: recipientId, type: String(payload.type), devices: 0, errors: 'no_device' });
       return;
     }
 
@@ -36,13 +38,27 @@ export class PushNotificationHandler implements INotificationHandler {
       ...(senderImage && { senderImage }),
     };
 
-    const result = await admin.messaging().sendEachForMulticast({
+    let result;
+    try {
+      result = await admin.messaging().sendEachForMulticast({
       tokens,
       data: fields,
       android: { priority: 'high' },
       apns: {
         payload: { aps: { alert: { title: fields.title, body: fields.body }, sound: 'default' } },
       },
+    });
+    } catch (err: any) {
+      await logPush({ userId: recipientId, type: String(payload.type), devices: tokens.length, failed: tokens.length, errors: String(err?.code || err?.message || 'send_failed') });
+      throw err;
+    }
+    await logPush({
+      userId: recipientId,
+      type: String(payload.type),
+      devices: tokens.length,
+      delivered: result.successCount,
+      failed: result.failureCount,
+      errors: [...new Set(result.responses.filter((r) => !r.success).map((r) => r.error?.code || 'unknown'))].join(',') || null,
     });
 
     /* ***** Firebase answers per device: log what it said, so a push that never arrives can be traced. ***** */

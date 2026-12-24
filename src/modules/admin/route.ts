@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { adminController } from './controller';
 import { AnnouncementDto, PromptDto } from './dto';
+import { SupportReplyDTO } from '@/modules/customer-support/dto';
 import { validateDTO } from '@/middlewares/global.middleware';
 
 const router = Router();
@@ -22,6 +23,16 @@ router.patch('/plan/:planId/cancel', adminController.cancelPlan);
 /* *****  Subscriptions and revenue  ***** */
 router.get('/subscription/all', adminController.getSubscribers);
 router.get('/subscription/summary', adminController.getSubscriptionSummary);
+
+/* *****  Friend invites, blocks, push notifications  ***** */
+router.get('/invite/all', adminController.getInvites);
+router.get('/block/all', adminController.getBlocks);
+router.get('/push/summary', adminController.getPushes);
+
+/* *****  Support messages from the app  ***** */
+router.get('/support/all', adminController.getSupportMessages);
+router.patch('/support/:id/status', adminController.setSupportStatus);
+router.post('/support/:id/reply', validateDTO(SupportReplyDTO), adminController.replySupport);
 
 /* *****  Announcements  ***** */
 router.post('/announcement', validateDTO(AnnouncementDto), adminController.addAnnouncement);

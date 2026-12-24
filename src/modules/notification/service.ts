@@ -214,6 +214,15 @@ class NotificationService {
             )}`.trim(),
         });
 
+      /* ***** Admin answered a Help message: the reply is shown as written. ***** */
+      case NotificationType.SUPPORT_REPLY: {
+        const TITLE: Record<string, string> = { en: 'Reply from support', fr: 'Réponse du support', es: 'Respuesta de soporte', ar: 'رد من الدعم' };
+        return this.buildMultilingualContent({
+          titleBuilder: (lang) => TITLE[lang] ?? TITLE.en,
+          descriptionBuilder: () => String(data.description ?? ''),
+        });
+      }
+
       default:
         throw new Error(`Unsupported notification type: ${data.type}`);
     }

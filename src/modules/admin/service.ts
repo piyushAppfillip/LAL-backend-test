@@ -2,6 +2,9 @@ import { randomUUID } from 'crypto';
 import { MembershipStatus } from '@/modules/user/enums';
 import { AdminMode, AdminPlanStatus, adminInsights } from './insights';
 import { RevenuePeriod, SubscriberStatus, adminMoney } from './money';
+import { adminCommunity } from './community';
+import { SupportStatus } from '@/modules/customer-support/model';
+import { customerSupportService } from '@/modules/customer-support/service';
 import { plansService } from '@/modules/plans/service';
 import { EntityManager } from 'typeorm';
 import { GoogleTranslateUtil } from '@/utils';
@@ -36,6 +39,30 @@ class AdminService {
     return adminMoney.findSubscribers(filters);
   }
 
+  async getInvites(filters: { page: number; search?: string }) {
+    return adminCommunity.findInvites(filters);
+  }
+
+  async getBlocks(filters: { page: number; search?: string; active?: boolean }) {
+    return adminCommunity.findBlocks(filters);
+  }
+
+  async getPushes() {
+    return adminCommunity.findPushes();
+  }
+
+  async getSupportMessages(filters: { page: number; search?: string; status?: SupportStatus }) {
+    return customerSupportService.adminList(filters);
+  }
+
+  async setSupportStatus(id: string, status: SupportStatus) {
+    return customerSupportService.adminSetStatus(id, status);
+  }
+
+  async replySupport(id: string, message: string, adminName?: string) {
+    return customerSupportService.adminReply(id, message, adminName ?? 'Admin');
+  }
+
   async getSubscriptionSummary(opts: { includeTest?: boolean; period?: RevenuePeriod }) {
     return adminMoney.findSummary(opts);
   }
@@ -43,7 +70,8 @@ class AdminService {
   async getUserDetail(userId: string) {
     const user = await adminInsights.findUserDetail(userId);
     if (!user) throw new BadRequestException('User not found');
-    return { ...user, payments: await adminMoney.findUserPayments(userId) };
+    const [payments, extras] = await Promise.all([adminMoney.findUserPayments(userId), adminCommunity.findUserExtras(userId)]);
+    return { ...user, payments, extras };
   }
 
   /* ***** Unsuspend from the user page, where there may be no report to close. ***** */

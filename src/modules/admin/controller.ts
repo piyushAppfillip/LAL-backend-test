@@ -3,6 +3,7 @@ import { adminService } from './service';
 import { MEMBERSHIP_STATUSES, MembershipStatus } from '@/modules/user/enums';
 import { ADMIN_MODES, AdminMode, AdminPlanStatus, PLAN_STATUSES } from './insights';
 import { REVENUE_PERIODS, RevenuePeriod, SUBSCRIBER_STATUSES, SubscriberStatus } from './money';
+import { SUPPORT_STATUSES, SupportStatus } from '@/modules/customer-support/model';
 
 const flag = (v?: string) => (v === 'true' ? true : v === 'false' ? false : undefined);
 const period = (v?: string) => (REVENUE_PERIODS.includes(v as RevenuePeriod) ? (v as RevenuePeriod) : undefined);
@@ -79,6 +80,53 @@ class AdminController {
     if (!UUID.test(userId)) return badId(res);
     const result = await adminService.unsuspendUserOnly(userId);
     res.status(200).json({ message: 'User unsuspended', result });
+  }
+
+  async getInvites(req: Request, res: Response) {
+    const q = req.query as Record<string, string | undefined>;
+    const result = await adminService.getInvites({ page: Math.max(1, Number(q.page) || 1), search: q.search ? String(q.search).slice(0, 100) : undefined });
+    res.status(200).json({ message: 'Invites retrieved successfully', result });
+  }
+
+  async getBlocks(req: Request, res: Response) {
+    const q = req.query as Record<string, string | undefined>;
+    const result = await adminService.getBlocks({
+      page: Math.max(1, Number(q.page) || 1),
+      search: q.search ? String(q.search).slice(0, 100) : undefined,
+      active: flag(q.active),
+    });
+    res.status(200).json({ message: 'Blocks retrieved successfully', result });
+  }
+
+  async getPushes(_req: Request, res: Response) {
+    const result = await adminService.getPushes();
+    res.status(200).json({ message: 'Push notifications retrieved successfully', result });
+  }
+
+  async getSupportMessages(req: Request, res: Response) {
+    const q = req.query as Record<string, string | undefined>;
+    const result = await adminService.getSupportMessages({
+      page: Math.max(1, Number(q.page) || 1),
+      search: q.search ? String(q.search).slice(0, 100) : undefined,
+      status: SUPPORT_STATUSES.includes(q.status as SupportStatus) ? (q.status as SupportStatus) : undefined,
+    });
+    res.status(200).json({ message: 'Support messages retrieved successfully', result });
+  }
+
+  async setSupportStatus(req: Request, res: Response) {
+    const id = String(req.params.id);
+    if (!UUID.test(id)) return badId(res);
+    const status = req.body?.status;
+    if (!SUPPORT_STATUSES.includes(status)) return res.status(400).json({ message: 'Invalid status' });
+    const result = await adminService.setSupportStatus(id, status);
+    res.status(200).json({ message: 'Support message updated', result });
+  }
+
+  async replySupport(req: Request, res: Response) {
+    const id = String(req.params.id);
+    if (!UUID.test(id)) return badId(res);
+    const result = await adminService.replySupport(id, String(req.body.message), (req as any).user?.name);
+    res.status(200).json({ message: 'Reply sent', result });
   }
 
   async getSubscribers(req: Request, res: Response) {

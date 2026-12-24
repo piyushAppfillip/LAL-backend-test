@@ -27,6 +27,7 @@ export enum NotificationType {
   FRIEND_ACCEPTED = 'friend_accepted',
   PLAN_JOINED = 'plan_joined',
   PLAN_CANCELLED = 'plan_cancelled',
+  SUPPORT_REPLY = 'support_reply',
 }
 
 export enum PreferredLanguage {

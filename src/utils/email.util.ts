@@ -68,4 +68,28 @@ export class EmailUtil {
       html: buildCustomerSupportEmailHtml({ userMessage }),
     });
   }
+
+  /*
+   ***** Reply from the admin panel to a support message *****
+   */
+  static async sendSupportReplyEmail(
+    userName: string,
+    userEmail: string,
+    reply: string,
+    original: string,
+  ): Promise<void> {
+    const esc = (s: string) =>
+      String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] as string);
+    const para = (s: string) => esc(s).replace(/\n/g, '<br>');
+    await transporter.sendMail({
+      from: `${this.APP_NAME} <${ENV.SMTP.USER}>`,
+      to: `${userName} <${userEmail}>`,
+      replyTo: ENV.SMTP.SUPPORT_EMAIL,
+      subject: `${this.APP_NAME} – Reply to your message`,
+      html: `<div style="font-family:Arial,sans-serif;font-size:15px;line-height:1.5;color:#222;max-width:560px">
+        <p>Hi ${esc(userName)},</p><p>${para(reply)}</p><p>— The ${esc(this.APP_NAME)} team</p>
+        <hr style="border:none;border-top:1px solid #ddd;margin:24px 0">
+        <p style="color:#777;font-size:13px">You wrote:<br>${para(original)}</p></div>`,
+    });
+  }
 }
