@@ -3,7 +3,7 @@ import { MessageUtil } from './message.util';
 import { BadRequestException } from '@/exceptions';
 import { EmailUtil } from './email.util';
 import { OtpAction } from '@/constants';
-import { TEST_OTP } from '@/config/email.config';
+import { fixedOtpFor } from '@/config/email.config';
 
 /* ***** Tries per code, and codes per email and action each hour. Without these a code can be guessed. ***** */
 const MAX_TRIES = 5;
@@ -44,8 +44,9 @@ export const OTP_ERROR_MESSAGES = {
 };
 
 export class OtpUtil {
-  static generate(): string {
-    if (TEST_OTP) return TEST_OTP;
+  static generate(email: string): string {
+    const fixed = fixedOtpFor(email);
+    if (fixed) return fixed;
     return Math.floor(100000 + Math.random() * 900000).toString();
   }
 
@@ -56,7 +57,7 @@ export class OtpUtil {
       );
     }
 
-    const otp = OtpUtil.generate();
+    const otp = OtpUtil.generate(email);
     await OtpCache.setOtp(email, action, otp);
 
     try {

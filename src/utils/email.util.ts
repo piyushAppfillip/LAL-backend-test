@@ -1,6 +1,6 @@
 import { OtpAction } from '@/constants';
 import { ENV } from '@/config/env.config';
-import { transporter } from '@/config/email.config';
+import { mailer } from '@/config/email.config';
 import { buildOtpEmailHtml, buildCustomerSupportEmailHtml } from './email-template.util';
 
 export class EmailUtil {
@@ -38,7 +38,7 @@ export class EmailUtil {
 
     const expiryMinutes = Math.floor(expiryMap[action] / 60);
 
-    await transporter.sendMail({
+    await mailer.send({
       from: `${this.APP_NAME} <${ENV.SMTP.USER}>`,
       to: email,
       subject: subjectMap[action],
@@ -60,7 +60,7 @@ export class EmailUtil {
   ): Promise<void> {
     console.log(`Sending customer support email from: ${userEmail}`);
 
-    await transporter.sendMail({
+    await mailer.send({
       from: `${this.APP_NAME} <${ENV.SMTP.USER}>`,
       to: ENV.SMTP.SUPPORT_EMAIL,
       replyTo: `${userName} <${userEmail}>`,
@@ -81,7 +81,7 @@ export class EmailUtil {
     const esc = (s: string) =>
       String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] as string);
     const para = (s: string) => esc(s).replace(/\n/g, '<br>');
-    await transporter.sendMail({
+    await mailer.send({
       from: `${this.APP_NAME} <${ENV.SMTP.USER}>`,
       to: `${userName} <${userEmail}>`,
       replyTo: ENV.SMTP.SUPPORT_EMAIL,

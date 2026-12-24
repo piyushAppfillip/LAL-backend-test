@@ -9,7 +9,7 @@ import app from '@/app';
 import '@/config/sentry.config';
 import { ENV } from '@/config/env.config';
 import { MessageConsumer } from '@/queues/message';
-import { EMAIL_DRY_RUN, TEST_OTP, transporter } from './config/email.config';
+import { EMAIL_DRY_RUN, REAL_EMAIL, TEST_OTP, mailer } from './config/email.config';
 import { AppDataSource } from '@/config/data-source';
 import { connectRedis } from '@/config/redis.config';
 import { subscriptionEvents } from '@/modules/subscription/events';
@@ -42,13 +42,18 @@ const startServer = async () => {
   console.log('🚀 Socket Initialized');
 
   /* ─────────────────────────────── Nodemailer ─────────────────────────────── */
-  if (TEST_OTP) {
+  if (TEST_OTP && !REAL_EMAIL) {
     console.warn(`⚠️  TEST_OTP is on: every code is ${TEST_OTP} and no email is sent. Test servers only.`);
   } else if (EMAIL_DRY_RUN) {
     console.log('✉️  EMAIL_DRY_RUN is on: emails are logged, not sent');
   } else {
-    await transporter.verify();
-    console.log('🚀 Nodemailer is ready');
+    if (TEST_OTP) console.warn(`⚠️  TEST_OTP is on for test addresses only (code ${TEST_OTP}). Test servers only.`);
+    try {
+      await mailer.verify();
+      console.log(`🚀 Email is ready (${mailer.mode})`);
+    } catch (e) {
+      console.error(`❌ Email is not working (${mailer.mode}): ${(e as Error).message}`);
+    }
   }
 
   /* ─────────────────────────────── Consumers ─────────────────────────────── */
