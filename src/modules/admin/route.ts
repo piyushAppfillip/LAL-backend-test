@@ -19,6 +19,10 @@ router.patch('/user/:userId/unsuspend/:reportId', adminController.unsuspendUser)
 router.get('/plan/all', adminController.getPlans);
 router.patch('/plan/:planId/cancel', adminController.cancelPlan);
 
+/* *****  Subscriptions and revenue  ***** */
+router.get('/subscription/all', adminController.getSubscribers);
+router.get('/subscription/summary', adminController.getSubscriptionSummary);
+
 /* *****  Announcements  ***** */
 router.post('/announcement', validateDTO(AnnouncementDto), adminController.addAnnouncement);
 router.get('/announcement/all', adminController.getAnnouncements);

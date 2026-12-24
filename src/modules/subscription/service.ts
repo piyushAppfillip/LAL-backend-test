@@ -8,6 +8,7 @@ import { BadRequestException } from '@/exceptions';
 import { AppDataSource } from '@/config/data-source';
 import { DeepPartial, EntityManager } from 'typeorm';
 import { Platform, SubscriptionStatus } from './enums';
+import { subscriptionEvents } from './events';
 import { SubscriptionWebhookFactory } from './webhooks/factory';
 import { InAppPurchaseFactory } from './in-app-purchase/factory';
 import { CancelSubscriptionDto, UpdateIsFreeTrialModalShownDto } from './dto';
@@ -23,7 +24,9 @@ interface PurchaseInput {
 
 class SubscriptionService {
   async purchase(userId: string, data: PurchaseInput, languageCode: string): Promise<Subscription> {
-    return this.executeTransaction(async (manager: EntityManager) => {
+    /* ***** Saved after the transaction commits, so a history problem never undoes a purchase. ***** */
+    let after: (() => Promise<void>) | null = null;
+    const saved = await this.executeTransaction(async (manager: EntityManager) => {
       const inAppPurchase = InAppPurchaseFactory.get(data.platform);
 
       const validated = await inAppPurchase.verifySubscription({
@@ -83,8 +86,15 @@ class SubscriptionService {
           },
         });
 
-        return subscriptionRepository.save({
+        const samePeriod =
+          existing.billingCycleEnd &&
+          validated.billingCycleEnd &&
+          new Date(existing.billingCycleEnd).getTime() === new Date(validated.billingCycleEnd).getTime();
+        const renewal = samePeriod ? null : await subscriptionEvents.renewalType(existing);
+
+        const again = await subscriptionRepository.save({
           ...existing,
+          ...(renewal === 'trial_converted' ? { isTrial: false } : {}),
           status: SubscriptionStatus.ACTIVE,
           latestReceipt: data.receipt ?? null,
           purchaseToken: data.purchaseToken ?? null,
@@ -92,6 +102,11 @@ class SubscriptionService {
           billingCycleEnd: validated.billingCycleEnd,
           metadata: validated.rawResponse,
         });
+        after = () =>
+          renewal
+            ? subscriptionEvents.record(again, renewal, { raw: validated.rawResponse, periodStart: validated.billingCycleStart })
+            : subscriptionEvents.record(again, 'reactivated');
+        return again;
       }
 
       await userRepository.updateIsOnboardedById(userId, manager);
@@ -112,7 +127,7 @@ class SubscriptionService {
         },
       });
 
-      return subscriptionRepository.save(
+      const created = await subscriptionRepository.save(
         {
           user: { id: userId } as DeepPartial<any>,
           productId: data.productId,
@@ -131,7 +146,16 @@ class SubscriptionService {
         },
         manager,
       );
+      after = () =>
+        subscriptionEvents.record(created, validated.isTrial ? 'trial_started' : 'started', {
+          raw: validated.rawResponse,
+          at: validated.billingCycleStart ?? new Date(),
+          periodStart: validated.billingCycleStart,
+        });
+      return created;
     });
+    if (after) await (after as () => Promise<void>)();
+    return saved;
   }
 
   async cancel(userId: string, dto: CancelSubscriptionDto): Promise<Subscription> {
@@ -157,7 +181,9 @@ class SubscriptionService {
     subscription.autoRenewStatus = false;
     subscription.cancelledAt = new Date();
 
-    return subscriptionRepository.save(subscription);
+    const saved = await subscriptionRepository.save(subscription);
+    await subscriptionEvents.record(saved, 'cancelled');
+    return saved;
   }
 
   async updateIsTrialModalShownByUserId(userId: string, data: UpdateIsFreeTrialModalShownDto) {
@@ -177,8 +203,9 @@ class SubscriptionService {
   /* ***** Test servers only (TEST_PURCHASES=true): an active subscription with no store behind it.
    * Ends any earlier test subscription first, so there is one at a time. ***** */
   async testPurchase(userId: string, plan: 'monthly' | 'yearly'): Promise<Subscription> {
-    return this.executeTransaction(async (manager: EntityManager) => {
-      await this.endTestSubscriptions(userId, manager);
+    let ended: Subscription[] = [];
+    const sub = await this.executeTransaction(async (manager: EntityManager) => {
+      ended = await this.endTestSubscriptions(userId, manager);
       const start = new Date();
       const end = new Date(start);
       if (plan === 'yearly') end.setFullYear(end.getFullYear() + 1);
@@ -198,13 +225,30 @@ class SubscriptionService {
         metadata: { test: true },
       });
     });
+    for (const e of ended) await subscriptionEvents.record(e, 'expired');
+    await subscriptionEvents.record(sub, 'started', { at: sub.billingCycleStart, periodStart: sub.billingCycleStart });
+    return sub;
   }
 
   async testCancel(userId: string) {
-    return this.executeTransaction((manager: EntityManager) => this.endTestSubscriptions(userId, manager));
+    const ended = await this.executeTransaction((manager: EntityManager) => this.endTestSubscriptions(userId, manager));
+    for (const e of ended) {
+      await subscriptionEvents.record(e, 'cancelled');
+      await subscriptionEvents.record(e, 'expired');
+    }
+    return ended;
   }
 
-  private async endTestSubscriptions(userId: string, manager: EntityManager) {
+  /* ***** Ends the test subscriptions and returns them (for the history). ***** */
+  private async endTestSubscriptions(userId: string, manager: EntityManager): Promise<Subscription[]> {
+    const live = await manager
+      .getRepository(Subscription)
+      .createQueryBuilder('s')
+      .leftJoinAndSelect('s.user', 'u')
+      .where('s.user_id = :userId AND s.product_id LIKE :test', { userId, test: 'test.premium.%' })
+      .andWhere('s.status IN (:...live)', { live: [SubscriptionStatus.ACTIVE, SubscriptionStatus.CANCELLED] })
+      .getMany();
+    if (!live.length) return [];
     await manager
       .createQueryBuilder()
       .update(Subscription)
@@ -212,6 +256,8 @@ class SubscriptionService {
       .where('user_id = :userId AND product_id LIKE :test', { userId, test: 'test.premium.%' })
       .andWhere('status IN (:...live)', { live: [SubscriptionStatus.ACTIVE, SubscriptionStatus.CANCELLED] })
       .execute();
+    const now = new Date();
+    return live.map((s) => ({ ...s, status: SubscriptionStatus.EXPIRED, billingCycleEnd: now, cancelledAt: now }) as Subscription);
   }
 
   async hasActiveSubscription(userId: string) {

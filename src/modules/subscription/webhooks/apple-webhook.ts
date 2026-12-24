@@ -1,6 +1,8 @@
 import { SubscriptionWebhook } from '.';
 import { SubscriptionStatus } from '../enums';
 import { subscriptionRepository } from '../repo';
+import { Subscription } from '../model';
+import { SubscriptionEventType, subscriptionEvents } from '../events';
 import { getAppleVerifier } from '../in-app-purchase/apple-in-app-purchase';
 import {
   NotificationTypeV2,
@@ -212,7 +214,47 @@ export class AppleWebhookService implements SubscriptionWebhook {
         return;
     }
 
-    await subscriptionRepository.save(subscription);
+    const event = await this.eventFor(notificationType, subtype, subscription, transactionInfo);
+    /* ***** First payment after a free trial: it is a normal paid subscription from now on. ***** */
+    if (event === 'trial_converted') subscription.isTrial = false;
+    const saved = await subscriptionRepository.save(subscription);
+    if (event) {
+      await subscriptionEvents.record(saved, event, {
+        raw: transactionInfo,
+        periodStart: transactionInfo.purchaseDate ? new Date(transactionInfo.purchaseDate) : null,
+      });
+    }
     console.log(`[Apple Webhook] Subscription ${subscription.id} → ${subscription.status}`);
+  }
+
+  /* ***** Which history event this notification is (for the admin money pages). ***** */
+  private async eventFor(
+    type: NotificationTypeV2,
+    subtype: Subtype | undefined,
+    sub: Subscription,
+    tx: JWSTransactionDecodedPayload,
+  ): Promise<SubscriptionEventType | null> {
+    switch (type) {
+      case NotificationTypeV2.SUBSCRIBED:
+        if (subtype === Subtype.RESUBSCRIBE) return subscriptionEvents.renewalType(sub);
+        return tx.offerType === 1 ? 'trial_started' : 'started';
+      case NotificationTypeV2.DID_RENEW:
+        return subscriptionEvents.renewalType(sub);
+      case NotificationTypeV2.DID_FAIL_TO_RENEW:
+        return subtype === Subtype.GRACE_PERIOD ? null : 'expired';
+      case NotificationTypeV2.DID_CHANGE_RENEWAL_STATUS:
+        if (subtype === Subtype.AUTO_RENEW_DISABLED) return 'cancelled';
+        if (subtype === Subtype.AUTO_RENEW_ENABLED) return 'reactivated';
+        return null;
+      case NotificationTypeV2.EXPIRED:
+      case NotificationTypeV2.GRACE_PERIOD_EXPIRED:
+        return 'expired';
+      case NotificationTypeV2.REFUND:
+        return 'refunded';
+      case NotificationTypeV2.REVOKE:
+        return 'revoked';
+      default:
+        return null;
+    }
   }
 }

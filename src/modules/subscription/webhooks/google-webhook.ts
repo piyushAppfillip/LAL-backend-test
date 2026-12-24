@@ -3,6 +3,7 @@ import { google } from 'googleapis';
 import { SubscriptionWebhook } from '.';
 import { SubscriptionStatus } from '../enums';
 import { subscriptionRepository } from '../repo';
+import { SubscriptionEventType, subscriptionEvents } from '../events';
 
 /* ***** Notification types from Google Play ***** */
 enum GoogleNotificationType {
@@ -147,7 +148,36 @@ export class GoogleWebhookService implements SubscriptionWebhook {
         return;
     }
 
-    await subscriptionRepository.save(subscription);
+    /* ***** History event for the admin money pages (a revoke on Google Play is a refund). ***** */
+    let event: SubscriptionEventType | null = null;
+    switch (notificationType) {
+      case GoogleNotificationType.SUBSCRIPTION_PURCHASED:
+        event = latestData.paymentState === 2 ? 'trial_started' : 'started';
+        break;
+      case GoogleNotificationType.SUBSCRIPTION_RENEWED:
+      case GoogleNotificationType.SUBSCRIPTION_RECOVERED:
+        event = await subscriptionEvents.renewalType(subscription);
+        break;
+      case GoogleNotificationType.SUBSCRIPTION_RESTARTED:
+        event = 'reactivated';
+        break;
+      case GoogleNotificationType.SUBSCRIPTION_CANCELED:
+        event = 'cancelled';
+        break;
+      case GoogleNotificationType.SUBSCRIPTION_ON_HOLD:
+      case GoogleNotificationType.SUBSCRIPTION_EXPIRED:
+      case GoogleNotificationType.SUBSCRIPTION_PAUSED:
+        event = 'expired';
+        break;
+      case GoogleNotificationType.SUBSCRIPTION_REVOKED:
+        event = 'refunded';
+        break;
+    }
+
+    /* ***** First payment after a free trial: it is a normal paid subscription from now on. ***** */
+    if (event === 'trial_converted') subscription.isTrial = false;
+    const saved = await subscriptionRepository.save(subscription);
+    if (event) await subscriptionEvents.record(saved, event, { raw: latestData });
     console.log(`[Google Webhook] Subscription ${subscription.id} → ${subscription.status}`);
   }
 

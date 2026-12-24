@@ -2,6 +2,10 @@ import { HeaderUtil } from '@/utils';
 import { adminService } from './service';
 import { MEMBERSHIP_STATUSES, MembershipStatus } from '@/modules/user/enums';
 import { ADMIN_MODES, AdminMode, AdminPlanStatus, PLAN_STATUSES } from './insights';
+import { REVENUE_PERIODS, RevenuePeriod, SUBSCRIBER_STATUSES, SubscriberStatus } from './money';
+
+const flag = (v?: string) => (v === 'true' ? true : v === 'false' ? false : undefined);
+const period = (v?: string) => (REVENUE_PERIODS.includes(v as RevenuePeriod) ? (v as RevenuePeriod) : undefined);
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const badId = (res: Response) => res.status(400).json({ message: 'Invalid id' });
@@ -10,9 +14,12 @@ import { Request, Response } from 'express';
 class AdminController {
   async getDashboardStats(req: Request, res: Response) {
     try {
-      const filter = (req.query.occupationUsage as 'monthly' | 'annually') || 'annually';
+      /* ***** The admin panel sends occupationUseage (sic); accept both spellings. ***** */
+      const filter =
+        ((req.query.occupationUsage ?? req.query.occupationUseage) as 'monthly' | 'annually') || 'annually';
+      const revenue = period(req.query.revenue as string) ?? 'weekly';
 
-      const result = await adminService.getDashboardStats(filter);
+      const result = await adminService.getDashboardStats(filter, revenue);
 
       res.status(200).json({
         message: 'Dashboard stats retrieved successfully',
@@ -72,6 +79,24 @@ class AdminController {
     if (!UUID.test(userId)) return badId(res);
     const result = await adminService.unsuspendUserOnly(userId);
     res.status(200).json({ message: 'User unsuspended', result });
+  }
+
+  async getSubscribers(req: Request, res: Response) {
+    const q = req.query as Record<string, string | undefined>;
+    const result = await adminService.getSubscribers({
+      page: Math.max(1, Number(q.page) || 1),
+      search: q.search ? String(q.search).slice(0, 100) : undefined,
+      status: SUBSCRIBER_STATUSES.includes(q.status as SubscriberStatus) ? (q.status as SubscriberStatus) : undefined,
+      platform: q.platform === 'ios' || q.platform === 'android' ? q.platform : undefined,
+      includeTest: flag(q.includeTest),
+    });
+    res.status(200).json({ message: 'Subscribers retrieved successfully', result });
+  }
+
+  async getSubscriptionSummary(req: Request, res: Response) {
+    const q = req.query as Record<string, string | undefined>;
+    const result = await adminService.getSubscriptionSummary({ includeTest: flag(q.includeTest), period: period(q.period) });
+    res.status(200).json({ message: 'Subscription summary retrieved successfully', result });
   }
 
   async getPlans(req: Request, res: Response) {

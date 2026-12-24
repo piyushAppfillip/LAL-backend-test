@@ -1,6 +1,7 @@
 import { randomUUID } from 'crypto';
 import { MembershipStatus } from '@/modules/user/enums';
 import { AdminMode, AdminPlanStatus, adminInsights } from './insights';
+import { RevenuePeriod, SubscriberStatus, adminMoney } from './money';
 import { plansService } from '@/modules/plans/service';
 import { EntityManager } from 'typeorm';
 import { GoogleTranslateUtil } from '@/utils';
@@ -16,18 +17,33 @@ import { announcementService } from '../annoucement/service';
 import { announcementQueue } from '@/queues/announcement/announcement.queue';
 
 class AdminService {
-  async getDashboardStats(filter: 'monthly' | 'annually') {
-    const [stats, features] = await Promise.all([
+  async getDashboardStats(filter: 'monthly' | 'annually', revenue: RevenuePeriod = 'weekly') {
+    const [stats, features, money] = await Promise.all([
       userService.getDashboardStats(filter),
       adminInsights.findFeatureStats(),
+      adminMoney.dashboardRevenue(revenue),
     ]);
-    return { ...(stats ?? {}), features };
+    return { ...(stats ?? {}), ...money, features };
+  }
+
+  async getSubscribers(filters: {
+    page: number;
+    search?: string;
+    status?: SubscriberStatus;
+    platform?: 'ios' | 'android';
+    includeTest?: boolean;
+  }) {
+    return adminMoney.findSubscribers(filters);
+  }
+
+  async getSubscriptionSummary(opts: { includeTest?: boolean; period?: RevenuePeriod }) {
+    return adminMoney.findSummary(opts);
   }
 
   async getUserDetail(userId: string) {
     const user = await adminInsights.findUserDetail(userId);
     if (!user) throw new BadRequestException('User not found');
-    return user;
+    return { ...user, payments: await adminMoney.findUserPayments(userId) };
   }
 
   /* ***** Unsuspend from the user page, where there may be no report to close. ***** */

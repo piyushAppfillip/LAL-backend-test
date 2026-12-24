@@ -60,6 +60,8 @@ export class SubscriptionScheduler {
       })
       .where('is_trial = :isTrial', { isTrial: true })
       .andWhere('trial_ends_at <= :now', { now })
+      /* ***** Not when the store already renewed it (trial turned into paid): its period runs on. ***** */
+      .andWhere('(current_period_end IS NULL OR current_period_end <= :now)', { now })
       .andWhere('status = :status', { status: SubscriptionStatus.ACTIVE })
       .execute();
 

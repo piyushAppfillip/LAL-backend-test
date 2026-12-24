@@ -12,6 +12,7 @@ import { MessageConsumer } from '@/queues/message';
 import { EMAIL_DRY_RUN, TEST_OTP, transporter } from './config/email.config';
 import { AppDataSource } from '@/config/data-source';
 import { connectRedis } from '@/config/redis.config';
+import { subscriptionEvents } from '@/modules/subscription/events';
 import { initializeSocket } from './modules/chat/socket';
 import { AnnouncementConsumer } from './queues/announcement/announcement.consumer';
 import { NotificationConsumer } from './queues/notification/notification.consumer';
@@ -23,6 +24,12 @@ const startServer = async () => {
   /* ─────────────────────────────── Database ─────────────────────────────── */
   await AppDataSource.initialize();
   console.log('🚀 Database Connected');
+
+  /* ***** Payment history for subscriptions from before it existed (only touches ones with none). ***** */
+  subscriptionEvents
+    .backfill()
+    .then((n) => n && console.log(`🚀 Payment history filled for ${n} older subscriptions`))
+    .catch((err) => console.error('Payment history fill failed:', err));
 
   /* ─────────────────────────────── Redis ─────────────────────────────── */
   await connectRedis();
