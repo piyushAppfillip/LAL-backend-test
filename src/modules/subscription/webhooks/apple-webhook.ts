@@ -5,6 +5,7 @@ import { Subscription } from '../model';
 import { SubscriptionEventType, subscriptionEvents } from '../events';
 import { getAppleVerifier } from '../in-app-purchase/apple-in-app-purchase';
 import {
+  Environment,
   NotificationTypeV2,
   Subtype,
   ResponseBodyV2DecodedPayload,
@@ -20,12 +21,20 @@ export class AppleWebhookService implements SubscriptionWebhook {
       return;
     }
 
-    /* ***** Step 2: Verify + decode the outer notification ***** */
-    const verifier = getAppleVerifier();
+    /* ***** Step 2: Verify + decode the outer notification. App Store notifications are signed for production,
+     * TestFlight and App Review ones for the sandbox; the inner parts use the same one. ***** */
+    let verifier = getAppleVerifier(Environment.PRODUCTION);
 
     let notification: ResponseBodyV2DecodedPayload;
     try {
-      notification = await verifier.verifyAndDecodeNotification(body.signedPayload);
+      try {
+        notification = await verifier.verifyAndDecodeNotification(body.signedPayload);
+      } catch (production) {
+        verifier = getAppleVerifier(Environment.SANDBOX);
+        notification = await verifier.verifyAndDecodeNotification(body.signedPayload).catch(() => {
+          throw production;
+        });
+      }
     } catch (err) {
       /* ***** Signature failure, this is a security event ***** */
       console.error('[Apple Webhook] Signature verification FAILED:', err);

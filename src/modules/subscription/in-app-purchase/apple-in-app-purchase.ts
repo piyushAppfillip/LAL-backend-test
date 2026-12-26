@@ -4,39 +4,49 @@ import { ENV } from '@/config/env.config';
 import { InAppPurchase, VerifySubscription } from '.';
 import { SignedDataVerifier, Environment } from '@apple/app-store-server-library';
 
-let verifierInstance: SignedDataVerifier | null = null;
+const verifiers: Partial<Record<Environment, SignedDataVerifier>> = {};
 
-export function getAppleVerifier(): SignedDataVerifier {
-  if (verifierInstance) return verifierInstance;
+export function getAppleVerifier(environment: Environment = Environment.PRODUCTION): SignedDataVerifier {
+  const had = verifiers[environment];
+  if (had) return had;
 
   const appleRootCAs: Buffer[] = [
     readFileSync(path.join(process.cwd(), 'certs/AppleRootCA-G3.cer')),
     readFileSync(path.join(process.cwd(), 'certs/AppleRootCA-G2.cer')),
   ];
 
-  const environment =
-    process.env.NODE_ENV === 'production' ? Environment.PRODUCTION : Environment.SANDBOX;
-
-  verifierInstance = new SignedDataVerifier(
+  const verifier = new SignedDataVerifier(
     appleRootCAs,
     true /* ***** enableOnlineChecks, verifies certs aren't revoked ***** */,
-    Environment.SANDBOX,
+    environment,
     ENV.OAUTH.APPLE.CLIENT_ID /* ***** your bundle ID ***** */,
     Number(ENV.OAUTH.APPLE.APP_ID) /* ***** your appAppleId from App Store Connect ***** */,
   );
+  verifiers[environment] = verifier;
+  return verifier;
+}
 
-  return verifierInstance;
+/* ***** Real App Store purchases are signed for production; TestFlight and App Review buy in the sandbox,
+ * even against the live server. Try production first, then the sandbox. ***** */
+export async function verifyWithApple<T>(check: (verifier: SignedDataVerifier) => Promise<T>): Promise<T> {
+  try {
+    return await check(getAppleVerifier(Environment.PRODUCTION));
+  } catch (production) {
+    try {
+      return await check(getAppleVerifier(Environment.SANDBOX));
+    } catch {
+      throw production;
+    }
+  }
 }
 
 export class AppleInAppPurchase implements InAppPurchase {
   async verifySubscription({ receipt }: { receipt?: string }): Promise<VerifySubscription> {
     if (!receipt) throw new Error('JWS token is required for iOS');
 
-    const verifier = getAppleVerifier();
-
     try {
       // Verify and decode the JWS transaction
-      const transaction = await verifier.verifyAndDecodeTransaction(receipt);
+      const transaction = await verifyWithApple(v => v.verifyAndDecodeTransaction(receipt));
 
       return {
         originalTransactionId: transaction.originalTransactionId!,
